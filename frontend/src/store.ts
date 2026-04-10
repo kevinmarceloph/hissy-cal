@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import type { AppState, CalendarItem, Division, DayData } from './types'
-import { divisionForTime, timeToMinutes } from './utils'
+import { divisionForTime, timeToMinutes, DIVISION_RANGES } from './utils'
 import { sampleData } from './sampleData'
 
 const STORAGE_KEY = 'hissycal-state-v4'
@@ -119,6 +119,9 @@ function extractFromAnywhere(
   }
   return [state, null]
 }
+
+// Division order for sibling moves: same sequence as DIVISION_RANGES, plus undefined = Anytime
+const BAND_ORDER: (Division | undefined)[] = [...DIVISION_RANGES.map(([div]) => div), undefined]
 
 // ── Store hook ────────────────────────────────────────────────────────────────
 
@@ -391,6 +394,96 @@ export function useCalendarStore() {
     })
   }, [])
 
+  const moveItemSibling = useCallback((itemId: string, direction: 'up' | 'down') => {
+    setState(s => {
+      // Returns [newItems, found] — found=true if itemId was located anywhere in the subtree.
+      // If found but at boundary (no-op), returns original items (same ref).
+      function trySwapInChildren(items: CalendarItem[]): [CalendarItem[], boolean] {
+        for (let i = 0; i < items.length; i++) {
+          const childIdx = items[i].children.findIndex(c => c.id === itemId)
+          if (childIdx !== -1) {
+            const swapIdx = direction === 'up' ? childIdx - 1 : childIdx + 1
+            if (swapIdx < 0 || swapIdx >= items[i].children.length) return [items, true]
+            const newChildren = [...items[i].children]
+            ;[newChildren[childIdx], newChildren[swapIdx]] = [newChildren[swapIdx], newChildren[childIdx]]
+            const next = [...items]
+            next[i] = { ...items[i], children: newChildren }
+            return [next, true]
+          }
+          const [newChildren, found] = trySwapInChildren(items[i].children)
+          if (found) {
+            if (newChildren === items[i].children) return [items, true]
+            const next = [...items]
+            next[i] = { ...items[i], children: newChildren }
+            return [next, true]
+          }
+        }
+        return [items, false]
+      }
+
+      const hIdx = s.holdingItems.findIndex(i => i.id === itemId)
+      if (hIdx !== -1) {
+        const swapIdx = direction === 'up' ? hIdx - 1 : hIdx + 1
+        if (swapIdx < 0 || swapIdx >= s.holdingItems.length) return s
+        const next = [...s.holdingItems]
+        ;[next[hIdx], next[swapIdx]] = [next[swapIdx], next[hIdx]]
+        return { ...s, holdingItems: next }
+      }
+
+      const [newHolding, foundInHolding] = trySwapInChildren(s.holdingItems)
+      if (foundInHolding) return newHolding === s.holdingItems ? s : { ...s, holdingItems: newHolding }
+
+      const dayData = s.days[s.selectedDate] ?? { items: [] }
+
+      const [newDayNested, foundNested] = trySwapInChildren(dayData.items)
+      if (foundNested) {
+        if (newDayNested === dayData.items) return s
+        return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: newDayNested } } }
+      }
+
+      const item = dayData.items.find(i => i.id === itemId)
+      if (!item || item.type === 'block') return s
+
+      const itemBand: Division | undefined = item.division
+      const bandItems = dayData.items.filter(i => i.type !== 'block' && i.division === itemBand)
+      const bandIdx = bandItems.findIndex(i => i.id === itemId)
+
+      const swapBandIdx = direction === 'up' ? bandIdx - 1 : bandIdx + 1
+      if (swapBandIdx >= 0 && swapBandIdx < bandItems.length) {
+        const swapItem = bandItems[swapBandIdx]
+        const next = [...dayData.items]
+        const aIdx = next.findIndex(i => i.id === itemId)
+        const bIdx = next.findIndex(i => i.id === swapItem.id)
+        ;[next[aIdx], next[bIdx]] = [next[bIdx], next[aIdx]]
+        return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: next } } }
+      }
+
+      // At band edge — move to adjacent band
+      const bandOrderIdx = BAND_ORDER.indexOf(itemBand)
+      const targetBandIdx = direction === 'up' ? bandOrderIdx - 1 : bandOrderIdx + 1
+      if (targetBandIdx < 0 || targetBandIdx >= BAND_ORDER.length) return s
+      const targetBand = BAND_ORDER[targetBandIdx]
+
+      const remaining = dayData.items.filter(i => i.id !== itemId)
+      const updatedItem: CalendarItem = { ...item, division: targetBand }
+
+      if (direction === 'down') {
+        const firstIdx = remaining.findIndex(i => i.type !== 'block' && i.division === targetBand)
+        const next = [...remaining]
+        next.splice(firstIdx === -1 ? next.length : firstIdx, 0, updatedItem)
+        return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: next } } }
+      } else {
+        let lastIdx = -1
+        for (let i = 0; i < remaining.length; i++) {
+          if (remaining[i].type !== 'block' && remaining[i].division === targetBand) lastIdx = i
+        }
+        const next = [...remaining]
+        next.splice(lastIdx + 1, 0, updatedItem)
+        return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: next } } }
+      }
+    })
+  }, [])
+
   // ── Create ──────────────────────────────────────────────────────────────────
 
   const addHoldingItem = useCallback((text: string) => {
@@ -411,6 +504,10 @@ export function useCalendarStore() {
 
   const editItem = useCallback((itemId: string, text: string) => {
     setState(s => updateAnywhere(s, itemId, item => ({ ...item, text })))
+  }, [])
+
+  const convertItemType = useCallback((itemId: string, type: CalendarItem['type']) => {
+    setState(s => updateAnywhere(s, itemId, item => ({ ...item, type })))
   }, [])
 
   // ── Navigation ──────────────────────────────────────────────────────────────
@@ -476,6 +573,8 @@ export function useCalendarStore() {
     deleteItem,
     indentItem,
     dedentItem,
+    moveItemSibling,
+    convertItemType,
     navigatePrev,
     navigateNext,
     navigateToToday,

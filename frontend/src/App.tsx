@@ -38,6 +38,8 @@ export default function App() {
     deleteItem,
     indentItem,
     dedentItem,
+    moveItemSibling,
+    convertItemType,
     nestItemInto,
     unnestItem,
     reorderChildren,
@@ -255,6 +257,7 @@ export default function App() {
   const d = new Date()
   const localToday = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   const isToday = state.selectedDate === localToday
+  const isPastDay = !isToday && state.selectedDate < localToday
   const label = formatDate(state.selectedDate)
 
   return (
@@ -327,6 +330,8 @@ export default function App() {
           onDeleteItem: deleteItem,
           onIndentItem: indentItem,
           onDedentItem: dedentItem,
+          onMoveItemSibling: moveItemSibling,
+          onConvertType: convertItemType,
           flatDayOrder: dayFlatOrder,
           flatHoldingOrder: holdingFlatOrder,
         }}>
@@ -336,6 +341,7 @@ export default function App() {
               <DayView
                 dayItems={selectedDayItems}
                 isToday={isToday}
+                isPastDay={isPastDay}
               />
             </main>
 

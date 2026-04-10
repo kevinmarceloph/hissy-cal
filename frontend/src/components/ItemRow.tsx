@@ -1,8 +1,15 @@
 import { useRef, useEffect } from 'react'
 import { useDraggable } from '@dnd-kit/core'
-import type { CalendarItem } from '../types'
+import type { CalendarItem, ItemType } from '../types'
 import { BULLET_SIZE } from './DurationLine'
 import { useItemCallbacks } from '../context/ItemCallbacks'
+
+function stripPrefix(text: string): { stripped: string; newType: ItemType | null } {
+  if (text.startsWith('# ')) return { stripped: text.slice(2), newType: 'block' }
+  if (text.startsWith('- ')) return { stripped: text.slice(2), newType: 'note' }
+  if (text.startsWith('* ')) return { stripped: text.slice(2), newType: 'task' }
+  return { stripped: text, newType: null }
+}
 
 const priorityLabel: Record<number, string> = { 0: '', 1: '!', 2: '!!' }
 
@@ -40,21 +47,29 @@ export default function ItemRow({
   hasConflict = false,
 }: Props) {
   const {
-    onToggleDone, onToggleExpanded, onEdit,
+    onToggleDone, onToggleExpanded, onEdit, onConvertType,
     onFocusItem, focusedItemIdRef, onCreateAfter, onDeleteItem, onIndentItem, onDedentItem,
+    onMoveItemSibling,
     flatDayOrder, flatHoldingOrder,
   } = useItemCallbacks()
   const inputRef = useRef<HTMLInputElement>(null)
+  // Set to true before a sibling-move to prevent onBlur from clearing focus during re-mount.
+  // Reset after each render (the item has re-mounted by then).
+  const isMovingRef = useRef(false)
+  useEffect(() => { isMovingRef.current = false })
 
   function startEditing() {
     onEditingChange(true)
   }
 
   function commitEdit() {
-    const trimmed = inputRef.current?.value.trim() ?? ''
-    if (trimmed && trimmed !== item.text) onEdit(item.id, trimmed)
-    // Guard: if focus already moved to another item (e.g. via Enter/↑/↓), don't stomp it
-    if (focusedItemIdRef.current === item.id) onEditingChange(false)
+    const raw = inputRef.current?.value.trim() ?? ''
+    const { stripped, newType } = stripPrefix(raw)
+    if (stripped && stripped !== item.text) onEdit(item.id, stripped)
+    if (newType && newType !== item.type) onConvertType(item.id, newType)
+    // Guard: if focus already moved to another item (e.g. via Enter/↑/↓), or we're moving
+    // this item to a new position (sibling move — will re-mount), don't stomp focus.
+    if (focusedItemIdRef.current === item.id && !isMovingRef.current) onEditingChange(false)
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -107,6 +122,14 @@ export default function ItemRow({
       return
     }
 
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.metaKey && e.shiftKey) {
+      e.preventDefault()
+      isMovingRef.current = true
+      onMoveItemSibling(item.id, e.key === 'ArrowUp' ? 'up' : 'down')
+      onFocusItem(item.id)
+      return
+    }
+
     // Arrow up/down — navigate visual order
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault()
@@ -144,21 +167,25 @@ export default function ItemRow({
         className="flex flex-1 items-start gap-2 min-w-0 pr-3 py-1.5 cursor-grab active:cursor-grabbing"
         style={{ paddingLeft: depth * 20 }}
       >
-        {/* Bullet — 6×6, vertically centered with first line of text */}
+        {/* Bullet */}
         <div className="flex-shrink-0 flex items-center" style={{ height: 20 }}>
-          <button
-            onClick={e => { e.stopPropagation(); onToggleDone(item.id) }}
-            className="rounded-full transition-all hover:scale-125"
-            style={{
-              width: BULLET_SIZE,
-              height: BULLET_SIZE,
-              backgroundColor: isDone ? lineColor : 'transparent',
-              border: `1.5px solid ${isDone ? lineColor : '#94a3b8'}`,
-              opacity: isDone ? 0.6 : 1,
-              display: 'block',
-            }}
-            title="Toggle done"
-          />
+          {item.type === 'note' ? (
+            <span className="select-none text-slate-400" style={{ fontSize: 13, lineHeight: 1, width: BULLET_SIZE, textAlign: 'center' }}>–</span>
+          ) : (
+            <button
+              onClick={e => { e.stopPropagation(); onToggleDone(item.id) }}
+              className="rounded-full transition-all hover:scale-125"
+              style={{
+                width: BULLET_SIZE,
+                height: BULLET_SIZE,
+                backgroundColor: isDone ? lineColor : 'transparent',
+                border: `1.5px solid ${isDone ? lineColor : '#94a3b8'}`,
+                opacity: isDone ? 0.6 : 1,
+                display: 'block',
+              }}
+              title="Toggle done"
+            />
+          )}
         </div>
 
         {/* Text block — full-width click target so empty items are focusable */}
@@ -186,7 +213,7 @@ export default function ItemRow({
                 className="flex-1 min-w-0 text-sm leading-5 bg-transparent border-b border-indigo-400 outline-none text-slate-800"
               />
             ) : (
-              <span className={`text-sm leading-5 break-words ${isDone ? 'line-through text-slate-400' : 'text-slate-800'}`}>
+              <span className={`text-sm leading-5 break-words ${item.type === 'note' ? 'text-slate-400' : isDone ? 'line-through text-slate-400' : 'text-slate-800'}`}>
                 {item.text}
               </span>
             )}

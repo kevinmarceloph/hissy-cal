@@ -39,7 +39,7 @@ export function divisionForTime(minutes: number): Division {
 }
 
 function flattenTaskItem(item: CalendarItem, result: string[]) {
-  if (item.type !== 'task') return
+  if (item.type === 'block') return
   result.push(item.id)
   if (item.expanded) {
     for (const child of item.children) flattenTaskItem(child, result)
@@ -56,9 +56,9 @@ export function flatDayOrder(dayItems: CalendarItem[]): string[] {
     if (item.type === 'block' && item.startTime) {
       const div = item.divisionOverride ?? divisionForTime(timeToMinutes(item.startTime))
       blocksByDiv[div].push(item)
-    } else if (item.type === 'task' && item.division) {
+    } else if (item.type !== 'block' && item.division) {
       looseByDiv[item.division].push(item)
-    } else if (item.type === 'task') {
+    } else if (item.type !== 'block') {
       unplaced.push(item)
     }
   }

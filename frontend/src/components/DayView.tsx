@@ -9,9 +9,10 @@ import { useItemCallbacks } from '../context/ItemCallbacks'
 interface Props {
   dayItems: CalendarItem[]
   isToday: boolean
+  isPastDay?: boolean
 }
 
-export default function DayView({ dayItems, isToday }: Props) {
+export default function DayView({ dayItems, isToday, isPastDay }: Props) {
   const { activeDragId } = useItemCallbacks()
 
   const [nowMinutes, setNowMinutes] = useState(() => {
@@ -27,7 +28,7 @@ export default function DayView({ dayItems, isToday }: Props) {
     return () => clearInterval(id)
   }, [isToday])
 
-  const todayMinutes = isToday ? nowMinutes : null
+  const todayMinutes = isToday ? nowMinutes : isPastDay ? 1440 : null
 
   // Current block id for scroll-to-now
   const currentBlockId = isToday
@@ -55,13 +56,13 @@ export default function DayView({ dayItems, isToday }: Props) {
     blocksByDivision[div].push(item)
   }
 
-  // Loose tasks: type=task, no scheduledTime, placed via division field
+  // Loose tasks/notes: non-block, no scheduledTime, placed via division field
   function looseItemsForDivision(divId: DivisionType): CalendarItem[] {
-    return dayItems.filter(i => i.type === 'task' && !i.scheduledTime && i.division === divId)
+    return dayItems.filter(i => i.type !== 'block' && !i.scheduledTime && i.division === divId)
   }
 
-  // Unplaced tasks: no division assigned — day-scoped but not yet categorized
-  const unplacedItems = dayItems.filter(i => i.type === 'task' && !i.division)
+  // Unplaced tasks/notes: no division assigned — day-scoped but not yet categorized
+  const unplacedItems = dayItems.filter(i => i.type !== 'block' && !i.division)
 
   return (
     <div ref={containerRef} className="flex-1 overflow-y-auto">

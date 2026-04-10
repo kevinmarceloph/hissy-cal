@@ -1,4 +1,4 @@
-export type ItemType = 'task' | 'block'
+export type ItemType = 'task' | 'note' | 'block'
 export type ItemState = 'todo' | 'doing' | 'done'
 export type Priority = 0 | 1 | 2
 export type Division = 'MN' | 'AM' | 'NN' | 'PM' | 'EM'
