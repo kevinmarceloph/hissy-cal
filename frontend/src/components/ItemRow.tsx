@@ -161,8 +161,12 @@ export default function ItemRow({
           />
         </div>
 
-        {/* Text block */}
-        <div className="flex-1 min-w-0">
+        {/* Text block — full-width click target so empty items are focusable */}
+        <div
+          className="flex-1 min-w-0 cursor-text"
+          onPointerDown={e => e.stopPropagation()}
+          onClick={e => { e.stopPropagation(); if (!isEditing) startEditing() }}
+        >
           <div className="flex items-baseline gap-1 min-w-0 flex-wrap">
             {item.priority > 0 && (
               <span
@@ -182,11 +186,7 @@ export default function ItemRow({
                 className="flex-1 min-w-0 text-sm leading-5 bg-transparent border-b border-indigo-400 outline-none text-slate-800"
               />
             ) : (
-              <span
-                className={`text-sm leading-5 break-words cursor-text ${isDone ? 'line-through text-slate-400' : 'text-slate-800'}`}
-                onPointerDown={e => e.stopPropagation()}
-                onClick={e => { e.stopPropagation(); startEditing() }}
-              >
+              <span className={`text-sm leading-5 break-words ${isDone ? 'line-through text-slate-400' : 'text-slate-800'}`}>
                 {item.text}
               </span>
             )}
