@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import type { AppState, CalendarItem, Division, DayData } from './types'
+import { divisionForTime, timeToMinutes } from './utils'
 import { sampleData } from './sampleData'
 
 const STORAGE_KEY = 'hissycal-state-v4'
@@ -289,8 +290,13 @@ export function useCalendarStore() {
       const newHolding = insertAfterInList(s.holdingItems)
       if (newHolding) return { ...s, holdingItems: newHolding }
       const dayData = s.days[s.selectedDate] ?? { items: [] }
-      const newDayItems = insertAfterInList(dayData.items)
-      if (newDayItems) return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: newDayItems } } }
+      const idx = dayData.items.findIndex(i => i.id === afterId)
+      if (idx !== -1) {
+        // Inherit division so the new item renders in the same band as its sibling
+        const next = [...dayData.items]
+        next.splice(idx + 1, 0, { ...newItem, division: dayData.items[idx].division })
+        return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: next } } }
+      }
       return s
     })
     return newId
@@ -336,17 +342,26 @@ export function useCalendarStore() {
 
   // Promote `itemId` out of its parent — becomes the next sibling of its parent.
   const dedentItem = useCallback((itemId: string) => {
-    function tryDedent(items: CalendarItem[]): CalendarItem[] | null {
+    // inheritDivision: when true, infer a division from the former parent so the item stays visible
+    function tryDedent(items: CalendarItem[], inheritDivision: boolean): CalendarItem[] | null {
       for (let i = 0; i < items.length; i++) {
         const childIdx = items[i].children.findIndex(c => c.id === itemId)
         if (childIdx !== -1) {
           const item = items[i].children[childIdx]
-          const newParent = { ...items[i], children: items[i].children.filter((_, j) => j !== childIdx) }
+          const parent = items[i]
+          let movedItem = item
+          if (inheritDivision && !item.division) {
+            const div: Division | undefined = parent.divisionOverride
+              ?? parent.division
+              ?? (parent.startTime ? divisionForTime(timeToMinutes(parent.startTime)) : undefined)
+            if (div) movedItem = { ...item, division: div }
+          }
+          const newParent = { ...parent, children: parent.children.filter((_, j) => j !== childIdx) }
           const next = [...items]
-          next.splice(i, 1, newParent, item)
+          next.splice(i, 1, newParent, movedItem)
           return next
         }
-        const newChildren = tryDedent(items[i].children)
+        const newChildren = tryDedent(items[i].children, inheritDivision)
         if (newChildren) {
           const next = [...items]
           next[i] = { ...items[i], children: newChildren }
@@ -356,10 +371,10 @@ export function useCalendarStore() {
       return null
     }
     setState(s => {
-      const newHolding = tryDedent(s.holdingItems)
+      const newHolding = tryDedent(s.holdingItems, false)
       if (newHolding) return { ...s, holdingItems: newHolding }
       const dayData = s.days[s.selectedDate] ?? { items: [] }
-      const newDayItems = tryDedent(dayData.items)
+      const newDayItems = tryDedent(dayData.items, true)
       if (newDayItems) return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: newDayItems } } }
       return s
     })
