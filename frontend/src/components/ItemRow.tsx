@@ -19,6 +19,7 @@ interface Props {
   onEditingChange: (editing: boolean) => void
   depth?: number
   showTimeGutter?: boolean
+  hasConflict?: boolean
 }
 
 export default function ItemRow({
@@ -32,6 +33,7 @@ export default function ItemRow({
   onEditingChange,
   depth = 0,
   showTimeGutter = true,
+  hasConflict = false,
 }: Props) {
   const { onToggleDone, onToggleExpanded, onEdit } = useItemCallbacks()
   const [editText, setEditText] = useState(item.text)
@@ -67,9 +69,10 @@ export default function ItemRow({
       {showTimeGutter && (
         <div
           className="flex-shrink-0 w-14 pt-1.5 pr-2 text-right text-xs tabular-nums leading-5 select-none"
-          style={{ color: isDone ? '#cbd5e1' : '#94a3b8' }}
+          style={{ color: hasConflict ? '#ef4444' : (isDone ? '#cbd5e1' : '#94a3b8') }}
+          title={hasConflict ? 'Scheduled time is outside block range' : undefined}
         >
-          {timeLabel ?? ''}
+          {hasConflict && '⚠ '}{timeLabel ?? ''}
         </div>
       )}
 

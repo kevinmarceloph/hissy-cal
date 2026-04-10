@@ -118,7 +118,11 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
       {/* Children — depth=1 indents their bullet/text area; time label stays in fixed column */}
       <div>
         <SortableContext items={item.children.map(c => c.id)} strategy={verticalListSortingStrategy}>
-          {item.children.map((child, idx) => (
+          {item.children.map((child, idx) => {
+            const childMin = child.scheduledTime ? timeToMinutes(child.scheduledTime) : null
+            const hasConflict = childMin !== null && blockStart !== null && blockEnd !== null
+              && (childMin < blockStart || childMin >= blockEnd)
+            return (
             <div key={child.id}>
               <CalendarItemComponent
                 item={child}
@@ -126,6 +130,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
                 parentId={item.id}
                 depth={1}
                 timeLabel={child.scheduledTime ? formatTime(child.scheduledTime) : undefined}
+                hasConflict={hasConflict}
               />
               {overItemId === child.id && (
                 <SplitDropZone
@@ -135,7 +140,8 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
                 />
               )}
             </div>
-          ))}
+            )
+          })}
         </SortableContext>
       </div>
 

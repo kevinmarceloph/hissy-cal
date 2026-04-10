@@ -10,7 +10,7 @@
 | Phase 1 | ⚠️ Partial | SplitDropZone, scoped drop zones, debug overlay done. Un-nesting and holding D&D deferred to Phase 1b. |
 | Phase 2 | ✅ Done | Block as Item Type — `Zone` interface retired; zones are `type:'block'` `CalendarItem`s |
 | Phase 1b | ✅ Done | Unified D&D — `HoldingArea` uses `CalendarItemComponent` + `SplitDropZone`; no special `source:'holding'` path |
-| Phase 3 | → next | Conflict detection: `scheduledTime` outside parent block's range → warning indicator |
+| Phase 3 | ✅ Done | Conflict detection: `scheduledTime` outside parent block's range → red time + ⚠ |
 | Phase 4 | planned | Keyboard navigation + editing (Workflowy-style) |
 
 ---
