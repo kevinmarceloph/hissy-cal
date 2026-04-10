@@ -83,7 +83,13 @@ export default function DayView({ dayItems, isToday }: Props) {
       ))}
 
       {unplacedItems.length > 0 && (
-        <div className="border-t border-slate-200">
+        <div className="border-t border-slate-200/60">
+          <div className="flex items-center gap-2 px-3 pt-1 pb-0.5 select-none">
+            <span className="text-xs font-bold tracking-widest uppercase text-slate-400 opacity-50">
+              Anytime
+            </span>
+            <div className="flex-1 h-px opacity-20 bg-slate-400" />
+          </div>
           {unplacedItems.map(item => (
             <CalendarItemComponent key={item.id} item={item} />
           ))}

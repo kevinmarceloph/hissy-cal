@@ -45,7 +45,7 @@ export default function HoldingArea({ items, onAddItem }: Props) {
   return (
     <div className="flex flex-col h-full">
       <div className="px-3 py-2 border-b border-slate-200 bg-slate-50 flex-shrink-0 flex items-center justify-between">
-        <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Holding Area</h2>
+        <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Inbox</h2>
         <button
           onClick={() => setIsAdding(true)}
           className="text-slate-400 hover:text-slate-600 text-lg leading-none"

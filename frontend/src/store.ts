@@ -311,9 +311,20 @@ export function useCalendarStore() {
 
   // Make `itemId` a child of the item immediately before it in its sibling list.
   const indentItem = useCallback((itemId: string) => {
-    function tryIndent(items: CalendarItem[]): CalendarItem[] | null {
+    // Returns the effective visual division of an item in dayData.items.
+    function bandOf(item: CalendarItem): Division | undefined {
+      if (item.type === 'task') return item.division
+      if (item.type === 'block' && item.startTime) {
+        return item.divisionOverride ?? divisionForTime(timeToMinutes(item.startTime))
+      }
+      return undefined
+    }
+    // checkBand: true only at the top level of dayData.items — prevents cross-division indents.
+    // Children of a block/task are already scoped to one context, so no check needed there.
+    function tryIndent(items: CalendarItem[], checkBand: boolean): CalendarItem[] | null {
       const idx = items.findIndex(i => i.id === itemId)
       if (idx > 0) {
+        if (checkBand && bandOf(items[idx]) !== bandOf(items[idx - 1])) return null
         const item = items[idx]
         const prev = items[idx - 1]
         const next = [...items]
@@ -321,7 +332,7 @@ export function useCalendarStore() {
         return next
       }
       for (let i = 0; i < items.length; i++) {
-        const newChildren = tryIndent(items[i].children)
+        const newChildren = tryIndent(items[i].children, false)
         if (newChildren) {
           const next = [...items]
           next[i] = { ...items[i], children: newChildren }
@@ -331,10 +342,10 @@ export function useCalendarStore() {
       return null
     }
     setState(s => {
-      const newHolding = tryIndent(s.holdingItems)
+      const newHolding = tryIndent(s.holdingItems, false)
       if (newHolding) return { ...s, holdingItems: newHolding }
       const dayData = s.days[s.selectedDate] ?? { items: [] }
-      const newDayItems = tryIndent(dayData.items)
+      const newDayItems = tryIndent(dayData.items, true)
       if (newDayItems) return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: newDayItems } } }
       return s
     })
