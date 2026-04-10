@@ -71,10 +71,6 @@ export default function DayView({ dayItems, isToday }: Props) {
     return dayItems.filter(i => i.type === 'task' && !i.scheduledTime && i.division === divId)
   }
 
-  function divisionHasContent(divId: DivisionType): boolean {
-    return blocksByDivision[divId].length > 0 || looseItemsForDivision(divId).length > 0
-  }
-
   return (
     <div ref={containerRef} className="flex-1 overflow-y-auto">
       {DIVISION_RANGES.map(({ id: divId }) => (
@@ -82,14 +78,12 @@ export default function DayView({ dayItems, isToday }: Props) {
           key={divId}
           id={divId}
           looseItems={looseItemsForDivision(divId)}
-          hasContent={divisionHasContent(divId)}
           todayMinutes={todayMinutes}
         >
           {blocksByDivision[divId].map(block => (
             <CalendarItemComponent
               key={block.id}
               item={block}
-              showDurationLine={false}
               todayMinutes={todayMinutes}
             />
           ))}

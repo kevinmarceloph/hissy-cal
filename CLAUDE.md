@@ -12,32 +12,28 @@ Always work inside `frontend/`. Run type checks with `npx tsc --noEmit` and buil
 
 ## Architecture
 
-### Pending refactor (not yet done — do this before adding features)
-
-The current component structure has prop drilling that makes adding new item actions expensive. The planned structure is documented in SPEC.md under "Frontend Architecture". Key changes:
-
-1. **Extract `src/context/ItemCallbacks.tsx`** — React context for `onToggleDone`, `onToggleExpanded`, `onEdit`, `onResizeStart`, `ghostExtensions`, `activeDragId`. Eliminates threading these through DayView → Division → ZoneBlock → CalendarItem.
-
-2. **Extract `src/utils.ts`** — `timeToMinutes`, `formatTime`, `computeEndTime`. Currently duplicated in `ZoneBlock.tsx` and `CalendarItem.tsx`.
-
-3. **Split `CalendarItem.tsx` → `CalendarItem.tsx` + `ItemRow.tsx`** — `CalendarItem` owns drag shell / duration line / connector line / children loop; `ItemRow` owns the header row (bullet, time label, text/edit input, priority badge, expand toggle).
-
 ### Current component responsibilities
 
 - `App.tsx` — DndContext, drag handlers, layout shell, sidebar resize
 - `DayView.tsx` — division grouping, scroll-to-now, now-zone detection
-- `Division.tsx` — band wrapper (AM/NN/PM/EM/MN), division-level loose items
-- `ZoneBlock.tsx` — zone header, drop lines, now line, item list
-- `CalendarItem.tsx` — drag shell, duration line gutter, connector line, children loop, inline editing
+- `Division.tsx` — band wrapper (AM/NN/PM/EM/MN), always visible, loose items + drop target
+- `BlockItem.tsx` — block header, drop lines, now indicator, children list
+- `CalendarItem.tsx` — drag shell; dispatches to BlockItem for `type:'block'`, or ItemRow + children loop for `type:'task'`
+- `ItemRow.tsx` — header row: bullet, time label, text/inline-edit, priority badge, expand toggle
+- `SplitDropZone.tsx` — shared "beside / inside" dual-target drop zone
 - `DurationLine.tsx` — colored bar, start/end time labels, resize handle, ghost extension
-- `HoldingArea.tsx` — holding panel, sortable list, nest drop targets
+- `HoldingArea.tsx` — holding panel, SortableContext, CalendarItemComponent + SplitDropZone
 - `store.ts` — all state and actions via `useCalendarStore()`
+- `context/ItemCallbacks.tsx` — shared callbacks + drag state (avoids prop drilling)
+- `utils.ts` — `timeToMinutes`, `minutesToTime`, `formatTime`, `computeEndTime`, `PAST_STRIPES`
 
 ### Data model
 
-- Items have `scheduledTime` (clocked) OR `zoneId` (zone-loose) OR `division` (band-loose) OR none (holding).
-- Zones are **per-day** inside `state.days[date].zones`. Global context-only zones in `state.globalZones`.
-- `localStorage` key: `hissycal-state-v3`. On load, always resets `selectedDate` to today.
+- Items are `CalendarItem` with `type: 'task' | 'block'`. Everything is a node in a tree.
+- `DayData.items[]` holds top-level day items (blocks + loose tasks). Blocks contain children.
+- Items have `scheduledTime` (exact time) OR `division` (visual band) OR neither (holding).
+- `division` is visual placement only — it does NOT imply a start/end time.
+- `localStorage` key: `hissycal-state-v4`. On load, always resets `selectedDate` to today.
 
 ## Code Style
 

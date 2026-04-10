@@ -14,13 +14,12 @@ const DIVISION_CONFIG: Record<DivisionType, { label: string; color: string; bg: 
 
 interface Props {
   id: DivisionType
-  children: React.ReactNode    // BlockItem components from DayView
-  looseItems: CalendarItem[]   // tasks with division=id (no block, no time)
-  hasContent: boolean
+  children: React.ReactNode
+  looseItems: CalendarItem[]
   todayMinutes: number | null
 }
 
-export default function Division({ id, children, looseItems, hasContent, todayMinutes }: Props) {
+export default function Division({ id, children, looseItems, todayMinutes }: Props) {
   const { activeDragId } = useItemCallbacks()
   const isDragActive = activeDragId !== null
 
@@ -63,7 +62,6 @@ export default function Division({ id, children, looseItems, hasContent, todayMi
             <CalendarItemComponent
               key={item.id}
               item={item}
-              showDurationLine={false}
             />
           ))}
         </div>

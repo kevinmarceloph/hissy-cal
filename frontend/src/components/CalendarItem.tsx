@@ -12,8 +12,6 @@ import { formatTime } from '../utils'
 interface Props {
   item: CalendarItemType
   containerColor?: string    // accent color inherited from parent block; default slate
-  offsetIndex?: number
-  showDurationLine?: boolean
   timeLabel?: string
   depth?: number
   parentId?: string          // set when this item is a sortable child (inside a block or task)
