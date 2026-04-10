@@ -2,7 +2,7 @@ import { useDroppable } from '@dnd-kit/core'
 import type { Division as DivisionType, CalendarItem } from '../types'
 import CalendarItemComponent from './CalendarItem'
 import { useItemCallbacks } from '../context/ItemCallbacks'
-import { PAST_STRIPES } from '../utils'
+import { PAST_STRIPES, timeToMinutes, divisionForTime } from '../utils'
 
 const DIVISION_CONFIG: Record<DivisionType, { label: string; color: string; bg: string; endMin: number }> = {
   MN: { label: 'MN', color: '#64748b', bg: 'bg-slate-50',   endMin: 330  },
@@ -58,12 +58,17 @@ export default function Division({ id, children, looseItems, todayMinutes }: Pro
       {/* Division-level loose tasks */}
       {looseItems.length > 0 && (
         <div>
-          {looseItems.map(item => (
-            <CalendarItemComponent
-              key={item.id}
-              item={item}
-            />
-          ))}
+          {looseItems.map(item => {
+            const itemMin = item.scheduledTime ? timeToMinutes(item.scheduledTime) : null
+            const hasConflict = itemMin !== null && divisionForTime(itemMin) !== id
+            return (
+              <CalendarItemComponent
+                key={item.id}
+                item={item}
+                hasConflict={hasConflict}
+              />
+            )
+          })}
         </div>
       )}
 

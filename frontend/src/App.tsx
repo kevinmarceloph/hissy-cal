@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   DndContext,
   pointerWithin,
@@ -12,6 +12,7 @@ import {
 import type { Division } from './types'
 import { useCalendarStore } from './store'
 import { ItemCallbacksContext } from './context/ItemCallbacks'
+import { flatDayOrder, flatHoldingOrder } from './utils'
 import DayView from './components/DayView'
 import HoldingArea from './components/HoldingArea'
 
@@ -33,6 +34,10 @@ export default function App() {
     toggleDone,
     toggleExpanded,
     editItem,
+    createItem,
+    deleteItem,
+    indentItem,
+    dedentItem,
     nestItemInto,
     unnestItem,
     reorderChildren,
@@ -47,6 +52,16 @@ export default function App() {
     isNestedInHolding,
   } = useCalendarStore()
 
+
+  const [focusedItemId, setFocusedItemId] = useState<string | null>(null)
+  const focusedItemIdRef = useRef<string | null>(null)
+  const onFocusItem = useCallback((id: string | null) => {
+    focusedItemIdRef.current = id  // sync update so blur handlers can guard against stomping navigation
+    setFocusedItemId(id)
+  }, [])
+
+  const dayFlatOrder = useMemo(() => flatDayOrder(selectedDayItems), [selectedDayItems])
+  const holdingFlatOrder = useMemo(() => flatHoldingOrder(state.holdingItems), [state.holdingItems])
 
   const [activeDragId, setActiveDragId] = useState<string | null>(null)
   const [overContainerId, setOverContainerId] = useState<string | null>(null)
@@ -305,6 +320,15 @@ export default function App() {
           overContainerId,
           overItemId,
           nestTargetId,
+          focusedItemId,
+          focusedItemIdRef,
+          onFocusItem,
+          onCreateAfter: createItem,
+          onDeleteItem: deleteItem,
+          onIndentItem: indentItem,
+          onDedentItem: dedentItem,
+          flatDayOrder: dayFlatOrder,
+          flatHoldingOrder: holdingFlatOrder,
         }}>
           <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd}>
             {/* Timeline */}

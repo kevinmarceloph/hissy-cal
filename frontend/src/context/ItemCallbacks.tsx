@@ -1,3 +1,4 @@
+import type React from 'react'
 import { createContext, useContext } from 'react'
 
 export interface ItemCallbacksContextValue {
@@ -7,9 +8,19 @@ export interface ItemCallbacksContextValue {
   onResizeStart: (id: string, startY: number, startDuration: number) => void
   ghostExtensions: Record<string, number>
   activeDragId: string | null
-  overContainerId: string | null   // which container the pointer is currently over
-  overItemId: string | null        // which item the pointer is currently over (for scoping split zones)
-  nestTargetId: string | null      // which item would receive a nest-drop at current pointer pos
+  overContainerId: string | null
+  overItemId: string | null
+  nestTargetId: string | null
+  // Phase 4: focus + keyboard
+  focusedItemId: string | null
+  focusedItemIdRef: React.MutableRefObject<string | null>  // sync ref — safe to read in blur handlers
+  onFocusItem: (id: string | null) => void
+  onCreateAfter: (afterId: string, parentId: string | null, text?: string) => string
+  onDeleteItem: (id: string) => void
+  onIndentItem: (id: string) => void
+  onDedentItem: (id: string) => void
+  flatDayOrder: string[]
+  flatHoldingOrder: string[]
 }
 
 export const ItemCallbacksContext = createContext<ItemCallbacksContextValue | null>(null)

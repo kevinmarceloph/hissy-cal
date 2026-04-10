@@ -256,6 +256,115 @@ export function useCalendarStore() {
     })
   }, [])
 
+  // ── Keyboard editing actions ─────────────────────────────────────────────────
+
+  // Insert a new task item after `afterId` (inside `parentId`'s children if given, else at top-level).
+  // Returns the new item's ID so the caller can focus it.
+  const createItem = useCallback((afterId: string, parentId: string | null, text = ''): string => {
+    const newId = `item-${Date.now()}`
+    const newItem: CalendarItem = {
+      id: newId,
+      type: 'task',
+      text,
+      children: [],
+      durationMinutes: 30,
+      state: 'todo',
+      priority: 0,
+      expanded: false,
+    }
+    function insertAfterInList(items: CalendarItem[]): CalendarItem[] | null {
+      const idx = items.findIndex(i => i.id === afterId)
+      if (idx === -1) return null
+      const next = [...items]
+      next.splice(idx + 1, 0, newItem)
+      return next
+    }
+    setState(s => {
+      if (parentId) {
+        return updateAnywhere(s, parentId, parent => {
+          const updated = insertAfterInList(parent.children)
+          return updated ? { ...parent, children: updated } : parent
+        })
+      }
+      const newHolding = insertAfterInList(s.holdingItems)
+      if (newHolding) return { ...s, holdingItems: newHolding }
+      const dayData = s.days[s.selectedDate] ?? { items: [] }
+      const newDayItems = insertAfterInList(dayData.items)
+      if (newDayItems) return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: newDayItems } } }
+      return s
+    })
+    return newId
+  }, [])
+
+  const deleteItem = useCallback((itemId: string) => {
+    setState(s => {
+      const [s2] = extractFromAnywhere(s, itemId)
+      return s2
+    })
+  }, [])
+
+  // Make `itemId` a child of the item immediately before it in its sibling list.
+  const indentItem = useCallback((itemId: string) => {
+    function tryIndent(items: CalendarItem[]): CalendarItem[] | null {
+      const idx = items.findIndex(i => i.id === itemId)
+      if (idx > 0) {
+        const item = items[idx]
+        const prev = items[idx - 1]
+        const next = [...items]
+        next.splice(idx - 1, 2, { ...prev, children: [...prev.children, item], expanded: true })
+        return next
+      }
+      for (let i = 0; i < items.length; i++) {
+        const newChildren = tryIndent(items[i].children)
+        if (newChildren) {
+          const next = [...items]
+          next[i] = { ...items[i], children: newChildren }
+          return next
+        }
+      }
+      return null
+    }
+    setState(s => {
+      const newHolding = tryIndent(s.holdingItems)
+      if (newHolding) return { ...s, holdingItems: newHolding }
+      const dayData = s.days[s.selectedDate] ?? { items: [] }
+      const newDayItems = tryIndent(dayData.items)
+      if (newDayItems) return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: newDayItems } } }
+      return s
+    })
+  }, [])
+
+  // Promote `itemId` out of its parent — becomes the next sibling of its parent.
+  const dedentItem = useCallback((itemId: string) => {
+    function tryDedent(items: CalendarItem[]): CalendarItem[] | null {
+      for (let i = 0; i < items.length; i++) {
+        const childIdx = items[i].children.findIndex(c => c.id === itemId)
+        if (childIdx !== -1) {
+          const item = items[i].children[childIdx]
+          const newParent = { ...items[i], children: items[i].children.filter((_, j) => j !== childIdx) }
+          const next = [...items]
+          next.splice(i, 1, newParent, item)
+          return next
+        }
+        const newChildren = tryDedent(items[i].children)
+        if (newChildren) {
+          const next = [...items]
+          next[i] = { ...items[i], children: newChildren }
+          return next
+        }
+      }
+      return null
+    }
+    setState(s => {
+      const newHolding = tryDedent(s.holdingItems)
+      if (newHolding) return { ...s, holdingItems: newHolding }
+      const dayData = s.days[s.selectedDate] ?? { items: [] }
+      const newDayItems = tryDedent(dayData.items)
+      if (newDayItems) return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: newDayItems } } }
+      return s
+    })
+  }, [])
+
   // ── Create ──────────────────────────────────────────────────────────────────
 
   const addHoldingItem = useCallback((text: string) => {
@@ -337,6 +446,10 @@ export function useCalendarStore() {
     reorderChildren,
     reorderHolding,
     editItem,
+    createItem,
+    deleteItem,
+    indentItem,
+    dedentItem,
     navigatePrev,
     navigateNext,
     navigateToToday,

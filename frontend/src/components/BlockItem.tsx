@@ -5,7 +5,7 @@ import type { CalendarItem } from '../types'
 import CalendarItemComponent from './CalendarItem'
 import SplitDropZone from './SplitDropZone'
 import { useItemCallbacks } from '../context/ItemCallbacks'
-import { timeToMinutes, formatTime, minutesToTime, PAST_STRIPES } from '../utils'
+import { timeToMinutes, formatTime, minutesToTime, PAST_STRIPES, divisionForTime } from '../utils'
 import { LINE_WIDTH } from './DurationLine'
 
 interface Props {
@@ -32,6 +32,10 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
   const nowStr = isCurrent && todayMinutes !== null
     ? formatTime(minutesToTime(todayMinutes))
     : null
+
+  const hasDivisionConflict = item.divisionOverride !== undefined
+    && blockStart !== null
+    && divisionForTime(blockStart) !== item.divisionOverride
 
   // Block body droppable — catches drops on empty space inside block
   const { isOver: isBlockOver, setNodeRef: setBlockRef } = useDroppable({
@@ -75,9 +79,10 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
         {/* Time label — same column as task time labels */}
         <div
           className="flex-shrink-0 w-14 pt-1.5 pr-2 text-right text-xs tabular-nums leading-5 select-none"
-          style={{ color: '#94a3b8' }}
+          style={{ color: hasDivisionConflict ? '#ef4444' : '#94a3b8' }}
+          title={hasDivisionConflict ? 'Block start time is outside this division' : undefined}
         >
-          {item.startTime ? formatTime(item.startTime) : ''}
+          {hasDivisionConflict && '⚠ '}{item.startTime ? formatTime(item.startTime) : ''}
         </div>
 
         {/* Drag handle + block title (paddingLeft clears the vertical line) */}

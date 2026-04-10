@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useDraggable } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -19,6 +18,7 @@ interface Props {
   showTimeGutter?: boolean   // passed to ItemRow; false hides the w-14 time column
   hasConflict?: boolean      // time outside parent block range → red label
   todayMinutes?: number | null  // passed through to BlockItem only
+  area?: 'day' | 'holding'  // propagated to children so nested holding items navigate correctly
 }
 
 export default function CalendarItemComponent({
@@ -31,9 +31,11 @@ export default function CalendarItemComponent({
   showTimeGutter,
   hasConflict,
   todayMinutes = null,
+  area,
 }: Props) {
-  const { activeDragId } = useItemCallbacks()
-  const [isEditing, setIsEditing] = useState(false)
+  const itemArea: 'day' | 'holding' = area ?? (containerId === 'holding' ? 'holding' : 'day')
+  const { activeDragId, focusedItemId, onFocusItem } = useItemCallbacks()
+  const isEditing = focusedItemId === item.id
 
   const isSortable = !!parentId || !!containerId
   const effectiveParentId = parentId ?? containerId
@@ -112,7 +114,9 @@ export default function CalendarItemComponent({
           listeners={listeners}
           attributes={attributes}
           isEditing={isEditing}
-          onEditingChange={setIsEditing}
+          onEditingChange={(editing) => onFocusItem(editing ? item.id : null)}
+          parentId={parentId}
+          area={itemArea}
           depth={depth}
           showTimeGutter={showTimeGutter}
           hasConflict={hasConflict}
@@ -129,6 +133,7 @@ export default function CalendarItemComponent({
                 timeLabel={child.scheduledTime ? formatTime(child.scheduledTime) : undefined}
                 depth={depth + 1}
                 parentId={item.id}
+                area={itemArea}
               />
             ))}
           </SortableContext>

@@ -1,21 +1,10 @@
 import { useRef, useState, useEffect } from 'react'
 import type { CalendarItem, Division as DivisionType } from '../types'
-import { timeToMinutes } from '../utils'
+import { timeToMinutes, divisionForTime, DIVISION_RANGES } from '../utils'
 import CalendarItemComponent from './CalendarItem'
 import DivisionComp from './Division'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 
-const DIVISION_RANGES: { id: DivisionType; startMin: number; endMin: number }[] = [
-  { id: 'MN', startMin: 0,    endMin: 330  }, // 00:00 – 05:30
-  { id: 'AM', startMin: 330,  endMin: 720  }, // 05:30 – 12:00
-  { id: 'NN', startMin: 720,  endMin: 780  }, // 12:00 – 13:00
-  { id: 'PM', startMin: 780,  endMin: 1080 }, // 13:00 – 18:00
-  { id: 'EM', startMin: 1080, endMin: 1440 }, // 18:00 – 24:00
-]
-
-function divisionForTime(minutes: number): DivisionType {
-  return DIVISION_RANGES.find(d => minutes >= d.startMin && minutes < d.endMin)?.id ?? 'EM'
-}
 
 interface Props {
   dayItems: CalendarItem[]
@@ -73,7 +62,7 @@ export default function DayView({ dayItems, isToday }: Props) {
 
   return (
     <div ref={containerRef} className="flex-1 overflow-y-auto">
-      {DIVISION_RANGES.map(({ id: divId }) => (
+      {DIVISION_RANGES.map(([divId]) => (
         <DivisionComp
           key={divId}
           id={divId}

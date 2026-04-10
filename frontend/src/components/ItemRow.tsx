@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useRef, useEffect } from 'react'
 import { useDraggable } from '@dnd-kit/core'
 import type { CalendarItem } from '../types'
 import { BULLET_SIZE } from './DurationLine'
@@ -17,6 +17,8 @@ interface Props {
   attributes: DragHandle['attributes']
   isEditing: boolean
   onEditingChange: (editing: boolean) => void
+  parentId?: string
+  area?: 'day' | 'holding'
   depth?: number
   showTimeGutter?: boolean
   hasConflict?: boolean
@@ -31,37 +33,96 @@ export default function ItemRow({
   attributes,
   isEditing,
   onEditingChange,
+  parentId,
+  area = 'day',
   depth = 0,
   showTimeGutter = true,
   hasConflict = false,
 }: Props) {
-  const { onToggleDone, onToggleExpanded, onEdit } = useItemCallbacks()
-  const [editText, setEditText] = useState(item.text)
+  const {
+    onToggleDone, onToggleExpanded, onEdit,
+    onFocusItem, focusedItemIdRef, onCreateAfter, onDeleteItem, onIndentItem, onDedentItem,
+    flatDayOrder, flatHoldingOrder,
+  } = useItemCallbacks()
   const inputRef = useRef<HTMLInputElement>(null)
 
   function startEditing() {
-    setEditText(item.text)
     onEditingChange(true)
   }
 
   function commitEdit() {
-    const trimmed = editText.trim()
+    const trimmed = inputRef.current?.value.trim() ?? ''
     if (trimmed && trimmed !== item.text) onEdit(item.id, trimmed)
-    onEditingChange(false)
+    // Guard: if focus already moved to another item (e.g. via Enter/↑/↓), don't stomp it
+    if (focusedItemIdRef.current === item.id) onEditingChange(false)
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'Enter') { e.preventDefault(); commitEdit() }
-    if (e.key === 'Escape') { onEditingChange(false); setEditText(item.text) }
+    // Cmd+Enter — toggle done
+    if (e.key === 'Enter' && e.metaKey) {
+      e.preventDefault()
+      onToggleDone(item.id)
+      return
+    }
+
+    // Enter — create sibling or split at cursor
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      const input = inputRef.current!
+      const cursor = input.selectionStart ?? input.value.length
+      const before = input.value.slice(0, cursor)
+      const after = input.value.slice(cursor).trim()
+      // Only rewrite current item text if genuinely splitting mid-text (both sides non-empty)
+      if (before && after) onEdit(item.id, before)
+      const newId = onCreateAfter(item.id, parentId ?? null, after)
+      onFocusItem(newId)
+      return
+    }
+
+    // Escape — commit and blur
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      commitEdit()
+      return
+    }
+
+    // Tab — indent / dedent
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      commitEdit()
+      if (e.shiftKey) onDedentItem(item.id)
+      else onIndentItem(item.id)
+      onFocusItem(item.id)
+      return
+    }
+
+    // Cmd+Delete or Cmd+Backspace — delete item, focus item above
+    if ((e.key === 'Delete' || e.key === 'Backspace') && e.metaKey) {
+      e.preventDefault()
+      const order = area === 'holding' ? flatHoldingOrder : flatDayOrder
+      const idx = order.indexOf(item.id)
+      const prevId = idx > 0 ? order[idx - 1] : null
+      onDeleteItem(item.id)
+      onFocusItem(prevId)
+      return
+    }
+
+    // Arrow up/down — navigate visual order
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault()
+      commitEdit()
+      const order = area === 'holding' ? flatHoldingOrder : flatDayOrder
+      const idx = order.indexOf(item.id)
+      if (idx === -1) return
+      const next = e.key === 'ArrowUp' ? idx - 1 : idx + 1
+      if (next >= 0 && next < order.length) onFocusItem(order[next])
+      return
+    }
   }
 
   useEffect(() => {
-    if (isEditing) inputRef.current?.select()
+    if (isEditing) inputRef.current?.focus()
   }, [isEditing])
-
-  useEffect(() => {
-    if (!isEditing) setEditText(item.text)
-  }, [item.text, isEditing])
 
   return (
     <div className="flex min-w-0">
@@ -114,8 +175,7 @@ export default function ItemRow({
             {isEditing ? (
               <input
                 ref={inputRef}
-                value={editText}
-                onChange={e => setEditText(e.target.value)}
+                defaultValue={item.text}
                 onBlur={commitEdit}
                 onKeyDown={handleKeyDown}
                 onPointerDown={e => e.stopPropagation()}
