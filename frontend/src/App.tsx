@@ -1,0 +1,350 @@
+import { useCallback, useRef, useState } from 'react'
+import {
+  DndContext,
+  pointerWithin,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core'
+import type { Division } from './types'
+import { useCalendarStore } from './store'
+import { ItemCallbacksContext } from './context/ItemCallbacks'
+import DayView from './components/DayView'
+import HoldingArea from './components/HoldingArea'
+
+function formatDate(iso: string) {
+  const d = new Date(iso + 'T00:00:00')
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+}
+
+const SLOT_HEIGHT = 48  // px per 15-min, used for resize math
+
+export default function App() {
+  const {
+    state,
+    selectedDayItems,
+    moveItemToSlot,
+    moveItemToDivision,
+    moveItemToHolding,
+    setItemDuration,
+    toggleDone,
+    toggleExpanded,
+    editItem,
+    nestItemInto,
+    unnestItem,
+    reorderChildren,
+    reorderHolding,
+    navigatePrev,
+    navigateNext,
+    navigateToToday,
+    addHoldingItem,
+    exportToFile,
+    resetToSample,
+    saveAsDemo,
+    isNestedInHolding,
+  } = useCalendarStore()
+
+
+  const [activeDragId, setActiveDragId] = useState<string | null>(null)
+  const [overContainerId, setOverContainerId] = useState<string | null>(null)
+  const [overItemId, setOverItemId] = useState<string | null>(null)
+  const [nestTargetId, setNestTargetId] = useState<string | null>(null)
+  const [debugOverId, setDebugOverId] = useState<string | null>(null)
+
+  // Resize state
+  const [ghostExtensions, setGhostExtensions] = useState<Record<string, number>>({})
+  const resizeRef = useRef<{ itemId: string; startY: number; startDuration: number } | null>(null)
+
+  // Sidebar width state (resizable)
+  const [sidebarWidth, setSidebarWidth] = useState(500)
+  const sidebarResizeRef = useRef<{ startX: number; startWidth: number } | null>(null)
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
+  )
+
+  function handleDragStart(event: DragStartEvent) {
+    setActiveDragId(String(event.active.id))
+  }
+
+  function handleDragOver(event: DragOverEvent) {
+    const { over } = event
+    if (!over) {
+      setOverContainerId(null)
+      setOverItemId(null)
+      setNestTargetId(null)
+      setDebugOverId(null)
+      return
+    }
+    const targetId = String(over.id)
+    setDebugOverId(targetId)
+
+    // Nest zone — keep overItemId so the SplitDropZone stays visible
+    if (targetId.startsWith('nest-')) {
+      setNestTargetId(targetId.replace('nest-', ''))
+      return
+    }
+    setNestTargetId(null)
+
+    // Holding reorder slot — set overItemId so SplitDropZone stays visible
+    if (targetId.startsWith('holding-after-')) {
+      setOverContainerId('holding')
+      setOverItemId(targetId.replace('holding-after-', ''))
+      return
+    }
+
+    // Slot droppable — keep overItemId so SplitDropZone stays visible while hovering it
+    if (targetId.startsWith('slot-')) {
+      const zoneId = over.data.current?.zoneId as string | undefined
+      if (zoneId) setOverContainerId(zoneId)
+      return
+    }
+
+    // Named containers — reset overItemId
+    if (targetId === 'holding') { setOverContainerId('holding'); setOverItemId(null); return }
+    if (targetId.startsWith('block-')) { setOverContainerId(targetId.replace('block-', '')); setOverItemId(null); return }
+    if (targetId.startsWith('division-')) { setOverItemId(null); return }
+
+    // Regular sortable item — read container from its drag data
+    const blockId = over.data.current?.blockId as string | undefined
+    const parentId = over.data.current?.parentId as string | undefined
+    setOverContainerId(blockId ?? parentId ?? null)
+    setOverItemId(targetId)
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    setActiveDragId(null)
+    setOverContainerId(null)
+    setOverItemId(null)
+    setNestTargetId(null)
+    setDebugOverId(null)
+    const { active, over } = event
+    if (!over) return
+
+    const draggedId = String(active.id)
+    const targetId = String(over.id)
+
+    // Nest into any item
+    if (targetId.startsWith('nest-')) {
+      nestItemInto(draggedId, targetId.replace('nest-', ''))
+      return
+    }
+
+    // Reorder children within the same parent item
+    const activeParentId = active.data.current?.parentId as string | undefined
+    const overParentId = over.data.current?.parentId as string | undefined
+    if (activeParentId && activeParentId === overParentId) {
+      reorderChildren(activeParentId, draggedId, targetId)
+      return
+    }
+
+    // Dropped onto an item inside a block from outside that block → nest into block
+    if (overParentId && overParentId !== activeParentId) {
+      const overItem = over.data.current?.item as { scheduledTime?: string } | undefined
+      if (overItem?.scheduledTime) {
+        moveItemToSlot(draggedId, overItem.scheduledTime)
+      } else {
+        nestItemInto(draggedId, overParentId)
+      }
+      return
+    }
+
+    // Reorder within holding via SplitDropZone
+    if (targetId.startsWith('holding-after-')) {
+      reorderHolding(draggedId, targetId.replace('holding-after-', ''))
+      return
+    }
+
+    // Drop to holding
+    if (targetId === 'holding') {
+      if (isNestedInHolding(draggedId)) {
+        unnestItem(draggedId)
+      } else {
+        moveItemToHolding(draggedId)
+      }
+      return
+    }
+
+    // Drop onto a block container
+    if (targetId.startsWith('block-')) {
+      nestItemInto(draggedId, targetId.replace('block-', ''))
+      return
+    }
+
+    // Drop into a time slot
+    if (targetId.startsWith('slot-')) {
+      const time = over.data.current?.time as string | undefined
+      if (!time) return
+      moveItemToSlot(draggedId, time)
+      return
+    }
+
+    // Drop into a division band
+    if (targetId.startsWith('division-')) {
+      const division = targetId.replace('division-', '') as Division
+      moveItemToDivision(draggedId, division)
+      return
+    }
+  }
+
+  // Duration resize via mouse drag on the line's bottom handle
+  const handleResizeStart = useCallback((itemId: string, startY: number, startDuration: number) => {
+    resizeRef.current = { itemId, startY, startDuration }
+    setGhostExtensions({ [itemId]: 0 })
+
+    function onMouseMove(e: MouseEvent) {
+      if (!resizeRef.current) return
+      const deltaPx = e.clientY - resizeRef.current.startY
+      const deltaMin = (deltaPx / SLOT_HEIGHT) * 15
+      const previewDuration = Math.max(15, resizeRef.current.startDuration + deltaMin)
+      const extraMin = previewDuration - resizeRef.current.startDuration
+      const extraPx = (extraMin / 15) * SLOT_HEIGHT
+      setGhostExtensions({ [resizeRef.current.itemId]: Math.max(0, extraPx) })
+    }
+    function onMouseUp(e: MouseEvent) {
+      if (!resizeRef.current) return
+      const deltaPx = e.clientY - resizeRef.current.startY
+      const deltaMin = (deltaPx / SLOT_HEIGHT) * 15
+      setItemDuration(resizeRef.current.itemId, resizeRef.current.startDuration + deltaMin)
+      setGhostExtensions({})
+      resizeRef.current = null
+      window.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('mouseup', onMouseUp)
+    }
+    window.addEventListener('mousemove', onMouseMove)
+    window.addEventListener('mouseup', onMouseUp)
+  }, [setItemDuration])
+
+  // Sidebar horizontal resize
+  const handleSidebarResizeStart = useCallback((e: React.MouseEvent) => {
+    e.preventDefault()
+    sidebarResizeRef.current = { startX: e.clientX, startWidth: sidebarWidth }
+
+    function onMouseMove(ev: MouseEvent) {
+      if (!sidebarResizeRef.current) return
+      const delta = sidebarResizeRef.current.startX - ev.clientX
+      setSidebarWidth(Math.max(180, Math.min(500, sidebarResizeRef.current.startWidth + delta)))
+    }
+    function onMouseUp() {
+      sidebarResizeRef.current = null
+      window.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('mouseup', onMouseUp)
+    }
+    window.addEventListener('mousemove', onMouseMove)
+    window.addEventListener('mouseup', onMouseUp)
+  }, [sidebarWidth])
+
+  const d = new Date()
+  const localToday = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const isToday = state.selectedDate === localToday
+  const label = formatDate(state.selectedDate)
+
+  return (
+    <div className="flex flex-col h-screen bg-slate-100">
+      {/* Top bar */}
+      <header className="flex items-center justify-between px-4 py-2 bg-white border-b border-slate-200 shadow-sm flex-shrink-0">
+        <div className="flex items-center gap-3">
+          <span className="text-base font-semibold text-slate-800 tracking-tight">HissyCal</span>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={navigatePrev}
+              className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-100 text-slate-400 text-lg leading-none"
+            >
+              ‹
+            </button>
+            <span className="text-sm font-medium text-slate-600 min-w-[100px] text-center">{label}</span>
+            <button
+              onClick={navigateNext}
+              className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-100 text-slate-400 text-lg leading-none"
+            >
+              ›
+            </button>
+            <button
+              onClick={navigateToToday}
+              disabled={isToday}
+              className="ml-1 text-xs px-2 py-0.5 rounded border border-slate-200 text-slate-400 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-default"
+            >
+              Today
+            </button>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <button
+            onClick={saveAsDemo}
+            className="text-xs px-3 py-1.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-50"
+          >
+            Save as demo
+          </button>
+          <button
+            onClick={resetToSample}
+            className="text-xs px-3 py-1.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-50"
+          >
+            Reset demo
+          </button>
+          <button
+            onClick={exportToFile}
+            className="text-xs px-3 py-1.5 rounded bg-indigo-500 text-white hover:bg-indigo-600"
+          >
+            Save JSON
+          </button>
+        </div>
+      </header>
+
+      {/* Main layout */}
+      <div className="flex flex-1 overflow-hidden">
+        <ItemCallbacksContext.Provider value={{
+          onToggleDone: toggleDone,
+          onToggleExpanded: toggleExpanded,
+          onEdit: editItem,
+          onResizeStart: handleResizeStart,
+          ghostExtensions,
+          activeDragId,
+          overContainerId,
+          overItemId,
+          nestTargetId,
+        }}>
+          <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd}>
+            {/* Timeline */}
+            <main className="flex-1 overflow-hidden flex flex-col min-w-0">
+              <DayView
+                dayItems={selectedDayItems}
+                isToday={isToday}
+              />
+            </main>
+
+            {/* Resizable Holding Area sidebar */}
+            <aside
+              className="flex-shrink-0 border-l border-slate-200 bg-white flex flex-col overflow-hidden relative"
+              style={{ width: sidebarWidth }}
+            >
+              {/* Drag handle on left edge */}
+              <div
+                className="absolute left-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-indigo-300 transition-colors z-10"
+                onMouseDown={handleSidebarResizeStart}
+              />
+              <HoldingArea
+                items={state.holdingItems}
+                onAddItem={addHoldingItem}
+              />
+            </aside>
+
+          </DndContext>
+        </ItemCallbacksContext.Provider>
+
+        {/* Debug overlay — shown during drag */}
+        {activeDragId && (
+          <div className="fixed bottom-2 left-2 bg-black/80 text-white font-mono z-50 rounded px-2 py-1.5 pointer-events-none" style={{ fontSize: 10, lineHeight: '1.6' }}>
+            <div>drag: <span style={{ color: '#fde68a' }}>{activeDragId}</span></div>
+            <div>over: <span style={{ color: '#86efac' }}>{debugOverId ?? '—'}</span></div>
+            <div>container: <span style={{ color: '#93c5fd' }}>{overContainerId ?? '—'}</span></div>
+            <div>item: <span style={{ color: '#fca5a5' }}>{overItemId ?? '—'}</span></div>
+            <div>nest: <span style={{ color: '#c4b5fd' }}>{nestTargetId ?? '—'}</span></div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

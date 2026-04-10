@@ -1,0 +1,107 @@
+import { useDroppable } from '@dnd-kit/core'
+import {
+  SortableContext,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable'
+import { useState, useRef, useEffect } from 'react'
+import type { CalendarItem } from '../types'
+import { BULLET_SIZE } from './DurationLine'
+import { useItemCallbacks } from '../context/ItemCallbacks'
+import CalendarItemComponent from './CalendarItem'
+import SplitDropZone from './SplitDropZone'
+
+interface Props {
+  items: CalendarItem[]
+  onAddItem: (text: string) => void
+}
+
+export default function HoldingArea({ items, onAddItem }: Props) {
+  const { activeDragId, overItemId } = useItemCallbacks()
+  const { isOver, setNodeRef } = useDroppable({
+    id: 'holding',
+    data: { type: 'holding' },
+  })
+
+  const [isAdding, setIsAdding] = useState(false)
+  const [newText, setNewText] = useState('')
+  const newInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (isAdding) newInputRef.current?.focus()
+  }, [isAdding])
+
+  function commitAdd() {
+    const trimmed = newText.trim()
+    if (trimmed) onAddItem(trimmed)
+    setNewText('')
+    setIsAdding(false)
+  }
+
+  function handleNewKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter') { e.preventDefault(); commitAdd() }
+    if (e.key === 'Escape') { setNewText(''); setIsAdding(false) }
+  }
+
+  return (
+    <div className="flex flex-col h-full">
+      <div className="px-3 py-2 border-b border-slate-200 bg-slate-50 flex-shrink-0 flex items-center justify-between">
+        <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Holding Area</h2>
+        <button
+          onClick={() => setIsAdding(true)}
+          className="text-slate-400 hover:text-slate-600 text-lg leading-none"
+          title="New item"
+        >
+          +
+        </button>
+      </div>
+
+      <div
+        ref={setNodeRef}
+        className={`flex-1 overflow-y-auto py-1 transition-colors ${isOver ? 'bg-blue-50/50' : ''}`}
+      >
+        {items.length === 0 && !activeDragId && (
+          <p className="text-xs text-slate-400 text-center mt-6">Nothing here</p>
+        )}
+
+        <SortableContext items={items.map(i => i.id)} strategy={verticalListSortingStrategy}>
+          {items.map(item => (
+            <div key={item.id}>
+              <CalendarItemComponent
+                item={item}
+                containerId="holding"
+                showTimeGutter={false}
+              />
+              {overItemId === item.id && (
+                <SplitDropZone
+                  slotId={`holding-after-${item.id}`}
+                  slotData={{ type: 'holding-reorder', afterId: item.id }}
+                  nestItemId={item.id}
+                />
+              )}
+            </div>
+          ))}
+        </SortableContext>
+
+        {isOver && (
+          <div className="mx-3 h-6 rounded border-2 border-dashed border-blue-300" />
+        )}
+
+        {isAdding && (
+          <div className="flex items-center gap-2 px-3 py-1">
+            <div className="flex-shrink-0 rounded-full border border-slate-300"
+              style={{ width: BULLET_SIZE, height: BULLET_SIZE }} />
+            <input
+              ref={newInputRef}
+              value={newText}
+              onChange={e => setNewText(e.target.value)}
+              onBlur={commitAdd}
+              onKeyDown={handleNewKeyDown}
+              placeholder="New item…"
+              className="flex-1 text-sm bg-transparent border-b border-indigo-400 outline-none text-slate-800 placeholder:text-slate-300"
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
