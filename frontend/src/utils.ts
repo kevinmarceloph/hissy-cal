@@ -51,12 +51,15 @@ export function flatDayOrder(dayItems: CalendarItem[]): string[] {
   const result: string[] = []
   const blocksByDiv: Record<Division, CalendarItem[]> = { MN: [], AM: [], NN: [], PM: [], EM: [] }
   const looseByDiv: Record<Division, CalendarItem[]> = { MN: [], AM: [], NN: [], PM: [], EM: [] }
+  const unplaced: CalendarItem[] = []
   for (const item of dayItems) {
     if (item.type === 'block' && item.startTime) {
       const div = item.divisionOverride ?? divisionForTime(timeToMinutes(item.startTime))
       blocksByDiv[div].push(item)
-    } else if (item.type === 'task' && !item.scheduledTime && item.division) {
+    } else if (item.type === 'task' && item.division) {
       looseByDiv[item.division].push(item)
+    } else if (item.type === 'task') {
+      unplaced.push(item)
     }
   }
   for (const [div] of DIVISION_RANGES) {
@@ -67,6 +70,7 @@ export function flatDayOrder(dayItems: CalendarItem[]): string[] {
     }
     for (const item of looseByDiv[div]) flattenTaskItem(item, result)
   }
+  for (const item of unplaced) flattenTaskItem(item, result)
   return result
 }
 

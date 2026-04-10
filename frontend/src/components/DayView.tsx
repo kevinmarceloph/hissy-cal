@@ -60,6 +60,9 @@ export default function DayView({ dayItems, isToday }: Props) {
     return dayItems.filter(i => i.type === 'task' && !i.scheduledTime && i.division === divId)
   }
 
+  // Unplaced tasks: no division assigned — day-scoped but not yet categorized
+  const unplacedItems = dayItems.filter(i => i.type === 'task' && !i.division)
+
   return (
     <div ref={containerRef} className="flex-1 overflow-y-auto">
       {DIVISION_RANGES.map(([divId]) => (
@@ -78,6 +81,15 @@ export default function DayView({ dayItems, isToday }: Props) {
           ))}
         </DivisionComp>
       ))}
+
+      {unplacedItems.length > 0 && (
+        <div className="border-t border-slate-200">
+          {unplacedItems.map(item => (
+            <CalendarItemComponent key={item.id} item={item} />
+          ))}
+        </div>
+      )}
+
       {/* Bottom spacer so the last item can be scrolled to the top of the viewport */}
       <div className="h-screen" />
     </div>
