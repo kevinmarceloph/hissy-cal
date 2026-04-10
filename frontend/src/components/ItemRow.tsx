@@ -1,15 +1,9 @@
 import { useRef, useEffect } from 'react'
 import { useDraggable } from '@dnd-kit/core'
-import type { CalendarItem, ItemType } from '../types'
+import type { CalendarItem } from '../types'
 import { BULLET_SIZE } from './DurationLine'
 import { useItemCallbacks } from '../context/ItemCallbacks'
-
-function stripPrefix(text: string): { stripped: string; newType: ItemType | null } {
-  if (text.startsWith('# ')) return { stripped: text.slice(2), newType: 'block' }
-  if (text.startsWith('- ')) return { stripped: text.slice(2), newType: 'note' }
-  if (text.startsWith('* ')) return { stripped: text.slice(2), newType: 'task' }
-  return { stripped: text, newType: null }
-}
+import { stripPrefix } from '../utils'
 
 const priorityLabel: Record<number, string> = { 0: '', 1: '!', 2: '!!' }
 
@@ -87,8 +81,11 @@ export default function ItemRow({
       const cursor = input.selectionStart ?? input.value.length
       const before = input.value.slice(0, cursor)
       const after = input.value.slice(cursor).trim()
-      // Only rewrite current item text if genuinely splitting mid-text (both sides non-empty)
-      if (before && after) onEdit(item.id, before)
+      // Save the current item's text now — inputRef.current may be nullified by React
+      // before onBlur fires when onFocusItem triggers a re-render that unmounts this input.
+      const { stripped, newType } = stripPrefix(before.trim())
+      if (stripped && stripped !== item.text) onEdit(item.id, stripped)
+      if (newType && newType !== item.type) onConvertType(item.id, newType)
       const newId = onCreateAfter(item.id, parentId ?? null, after)
       onFocusItem(newId)
       return
@@ -209,8 +206,15 @@ export default function ItemRow({
                 defaultValue={item.text}
                 onBlur={commitEdit}
                 onKeyDown={handleKeyDown}
+                onChange={e => {
+                  const { stripped, newType } = stripPrefix(e.target.value)
+                  if (newType !== null) {
+                    if (newType !== item.type) onConvertType(item.id, newType)
+                    e.target.value = stripped
+                  }
+                }}
                 onPointerDown={e => e.stopPropagation()}
-                className="flex-1 min-w-0 text-sm leading-5 bg-transparent border-b border-indigo-400 outline-none text-slate-800"
+                className={`flex-1 min-w-0 text-sm leading-5 bg-transparent border-b border-indigo-400 outline-none ${item.type === 'note' ? 'text-slate-400' : 'text-slate-800'}`}
               />
             ) : (
               <span className={`text-sm leading-5 break-words ${item.type === 'note' ? 'text-slate-400' : isDone ? 'line-through text-slate-400' : 'text-slate-800'}`}>

@@ -56,13 +56,12 @@ export default function DayView({ dayItems, isToday, isPastDay }: Props) {
     blocksByDivision[div].push(item)
   }
 
-  // Loose tasks/notes: non-block, no scheduledTime, placed via division field
+  // Loose items: tasks/notes, OR timeless blocks (no startTime). Excludes calendar blocks.
   function looseItemsForDivision(divId: DivisionType): CalendarItem[] {
-    return dayItems.filter(i => i.type !== 'block' && !i.scheduledTime && i.division === divId)
+    return dayItems.filter(i => (i.type !== 'block' || !i.startTime) && !i.scheduledTime && i.division === divId)
   }
 
-  // Unplaced tasks/notes: no division assigned — day-scoped but not yet categorized
-  const unplacedItems = dayItems.filter(i => i.type !== 'block' && !i.division)
+  const unplacedItems = dayItems.filter(i => (i.type !== 'block' || !i.startTime) && !i.division)
 
   return (
     <div ref={containerRef} className="flex-1 overflow-y-auto">

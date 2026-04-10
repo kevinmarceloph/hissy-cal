@@ -1,5 +1,5 @@
 import type React from 'react'
-import type { Division, CalendarItem } from './types'
+import type { Division, CalendarItem, ItemType } from './types'
 
 export function timeToMinutes(t: string): number {
   const [h, m] = t.split(':').map(Number)
@@ -38,15 +38,21 @@ export function divisionForTime(minutes: number): Division {
   return 'EM'
 }
 
-function flattenTaskItem(item: CalendarItem, result: string[]) {
-  if (item.type === 'block') return
+export function stripPrefix(text: string): { stripped: string; newType: ItemType | null } {
+  if (text.startsWith('# ')) return { stripped: text.slice(2), newType: 'block' }
+  if (text.startsWith('- ')) return { stripped: text.slice(2), newType: 'note' }
+  if (text.startsWith('* ')) return { stripped: text.slice(2), newType: 'task' }
+  return { stripped: text, newType: null }
+}
+
+function flattenItem(item: CalendarItem, result: string[]) {
   result.push(item.id)
   if (item.expanded) {
-    for (const child of item.children) flattenTaskItem(child, result)
+    for (const child of item.children) flattenItem(child, result)
   }
 }
 
-// Ordered list of task item IDs as they appear top-to-bottom in DayView.
+// Ordered list of navigable item IDs as they appear top-to-bottom in DayView.
 export function flatDayOrder(dayItems: CalendarItem[]): string[] {
   const result: string[] = []
   const blocksByDiv: Record<Division, CalendarItem[]> = { MN: [], AM: [], NN: [], PM: [], EM: [] }
@@ -56,28 +62,24 @@ export function flatDayOrder(dayItems: CalendarItem[]): string[] {
     if (item.type === 'block' && item.startTime) {
       const div = item.divisionOverride ?? divisionForTime(timeToMinutes(item.startTime))
       blocksByDiv[div].push(item)
-    } else if (item.type !== 'block' && item.division) {
+    } else if (item.division) {
       looseByDiv[item.division].push(item)
-    } else if (item.type !== 'block') {
+    } else {
       unplaced.push(item)
     }
   }
   for (const [div] of DIVISION_RANGES) {
-    for (const block of blocksByDiv[div]) {
-      if (block.expanded) {
-        for (const child of block.children) flattenTaskItem(child, result)
-      }
-    }
-    for (const item of looseByDiv[div]) flattenTaskItem(item, result)
+    for (const block of blocksByDiv[div]) flattenItem(block, result)
+    for (const item of looseByDiv[div]) flattenItem(item, result)
   }
-  for (const item of unplaced) flattenTaskItem(item, result)
+  for (const item of unplaced) flattenItem(item, result)
   return result
 }
 
-// Ordered list of task item IDs as they appear top-to-bottom in HoldingArea.
+// Ordered list of navigable item IDs as they appear top-to-bottom in HoldingArea.
 export function flatHoldingOrder(holdingItems: CalendarItem[]): string[] {
   const result: string[] = []
-  for (const item of holdingItems) flattenTaskItem(item, result)
+  for (const item of holdingItems) flattenItem(item, result)
   return result
 }
 
