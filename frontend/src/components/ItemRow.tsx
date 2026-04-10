@@ -163,7 +163,7 @@ export default function ItemRow({
 
         {/* Text block — full-width click target so empty items are focusable */}
         <div
-          className="flex-1 min-w-0 cursor-text"
+          className="flex-1 min-w-0 min-h-5 cursor-text"
           onPointerDown={e => e.stopPropagation()}
           onClick={e => { e.stopPropagation(); if (!isEditing) startEditing() }}
         >
