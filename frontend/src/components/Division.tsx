@@ -6,11 +6,11 @@ import { useItemCallbacks } from '../context/ItemCallbacks'
 
 interface Props {
   config: DivisionConfig
-  looseItems: CalendarItem[]
+  items: CalendarItem[]
   todayMinutes: number | null
 }
 
-export default function Division({ config, looseItems, todayMinutes }: Props) {
+export default function Division({ config, items, todayMinutes }: Props) {
   const { activeDragId } = useItemCallbacks()
   const isDragActive = activeDragId !== null
 
@@ -34,9 +34,9 @@ export default function Division({ config, looseItems, todayMinutes }: Props) {
         <div className="flex-1 h-px opacity-20" style={{ backgroundColor: config.color }} />
       </div>
 
-      {looseItems.length > 0 && (
+      {items.length > 0 && (
         <div>
-          {looseItems.map(item => (
+          {items.map(item => (
             <CalendarItemComponent
               key={item.id}
               item={item}
@@ -46,7 +46,7 @@ export default function Division({ config, looseItems, todayMinutes }: Props) {
         </div>
       )}
 
-      {looseItems.length === 0 && (
+      {items.length === 0 && (
         isDragActive
           ? <div className={`mx-4 my-1 h-5 rounded border border-dashed transition-colors ${isOver ? 'border-indigo-400 bg-indigo-50' : 'border-slate-200 opacity-50'}`} />
           : <div className="h-3" />

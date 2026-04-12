@@ -49,8 +49,8 @@ export default function DayView({ dayItems, isToday, isPastDay }: Props) {
     })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  function looseItemsForDivision(divId: string): CalendarItem[] {
-    return dayItems.filter(i => !i.scheduledTime && i.division === divId)
+  function itemsForDivision(divId: string): CalendarItem[] {
+    return dayItems.filter(i => i.division === divId)
   }
 
   const unplacedItems = dayItems.filter(i => !i.division)
@@ -61,7 +61,7 @@ export default function DayView({ dayItems, isToday, isPastDay }: Props) {
         <DivisionComp
           key={div.id}
           config={div}
-          looseItems={looseItemsForDivision(div.id)}
+          items={itemsForDivision(div.id)}
           todayMinutes={todayMinutes}
         />
       ))}
