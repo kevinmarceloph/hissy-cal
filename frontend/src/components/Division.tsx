@@ -1,4 +1,5 @@
 import { useDroppable } from '@dnd-kit/core'
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { CalendarItem } from '../types'
 import type { DivisionConfig } from '../utils'
 import CalendarItemComponent from './CalendarItem'
@@ -36,13 +37,16 @@ export default function Division({ config, items, todayMinutes }: Props) {
 
       {items.length > 0 && (
         <div>
-          {items.map(item => (
-            <CalendarItemComponent
-              key={item.id}
-              item={item}
-              todayMinutes={todayMinutes}
-            />
-          ))}
+          <SortableContext items={items.map(i => i.id)} strategy={verticalListSortingStrategy}>
+            {items.map(item => (
+              <CalendarItemComponent
+                key={item.id}
+                item={item}
+                containerId={config.id}
+                todayMinutes={todayMinutes}
+              />
+            ))}
+          </SortableContext>
         </div>
       )}
 

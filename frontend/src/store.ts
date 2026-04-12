@@ -260,6 +260,14 @@ export function useCalendarStore() {
     })
   }, [])
 
+  const reorderDivisionItems = useCallback((activeId: string, overId: string) => {
+    setState(s => {
+      const dayData = s.days[s.selectedDate] ?? { items: [] }
+      const next = reorderById(dayData.items, activeId, overId)
+      return next === dayData.items ? s : { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: next } } }
+    })
+  }, [])
+
   // ── Keyboard editing actions ─────────────────────────────────────────────────
 
   // Insert a new task item after `afterId` (inside `parentId`'s children if given, else at top-level).
@@ -559,6 +567,7 @@ export function useCalendarStore() {
     unnestItem,
     reorderChildren,
     reorderHolding,
+    reorderDivisionItems,
     editItem,
     createItem,
     deleteItem,

@@ -1,4 +1,5 @@
 import { useRef, useState, useEffect } from 'react'
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { CalendarItem } from '../types'
 import { timeToMinutes, DIVISIONS } from '../utils'
 import type { DivisionConfig } from '../utils'
@@ -74,9 +75,11 @@ export default function DayView({ dayItems, isToday, isPastDay }: Props) {
             </span>
             <div className="flex-1 h-px opacity-20 bg-slate-400" />
           </div>
-          {unplacedItems.map(item => (
-            <CalendarItemComponent key={item.id} item={item} />
-          ))}
+          <SortableContext items={unplacedItems.map(i => i.id)} strategy={verticalListSortingStrategy}>
+            {unplacedItems.map(item => (
+              <CalendarItemComponent key={item.id} item={item} containerId="anytime" />
+            ))}
+          </SortableContext>
         </div>
       )}
 

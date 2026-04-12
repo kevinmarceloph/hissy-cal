@@ -18,7 +18,7 @@ interface Props {
 
 export default function BlockItem({ item, listeners, attributes, todayMinutes }: Props) {
   const {
-    activeDragId, overContainerId, overItemId,
+    activeDragId, overItemId,
     focusedItemId, focusedItemIdRef, onFocusItem, onEdit, onConvertType, onCreateAfter, onDeleteItem,
     onToggleDone, onIndentItem, onDedentItem, onMoveItemSibling,
     flatDayOrder,
@@ -35,8 +35,6 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
   }, [isEditing])
 
   const isDragActive = activeDragId !== null
-  const isActiveContainer = overContainerId === item.id
-
   const color = item.blockColor ?? '#94a3b8'
 
   const blockStart = item.startTime ? timeToMinutes(item.startTime) : null
@@ -224,18 +222,10 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
         </div>
       </div>
 
-      {/* Start-of-block slot: shown when dragging over empty area inside block */}
-      {isActiveContainer && !overItemId && item.startTime && (
-        <SplitDropZone
-          slotId={`slot-${item.id}-start`}
-          slotData={{ type: 'slot', time: item.startTime, blockId: item.id }}
-        />
-      )}
-
       {/* Children */}
       <div>
         <SortableContext items={item.children.map(c => c.id)} strategy={verticalListSortingStrategy}>
-          {item.children.map((child, idx) => {
+          {item.children.map((child) => {
             const childMin = child.scheduledTime ? timeToMinutes(child.scheduledTime) : null
             const hasConflict = childMin !== null && blockStart !== null && blockEnd !== null
               && (childMin < blockStart || childMin >= blockEnd)
@@ -251,8 +241,8 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
                 />
                 {overItemId === child.id && (
                   <SplitDropZone
-                    slotId={`slot-${item.id}-after-${idx}`}
-                    slotData={{ type: 'slot', time: child.scheduledTime ?? item.startTime ?? '00:00', blockId: item.id }}
+                    slotId={`reorder-${item.id}-${child.id}`}
+                    slotData={{ type: 'reorder-in-block', afterId: child.id, blockId: item.id }}
                     nestItemId={child.id}
                   />
                 )}

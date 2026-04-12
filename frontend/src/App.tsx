@@ -12,7 +12,9 @@ import {
 import type { Division } from './types'
 import { useCalendarStore } from './store'
 import { ItemCallbacksContext } from './context/ItemCallbacks'
-import { flatDayOrder, flatHoldingOrder } from './utils'
+import { flatDayOrder, flatHoldingOrder, DIVISIONS } from './utils'
+
+const DIVISION_IDS = new Set([...DIVISIONS.map(d => d.id), 'anytime'])
 import DayView from './components/DayView'
 import HoldingArea from './components/HoldingArea'
 
@@ -27,7 +29,6 @@ export default function App() {
   const {
     state,
     selectedDayItems,
-    moveItemToSlot,
     moveItemToDivision,
     moveItemToHolding,
     setItemDuration,
@@ -44,6 +45,7 @@ export default function App() {
     unnestItem,
     reorderChildren,
     reorderHolding,
+    reorderDivisionItems,
     navigatePrev,
     navigateNext,
     navigateToToday,
@@ -113,10 +115,10 @@ export default function App() {
       return
     }
 
-    // Slot droppable — keep overItemId so SplitDropZone stays visible while hovering it
-    if (targetId.startsWith('slot-')) {
-      const zoneId = over.data.current?.zoneId as string | undefined
-      if (zoneId) setOverContainerId(zoneId)
+    // Reorder-in-block slot — keep overItemId so SplitDropZone stays visible
+    if (targetId.startsWith('reorder-')) {
+      const blockId = over.data.current?.blockId as string | undefined
+      if (blockId) setOverContainerId(blockId)
       return
     }
 
@@ -150,19 +152,22 @@ export default function App() {
       return
     }
 
-    // Reorder children within the same parent item
+    // Reorder within the same container (division or block children)
     const activeParentId = active.data.current?.parentId as string | undefined
     const overParentId = over.data.current?.parentId as string | undefined
     if (activeParentId && activeParentId === overParentId) {
-      reorderChildren(activeParentId, draggedId, targetId)
+      if (DIVISION_IDS.has(activeParentId)) {
+        reorderDivisionItems(draggedId, targetId)
+      } else {
+        reorderChildren(activeParentId, draggedId, targetId)
+      }
       return
     }
 
-    // Dropped onto an item inside a block from outside that block → nest into block
+    // Dropped onto an item in a different container
     if (overParentId && overParentId !== activeParentId) {
-      const overItem = over.data.current?.item as { scheduledTime?: string } | undefined
-      if (overItem?.scheduledTime) {
-        moveItemToSlot(draggedId, overItem.scheduledTime)
+      if (DIVISION_IDS.has(overParentId)) {
+        moveItemToDivision(draggedId, overParentId)
       } else {
         nestItemInto(draggedId, overParentId)
       }
@@ -191,11 +196,16 @@ export default function App() {
       return
     }
 
-    // Drop into a time slot
-    if (targetId.startsWith('slot-')) {
-      const time = over.data.current?.time as string | undefined
-      if (!time) return
-      moveItemToSlot(draggedId, time)
+    // Reorder-in-block drop zone (SplitDropZone "beside" inside a block)
+    if (targetId.startsWith('reorder-')) {
+      const afterId = over.data.current?.afterId as string | undefined
+      const blockId = over.data.current?.blockId as string | undefined
+      if (!blockId) return
+      if (activeParentId === blockId) {
+        if (afterId) reorderChildren(blockId, draggedId, afterId)
+      } else {
+        nestItemInto(draggedId, blockId)
+      }
       return
     }
 
