@@ -55,24 +55,12 @@ function flattenItem(item: CalendarItem, result: string[]) {
 // Ordered list of navigable item IDs as they appear top-to-bottom in DayView.
 export function flatDayOrder(dayItems: CalendarItem[]): string[] {
   const result: string[] = []
-  const blocksByDiv: Record<Division, CalendarItem[]> = { MN: [], AM: [], NN: [], PM: [], EM: [] }
-  const looseByDiv: Record<Division, CalendarItem[]> = { MN: [], AM: [], NN: [], PM: [], EM: [] }
-  const unplaced: CalendarItem[] = []
-  for (const item of dayItems) {
-    if (item.type === 'block' && item.startTime) {
-      const div = item.divisionOverride ?? divisionForTime(timeToMinutes(item.startTime))
-      blocksByDiv[div].push(item)
-    } else if (item.division) {
-      looseByDiv[item.division].push(item)
-    } else {
-      unplaced.push(item)
-    }
-  }
+  const byDiv: Record<Division | 'anytime', CalendarItem[]> = { MN: [], AM: [], NN: [], PM: [], EM: [], anytime: [] }
+  for (const item of dayItems) byDiv[item.division ?? 'anytime'].push(item)
   for (const [div] of DIVISION_RANGES) {
-    for (const block of blocksByDiv[div]) flattenItem(block, result)
-    for (const item of looseByDiv[div]) flattenItem(item, result)
+    for (const item of byDiv[div]) flattenItem(item, result)
   }
-  for (const item of unplaced) flattenItem(item, result)
+  for (const item of byDiv.anytime) flattenItem(item, result)
   return result
 }
 

@@ -13,7 +13,6 @@ export interface CalendarItem {
   blockBgClass?: string       // bg CSS class (was Zone.bgClass)
   startTime?: string          // block window start, e.g. "09:00"
   endTime?: string            // block window end, e.g. "17:00"
-  divisionOverride?: Division // force block into a specific band
   // Task scheduling
   scheduledTime?: string      // exact time slot, e.g. "09:00"
   durationMinutes: number

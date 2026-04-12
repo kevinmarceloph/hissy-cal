@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback } from 'react'
 import type { AppState, CalendarItem, Division, DayData } from './types'
-import { divisionForTime, timeToMinutes, DIVISION_RANGES } from './utils'
+import { timeToMinutes, DIVISION_RANGES } from './utils'
 import { sampleData } from './sampleData'
 
-const STORAGE_KEY = 'hissycal-state-v4'
-const DEMO_KEY = 'hissycal-demo-v4'
+const STORAGE_KEY = 'hissycal-state-v5'
+const DEMO_KEY = 'hissycal-demo-v5'
 
 function loadDemo(): AppState {
   try {
@@ -123,13 +123,6 @@ function extractFromAnywhere(
 // Division order for sibling moves: same sequence as DIVISION_RANGES, plus undefined = Anytime
 const BAND_ORDER: (Division | undefined)[] = [...DIVISION_RANGES.map(([div]) => div), undefined]
 
-// Effective visual band for any item: timed blocks use their time (or override); everything else uses division.
-function effectiveBand(item: CalendarItem): Division | undefined {
-  if (item.type === 'block' && item.startTime) {
-    return item.divisionOverride ?? divisionForTime(timeToMinutes(item.startTime))
-  }
-  return item.division
-}
 
 // ── Store hook ────────────────────────────────────────────────────────────────
 
@@ -329,7 +322,7 @@ export function useCalendarStore() {
     function tryIndent(items: CalendarItem[], checkBand: boolean): CalendarItem[] | null {
       const idx = items.findIndex(i => i.id === itemId)
       if (idx > 0) {
-        if (checkBand && effectiveBand(items[idx]) !== effectiveBand(items[idx - 1])) return null
+        if (checkBand && items[idx].division !== items[idx - 1].division) return null
         const item = items[idx]
         const prev = items[idx - 1]
         const next = [...items]
@@ -366,11 +359,8 @@ export function useCalendarStore() {
           const item = items[i].children[childIdx]
           const parent = items[i]
           let movedItem = item
-          if (inheritDivision && !item.division) {
-            const div: Division | undefined = parent.divisionOverride
-              ?? parent.division
-              ?? (parent.startTime ? divisionForTime(timeToMinutes(parent.startTime)) : undefined)
-            if (div) movedItem = { ...item, division: div }
+          if (inheritDivision && !item.division && parent.division) {
+            movedItem = { ...item, division: parent.division }
           }
           const newParent = { ...parent, children: parent.children.filter((_, j) => j !== childIdx) }
           const next = [...items]
@@ -446,8 +436,8 @@ export function useCalendarStore() {
       const item = dayData.items.find(i => i.id === itemId)
       if (!item) return s
 
-      const itemBand = effectiveBand(item)
-      const bandItems = dayData.items.filter(i => effectiveBand(i) === itemBand)
+      const itemBand = item.division
+      const bandItems = dayData.items.filter(i => i.division === itemBand)
       const bandIdx = bandItems.findIndex(i => i.id === itemId)
 
       const swapBandIdx = direction === 'up' ? bandIdx - 1 : bandIdx + 1
@@ -467,20 +457,17 @@ export function useCalendarStore() {
       const targetBand = BAND_ORDER[targetBandIdx]
 
       const remaining = dayData.items.filter(i => i.id !== itemId)
-      // Blocks with startTime use divisionOverride to signal a moved band (shows conflict highlight)
-      const updatedItem: CalendarItem = (item.type === 'block' && item.startTime)
-        ? { ...item, divisionOverride: targetBand }
-        : { ...item, division: targetBand }
+      const updatedItem: CalendarItem = { ...item, division: targetBand }
 
       if (direction === 'down') {
-        const firstIdx = remaining.findIndex(i => effectiveBand(i) === targetBand)
+        const firstIdx = remaining.findIndex(i => i.division === targetBand)
         const next = [...remaining]
         next.splice(firstIdx === -1 ? next.length : firstIdx, 0, updatedItem)
         return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: next } } }
       } else {
         let lastIdx = -1
         for (let i = 0; i < remaining.length; i++) {
-          if (effectiveBand(remaining[i]) === targetBand) lastIdx = i
+          if (remaining[i].division === targetBand) lastIdx = i
         }
         const next = [...remaining]
         next.splice(lastIdx + 1, 0, updatedItem)

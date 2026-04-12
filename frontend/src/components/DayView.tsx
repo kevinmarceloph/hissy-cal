@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from 'react'
 import type { CalendarItem, Division as DivisionType } from '../types'
-import { timeToMinutes, divisionForTime, DIVISION_RANGES } from '../utils'
+import { timeToMinutes, DIVISION_RANGES } from '../utils'
 import CalendarItemComponent from './CalendarItem'
 import DivisionComp from './Division'
 import { useItemCallbacks } from '../context/ItemCallbacks'
@@ -48,20 +48,11 @@ export default function DayView({ dayItems, isToday, isPastDay }: Props) {
     })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Assign block items to divisions by startTime / divisionOverride
-  const blocksByDivision: Record<DivisionType, CalendarItem[]> = { MN: [], AM: [], NN: [], PM: [], EM: [] }
-  for (const item of dayItems) {
-    if (item.type !== 'block' || !item.startTime) continue
-    const div = item.divisionOverride ?? divisionForTime(timeToMinutes(item.startTime))
-    blocksByDivision[div].push(item)
-  }
-
-  // Loose items: tasks/notes, OR timeless blocks (no startTime). Excludes calendar blocks.
   function looseItemsForDivision(divId: DivisionType): CalendarItem[] {
-    return dayItems.filter(i => (i.type !== 'block' || !i.startTime) && !i.scheduledTime && i.division === divId)
+    return dayItems.filter(i => !i.scheduledTime && i.division === divId)
   }
 
-  const unplacedItems = dayItems.filter(i => (i.type !== 'block' || !i.startTime) && !i.division)
+  const unplacedItems = dayItems.filter(i => !i.division)
 
   return (
     <div ref={containerRef} className="flex-1 overflow-y-auto">
@@ -71,15 +62,7 @@ export default function DayView({ dayItems, isToday, isPastDay }: Props) {
           id={divId}
           looseItems={looseItemsForDivision(divId)}
           todayMinutes={todayMinutes}
-        >
-          {blocksByDivision[divId].map(block => (
-            <CalendarItemComponent
-              key={block.id}
-              item={block}
-              todayMinutes={todayMinutes}
-            />
-          ))}
-        </DivisionComp>
+        />
       ))}
 
       {unplacedItems.length > 0 && (

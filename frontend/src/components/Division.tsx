@@ -14,12 +14,11 @@ const DIVISION_CONFIG: Record<DivisionType, { label: string; color: string; bg: 
 
 interface Props {
   id: DivisionType
-  children: React.ReactNode
   looseItems: CalendarItem[]
   todayMinutes: number | null
 }
 
-export default function Division({ id, children, looseItems, todayMinutes }: Props) {
+export default function Division({ id, looseItems, todayMinutes }: Props) {
   const { activeDragId } = useItemCallbacks()
   const isDragActive = activeDragId !== null
 
@@ -50,12 +49,7 @@ export default function Division({ id, children, looseItems, todayMinutes }: Pro
         <div className="flex-1 h-px opacity-20" style={{ backgroundColor: config.color }} />
       </div>
 
-      {/* Block items — indented */}
-      <div className="ml-3">
-        {children}
-      </div>
-
-      {/* Division-level loose tasks */}
+      {/* Items in this division */}
       {looseItems.length > 0 && (
         <div>
           {looseItems.map(item => {
