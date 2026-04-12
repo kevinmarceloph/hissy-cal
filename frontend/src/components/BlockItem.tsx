@@ -19,12 +19,16 @@ interface Props {
 export default function BlockItem({ item, listeners, attributes, todayMinutes }: Props) {
   const {
     activeDragId, overContainerId, overItemId,
-    focusedItemId, focusedItemIdRef, onFocusItem, onEdit, onConvertType,
+    focusedItemId, focusedItemIdRef, onFocusItem, onEdit, onConvertType, onCreateAfter, onDeleteItem,
+    onToggleDone, onIndentItem, onDedentItem, onMoveItemSibling,
     flatDayOrder,
   } = useItemCallbacks()
 
   const isEditing = focusedItemId === item.id
+  const isDone = item.state === 'done'
   const inputRef = useRef<HTMLInputElement>(null)
+  const isMovingRef = useRef(false)
+  useEffect(() => { isMovingRef.current = false })
 
   useEffect(() => {
     if (isEditing) inputRef.current?.focus()
@@ -57,23 +61,74 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
   // Only hide calendar blocks (with startTime) when empty — timeless blocks always show
   if (item.children.length === 0 && !isDragActive && item.startTime) return null
 
-  const accentColor = isPast ? '#cbd5e1' : color
-  const textColor = isPast ? '#94a3b8' : color
+  const accentColor = (isPast || isDone) ? '#cbd5e1' : color
+  const textColor = (isPast || isDone) ? '#94a3b8' : color
 
-  function commitEdit() {
+  function saveCurrentEdit() {
     const raw = inputRef.current?.value.trim() ?? ''
     const { stripped, newType } = stripPrefix(raw)
     if (stripped && stripped !== item.text) onEdit(item.id, stripped)
     if (newType && newType !== item.type) onConvertType(item.id, newType)
-    if (focusedItemIdRef.current === item.id) onFocusItem(null)
+  }
+
+  function commitEdit() {
+    saveCurrentEdit()
+    if (focusedItemIdRef.current === item.id && !isMovingRef.current) onFocusItem(null)
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'Enter' || e.key === 'Escape') {
+    // Cmd+Enter — toggle done
+    if (e.key === 'Enter' && e.metaKey) {
+      e.preventDefault()
+      onToggleDone(item.id)
+      return
+    }
+
+    // Tab — indent / dedent
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      commitEdit()
+      if (e.shiftKey) onDedentItem(item.id)
+      else onIndentItem(item.id)
+      onFocusItem(item.id)
+      return
+    }
+
+    // Cmd+Delete / Cmd+Backspace — delete block, focus item above
+    if ((e.key === 'Delete' || e.key === 'Backspace') && e.metaKey) {
+      e.preventDefault()
+      const idx = flatDayOrder.indexOf(item.id)
+      const prevId = idx > 0 ? flatDayOrder[idx - 1] : null
+      onDeleteItem(item.id)
+      onFocusItem(prevId)
+      return
+    }
+
+    // Enter — create a new task as the last child of this block (first if empty)
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      saveCurrentEdit()
+      const lastChild = item.children[item.children.length - 1]
+      // afterId === item.id signals "prepend / first child" to createItem
+      const newId = onCreateAfter(lastChild?.id ?? item.id, item.id, '')
+      onFocusItem(newId)
+      return
+    }
+
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.metaKey && e.shiftKey) {
+      e.preventDefault()
+      isMovingRef.current = true
+      onMoveItemSibling(item.id, e.key === 'ArrowUp' ? 'up' : 'down')
+      onFocusItem(item.id)
+      return
+    }
+
+    if (e.key === 'Escape') {
       e.preventDefault()
       commitEdit()
       return
     }
+
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault()
       commitEdit()
@@ -90,7 +145,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
       ref={setBlockRef}
       className="relative"
       style={{
-        backgroundColor: `${color}18`,
+        backgroundColor: `${isDone ? '#94a3b8' : color}18`,
         outline: isBlockOver ? `2px dashed ${color}60` : undefined,
         outlineOffset: -2,
       }}

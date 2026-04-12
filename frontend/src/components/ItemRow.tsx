@@ -167,7 +167,11 @@ export default function ItemRow({
         {/* Bullet */}
         <div className="flex-shrink-0 flex items-center" style={{ height: 20 }}>
           {item.type === 'note' ? (
-            <span className="select-none text-slate-400" style={{ fontSize: 13, lineHeight: 1, width: BULLET_SIZE, textAlign: 'center' }}>–</span>
+            <span
+              onClick={e => { e.stopPropagation(); onToggleDone(item.id) }}
+              className="select-none cursor-pointer transition-opacity hover:opacity-60"
+              style={{ fontSize: 13, lineHeight: 1, width: BULLET_SIZE, textAlign: 'center', display: 'block', opacity: isDone ? 0.4 : 1, color: '#94a3b8' }}
+            >–</span>
           ) : (
             <button
               onClick={e => { e.stopPropagation(); onToggleDone(item.id) }}
@@ -217,7 +221,7 @@ export default function ItemRow({
                 className={`flex-1 min-w-0 text-sm leading-5 bg-transparent border-b border-indigo-400 outline-none ${item.type === 'note' ? 'text-slate-400' : 'text-slate-800'}`}
               />
             ) : (
-              <span className={`text-sm leading-5 break-words ${item.type === 'note' ? 'text-slate-400' : isDone ? 'line-through text-slate-400' : 'text-slate-800'}`}>
+              <span className={`text-sm leading-5 break-words ${isDone ? 'line-through text-slate-400' : item.type === 'note' ? 'text-slate-400' : 'text-slate-800'}`}>
                 {item.text}
               </span>
             )}
