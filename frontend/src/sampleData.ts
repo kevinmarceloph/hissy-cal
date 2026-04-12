@@ -26,7 +26,7 @@ export const sampleData: AppState = {
           text: 'Sleep Block',
           blockColor: '#94a3b8',
           blockBgClass: 'bg-slate-100',
-          division: 'MN',
+          division: 'midnight',
           startTime: '00:00',
           endTime: '06:30',
           children: [
@@ -66,7 +66,7 @@ export const sampleData: AppState = {
           text: 'Wakeup Block',
           blockColor: '#f59e0b',
           blockBgClass: 'bg-amber-50',
-          division: 'AM',
+          division: 'morning',
           startTime: '06:30',
           endTime: '11:00',
           children: [
@@ -145,7 +145,7 @@ export const sampleData: AppState = {
           text: 'Workout',
           blockColor: '#10b981',
           blockBgClass: 'bg-emerald-50',
-          division: 'AM',
+          division: 'morning',
           startTime: '11:00',
           endTime: '12:00',
           children: [
@@ -173,7 +173,7 @@ export const sampleData: AppState = {
           text: 'Lunch',
           blockColor: '#f97316',
           blockBgClass: 'bg-orange-50',
-          division: 'NN',
+          division: 'noon',
           startTime: '12:00',
           endTime: '13:00',
           children: [
@@ -201,7 +201,7 @@ export const sampleData: AppState = {
           text: 'Focus Block',
           blockColor: '#6366f1',
           blockBgClass: 'bg-indigo-50',
-          division: 'PM',
+          division: 'afternoon',
           startTime: '13:00',
           endTime: '15:00',
           children: [
@@ -242,7 +242,7 @@ export const sampleData: AppState = {
           text: 'Volunteer @ KMU',
           blockColor: '#14b8a6',
           blockBgClass: 'bg-teal-50',
-          division: 'EM',
+          division: 'evening',
           startTime: '15:00',
           endTime: '21:00',
           children: [
@@ -289,7 +289,7 @@ export const sampleData: AppState = {
           text: 'Wind-Down Block',
           blockColor: '#8b5cf6',
           blockBgClass: 'bg-violet-50',
-          division: 'EM',
+          division: 'evening',
           startTime: '21:00',
           endTime: '23:59',
           children: [
@@ -332,7 +332,7 @@ export const sampleData: AppState = {
           text: 'Sleep',
           blockColor: '#94a3b8',
           blockBgClass: 'bg-slate-100',
-          division: 'MN',
+          division: 'midnight',
           startTime: '00:00',
           endTime: '05:30',
           children: [
@@ -359,7 +359,7 @@ export const sampleData: AppState = {
           text: 'Wakeup',
           blockColor: '#f59e0b',
           blockBgClass: 'bg-amber-50',
-          division: 'AM',
+          division: 'morning',
           startTime: '05:30',
           endTime: '09:00',
           children: [
@@ -397,7 +397,7 @@ export const sampleData: AppState = {
           text: 'Outing',
           blockColor: '#14b8a6',
           blockBgClass: 'bg-teal-50',
-          division: 'AM',
+          division: 'morning',
           startTime: '09:00',
           endTime: '16:30',
           children: [
@@ -455,7 +455,7 @@ export const sampleData: AppState = {
           text: 'Focus Zone',
           blockColor: '#6366f1',
           blockBgClass: 'bg-indigo-50',
-          division: 'PM',
+          division: 'afternoon',
           startTime: '17:00',
           endTime: '20:00',
           children: [
@@ -482,7 +482,7 @@ export const sampleData: AppState = {
           text: 'Wind-Down',
           blockColor: '#8b5cf6',
           blockBgClass: 'bg-violet-50',
-          division: 'EM',
+          division: 'evening',
           startTime: '20:00',
           endTime: '23:59',
           children: [
@@ -514,7 +514,7 @@ export const sampleData: AppState = {
           text: 'Sleep',
           blockColor: '#94a3b8',
           blockBgClass: 'bg-slate-100',
-          division: 'MN',
+          division: 'midnight',
           startTime: '00:00',
           endTime: '05:30',
           children: [
@@ -531,7 +531,7 @@ export const sampleData: AppState = {
           text: 'Wakeup',
           blockColor: '#f59e0b',
           blockBgClass: 'bg-amber-50',
-          division: 'AM',
+          division: 'morning',
           startTime: '05:30',
           endTime: '13:00',
           children: [
@@ -560,7 +560,7 @@ export const sampleData: AppState = {
           text: 'Focus Zone',
           blockColor: '#6366f1',
           blockBgClass: 'bg-indigo-50',
-          division: 'PM',
+          division: 'afternoon',
           startTime: '15:00',
           endTime: '18:00',
           children: [
@@ -590,7 +590,7 @@ export const sampleData: AppState = {
           text: 'Wind-Down',
           blockColor: '#8b5cf6',
           blockBgClass: 'bg-violet-50',
-          division: 'EM',
+          division: 'evening',
           startTime: '18:00',
           endTime: '23:59',
           children: [

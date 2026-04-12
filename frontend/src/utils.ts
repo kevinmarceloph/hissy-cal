@@ -1,5 +1,5 @@
 import type React from 'react'
-import type { Division, CalendarItem, ItemType } from './types'
+import type { CalendarItem, ItemType } from './types'
 
 export function timeToMinutes(t: string): number {
   const [h, m] = t.split(':').map(Number)
@@ -22,21 +22,24 @@ export const PAST_STRIPES: React.CSSProperties = {
   backgroundAttachment: 'fixed',
 }
 
-// Division boundary minutes (exclusive upper bound), in visual order
-export const DIVISION_RANGES: [Division, number][] = [
-  ['MN', 330],   // 00:00–05:30
-  ['AM', 720],   // 05:30–12:00
-  ['NN', 780],   // 12:00–13:00
-  ['PM', 1080],  // 13:00–18:00
-  ['EM', 1440],  // 18:00–24:00
-]
-
-export function divisionForTime(minutes: number): Division {
-  for (const [div, end] of DIVISION_RANGES) {
-    if (minutes < end) return div
-  }
-  return 'EM'
+export interface DivisionConfig {
+  id: string
+  name: string
+  color: string
+  bg: string
 }
+
+// Ordered list of divisions; drives DayView layout and sibling-move band traversal.
+// Future: load from user settings instead of this constant.
+export const DIVISIONS: DivisionConfig[] = [
+  { id: 'morning',   name: 'Morning',   color: '#059669', bg: 'bg-emerald-50' },
+  { id: 'noon',      name: 'Noon',      color: '#d97706', bg: 'bg-amber-50'   },
+  { id: 'afternoon', name: 'Afternoon', color: '#2563eb', bg: 'bg-blue-50'    },
+  { id: 'twilight',  name: 'Twilight',  color: '#f97316', bg: 'bg-orange-50'  },
+  { id: 'evening',   name: 'Evening',   color: '#7c3aed', bg: 'bg-violet-50'  },
+  { id: 'midnight',  name: 'Midnight',  color: '#64748b', bg: 'bg-slate-50'   },
+  { id: 'graveyard', name: 'Graveyard', color: '#475569', bg: 'bg-slate-100'  },
+]
 
 export function stripPrefix(text: string): { stripped: string; newType: ItemType | null } {
   if (text.startsWith('# ')) return { stripped: text.slice(2), newType: 'block' }
@@ -55,12 +58,15 @@ function flattenItem(item: CalendarItem, result: string[]) {
 // Ordered list of navigable item IDs as they appear top-to-bottom in DayView.
 export function flatDayOrder(dayItems: CalendarItem[]): string[] {
   const result: string[] = []
-  const byDiv: Record<Division | 'anytime', CalendarItem[]> = { MN: [], AM: [], NN: [], PM: [], EM: [], anytime: [] }
-  for (const item of dayItems) byDiv[item.division ?? 'anytime'].push(item)
-  for (const [div] of DIVISION_RANGES) {
-    for (const item of byDiv[div]) flattenItem(item, result)
+  const byDiv: Record<string, CalendarItem[]> = {}
+  for (const item of dayItems) {
+    const key = item.division ?? 'anytime'
+    ;(byDiv[key] ??= []).push(item)
   }
-  for (const item of byDiv.anytime) flattenItem(item, result)
+  for (const div of DIVISIONS) {
+    for (const item of byDiv[div.id] ?? []) flattenItem(item, result)
+  }
+  for (const item of byDiv.anytime ?? []) flattenItem(item, result)
   return result
 }
 

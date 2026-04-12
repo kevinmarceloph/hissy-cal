@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback } from 'react'
 import type { AppState, CalendarItem, Division, DayData } from './types'
-import { timeToMinutes, DIVISION_RANGES } from './utils'
+import { DIVISIONS } from './utils'
 import { sampleData } from './sampleData'
 
-const STORAGE_KEY = 'hissycal-state-v5'
-const DEMO_KEY = 'hissycal-demo-v5'
+const STORAGE_KEY = 'hissycal-state-v6'
+const DEMO_KEY = 'hissycal-demo-v6'
 
 function loadDemo(): AppState {
   try {
@@ -120,8 +120,7 @@ function extractFromAnywhere(
   return [state, null]
 }
 
-// Division order for sibling moves: same sequence as DIVISION_RANGES, plus undefined = Anytime
-const BAND_ORDER: (Division | undefined)[] = [...DIVISION_RANGES.map(([div]) => div), undefined]
+const BAND_ORDER: (Division | undefined)[] = [...DIVISIONS.map(d => d.id), undefined]
 
 
 // ── Store hook ────────────────────────────────────────────────────────────────

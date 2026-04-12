@@ -1,7 +1,7 @@
 export type ItemType = 'task' | 'note' | 'block'
 export type ItemState = 'todo' | 'doing' | 'done'
 export type Priority = 0 | 1 | 2
-export type Division = 'MN' | 'AM' | 'NN' | 'PM' | 'EM'
+export type Division = string   // division id; user-configurable, matches DivisionConfig.id
 
 export interface CalendarItem {
   id: string

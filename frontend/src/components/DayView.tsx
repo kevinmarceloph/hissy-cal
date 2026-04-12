@@ -1,6 +1,7 @@
 import { useRef, useState, useEffect } from 'react'
-import type { CalendarItem, Division as DivisionType } from '../types'
-import { timeToMinutes, DIVISION_RANGES } from '../utils'
+import type { CalendarItem } from '../types'
+import { timeToMinutes, DIVISIONS } from '../utils'
+import type { DivisionConfig } from '../utils'
 import CalendarItemComponent from './CalendarItem'
 import DivisionComp from './Division'
 import { useItemCallbacks } from '../context/ItemCallbacks'
@@ -48,7 +49,7 @@ export default function DayView({ dayItems, isToday, isPastDay }: Props) {
     })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  function looseItemsForDivision(divId: DivisionType): CalendarItem[] {
+  function looseItemsForDivision(divId: string): CalendarItem[] {
     return dayItems.filter(i => !i.scheduledTime && i.division === divId)
   }
 
@@ -56,11 +57,11 @@ export default function DayView({ dayItems, isToday, isPastDay }: Props) {
 
   return (
     <div ref={containerRef} className="flex-1 overflow-y-auto">
-      {DIVISION_RANGES.map(([divId]) => (
+      {DIVISIONS.map((div: DivisionConfig) => (
         <DivisionComp
-          key={divId}
-          id={divId}
-          looseItems={looseItemsForDivision(divId)}
+          key={div.id}
+          config={div}
+          looseItems={looseItemsForDivision(div.id)}
           todayMinutes={todayMinutes}
         />
       ))}

@@ -33,7 +33,7 @@ Always work inside `frontend/`. Run type checks with `npx tsc --noEmit` and buil
 - `DayData.items[]` holds top-level day items (blocks + loose tasks). Blocks contain children.
 - Items have `scheduledTime` (exact time) OR `division` (visual band) OR neither (holding).
 - `division` is visual placement only — it does NOT imply a start/end time.
-- `localStorage` key: `hissycal-state-v5`. On load, always resets `selectedDate` to today.
+- `localStorage` key: `hissycal-state-v6`. On load, always resets `selectedDate` to today.
 
 ## Code Style
 
