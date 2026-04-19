@@ -108,6 +108,17 @@ export default function ItemRow({
       return
     }
 
+    // Backspace on empty item — delete and focus item above
+    if (e.key === 'Backspace' && !e.metaKey && inputRef.current?.value === '') {
+      e.preventDefault()
+      const order = area === 'holding' ? flatHoldingOrder : flatDayOrder
+      const idx = order.indexOf(item.id)
+      const prevId = idx > 0 ? order[idx - 1] : null
+      onDeleteItem(item.id)
+      onFocusItem(prevId)
+      return
+    }
+
     // Cmd+Delete or Cmd+Backspace — delete item, focus item above
     if ((e.key === 'Delete' || e.key === 'Backspace') && e.metaKey) {
       e.preventDefault()
