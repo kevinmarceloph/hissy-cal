@@ -11,14 +11,16 @@ interface Props {
   showEndTime: boolean
   onCommit: (opts: { start?: string; end?: string }) => void
   onNavigateRight: () => void
-  dimmed?: boolean   // show in muted color (e.g. past/done items)
+  onEditingChange?: (editing: boolean) => void
+  initiallyEditing?: boolean
+  dimmed?: boolean
 }
 
 const TimeField = forwardRef<TimeFieldHandle, Props>(function TimeField(
-  { startTime, endTime, showEndTime, onCommit, onNavigateRight, dimmed },
+  { startTime, endTime, showEndTime, onCommit, onNavigateRight, onEditingChange, initiallyEditing, dimmed },
   ref
 ) {
-  const [isEditing, setIsEditing] = useState(false)
+  const [isEditing, setIsEditing] = useState(initiallyEditing ?? false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const displayText = startTime
@@ -38,6 +40,11 @@ const TimeField = forwardRef<TimeFieldHandle, Props>(function TimeField(
     }
   }, [isEditing])
 
+  function exitEditing() {
+    setIsEditing(false)
+    onEditingChange?.(false)
+  }
+
   function commit() {
     const val = inputRef.current?.value.trim() ?? ''
     const dashIdx = val.search(/\s*[-–]\s*/)
@@ -50,12 +57,12 @@ const TimeField = forwardRef<TimeFieldHandle, Props>(function TimeField(
       const start = parseTimeString(val)
       if (start !== null) onCommit({ start: minutesToTime(start) })
     }
-    setIsEditing(false)
+    exitEditing()
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'Enter') { e.preventDefault(); commit(); return }
-    if (e.key === 'Escape') { e.preventDefault(); setIsEditing(false); return }
+    if (e.key === 'Escape') { e.preventDefault(); exitEditing(); return }
     if (e.key === 'ArrowRight') {
       const input = inputRef.current
       if (input && input.selectionStart === input.value.length) {

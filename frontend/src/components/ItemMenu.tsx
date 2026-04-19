@@ -1,0 +1,62 @@
+import { useRef, useEffect } from 'react'
+import type { CalendarItem, ItemType } from '../types'
+import { useItemCallbacks } from '../context/ItemCallbacks'
+
+interface Props {
+  item: CalendarItem
+  onClose: () => void
+}
+
+const TYPE_OPTIONS: { type: ItemType; bullet: string; label: string }[] = [
+  { type: 'task',  bullet: '●', label: 'Task'  },
+  { type: 'note',  bullet: '–', label: 'Note'  },
+  { type: 'block', bullet: '#', label: 'Block' },
+]
+
+export default function ItemMenu({ item, onClose }: Props) {
+  const { onToggleDone, onConvertType } = useItemCallbacks()
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    function handleMouseDown(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) onClose()
+    }
+    document.addEventListener('mousedown', handleMouseDown)
+    return () => document.removeEventListener('mousedown', handleMouseDown)
+  }, [onClose])
+
+  return (
+    <div
+      ref={menuRef}
+      className="absolute left-0 top-full mt-1 z-50 bg-white rounded-lg shadow-lg border border-slate-200 py-1"
+      style={{ minWidth: 168 }}
+      onPointerDown={e => e.stopPropagation()}
+    >
+      {/* Type picker */}
+      <div className="flex gap-1 px-2 pt-1 pb-1.5">
+        {TYPE_OPTIONS.map(({ type, bullet, label }) => (
+          <button
+            key={type}
+            onClick={() => { onConvertType(item.id, type); onClose() }}
+            className={`flex-1 flex items-center justify-center gap-1 py-0.5 rounded text-xs transition-colors
+              ${item.type === type
+                ? 'bg-slate-100 text-slate-700 font-medium'
+                : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'}`}
+          >
+            <span>{bullet}</span>
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
+      <div className="h-px bg-slate-100 mx-2" />
+      {/* Complete / Uncomplete */}
+      <button
+        onClick={() => { onToggleDone(item.id); onClose() }}
+        className="w-full flex items-center justify-between px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
+      >
+        <span>{item.state === 'done' ? 'Uncomplete' : 'Complete'}</span>
+        <kbd className="text-xs text-slate-400 font-sans">⌘↩</kbd>
+      </button>
+    </div>
+  )
+}

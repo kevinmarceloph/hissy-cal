@@ -1,10 +1,11 @@
-import { useRef, useEffect } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useDraggable } from '@dnd-kit/core'
 import type { CalendarItem } from '../types'
 import { BULLET_SIZE } from './DurationLine'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 import { stripPrefix, computeEndTime, extractTimePrefixFromInput } from '../utils'
 import TimeField, { type TimeFieldHandle } from './TimeField'
+import ItemMenu from './ItemMenu'
 
 const priorityLabel: Record<number, string> = { 0: '', 1: '!', 2: '!!' }
 
@@ -45,6 +46,8 @@ export default function ItemRow({
     onMoveItemSibling, onSetItemTime,
     flatDayOrder, flatHoldingOrder,
   } = useItemCallbacks()
+  const [wantsToEditTime, setWantsToEditTime] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const timeFieldRef = useRef<TimeFieldHandle>(null)
   // Set to true before a sibling-move to prevent onBlur from clearing focus during re-mount.
@@ -54,6 +57,11 @@ export default function ItemRow({
 
   function startEditing() {
     onEditingChange(true)
+  }
+
+  function focusTimeField() {
+    if (item.scheduledTime) timeFieldRef.current?.enterEditMode()
+    else setWantsToEditTime(true)
   }
 
   function commitEdit() {
@@ -70,7 +78,7 @@ export default function ItemRow({
     // Left at position 0 — navigate to time field
     if (e.key === 'ArrowLeft' && !e.metaKey && inputRef.current?.selectionStart === 0) {
       e.preventDefault()
-      timeFieldRef.current?.enterEditMode()
+      focusTimeField()
       return
     }
 
@@ -165,29 +173,73 @@ export default function ItemRow({
   const showEndTime = !!item.scheduledTime && item.durationMinutes > 60
   const timeEndTime = showEndTime ? computeEndTime(item.scheduledTime!, item.durationMinutes) : undefined
 
+  const returnFocusToText = () => {
+    inputRef.current?.focus()
+    requestAnimationFrame(() => inputRef.current?.setSelectionRange(0, 0))
+  }
+
   return (
-    <div className="flex min-w-0">
-      {/* Time field */}
+    <div className="group/row flex min-w-0">
+      {/* Time / hover-icon gutter */}
       {showTimeGutter && (
         <div
-          className="pt-1.5"
+          className="relative pt-1.5 flex-shrink-0 flex items-center justify-end"
+          style={{ minWidth: 48 }}
           title={hasConflict ? 'Scheduled time is outside block range' : undefined}
         >
-          {hasConflict && (
-            <span className="text-xs" style={{ color: '#ef4444' }}>⚠ </span>
+          {item.scheduledTime ? (
+            <>
+              {hasConflict && <span className="text-xs" style={{ color: '#ef4444' }}>⚠ </span>}
+              <TimeField
+                ref={timeFieldRef}
+                startTime={item.scheduledTime}
+                endTime={timeEndTime}
+                showEndTime={showEndTime}
+                dimmed={isDone}
+                onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
+                onNavigateRight={returnFocusToText}
+              />
+            </>
+          ) : wantsToEditTime ? (
+            <TimeField
+              ref={timeFieldRef}
+              showEndTime={false}
+              initiallyEditing
+              dimmed={isDone}
+              onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
+              onNavigateRight={() => { setWantsToEditTime(false); returnFocusToText() }}
+              onEditingChange={editing => { if (!editing) setWantsToEditTime(false) }}
+            />
+          ) : (
+            <div className="flex items-center gap-0.5 opacity-0 group-hover/row:opacity-100 transition-opacity pr-1">
+              <button
+                onPointerDown={e => e.stopPropagation()}
+                onClick={e => { e.stopPropagation(); setWantsToEditTime(true) }}
+                className="text-slate-400 hover:text-slate-600 rounded p-0.5 leading-none"
+                title="Set time"
+              >
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                  <circle cx="8" cy="8" r="6.25" />
+                  <path d="M8 5v3.5l2 2" />
+                </svg>
+              </button>
+              <div className="relative">
+                <button
+                  onPointerDown={e => e.stopPropagation()}
+                  onClick={e => { e.stopPropagation(); setMenuOpen(v => !v) }}
+                  className="text-slate-400 hover:text-slate-600 rounded p-0.5 leading-none"
+                  title="More options"
+                >
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
+                    <circle cx="3" cy="8" r="1.5" />
+                    <circle cx="8" cy="8" r="1.5" />
+                    <circle cx="13" cy="8" r="1.5" />
+                  </svg>
+                </button>
+                {menuOpen && <ItemMenu item={item} onClose={() => setMenuOpen(false)} />}
+              </div>
+            </div>
           )}
-          <TimeField
-            ref={timeFieldRef}
-            startTime={item.scheduledTime}
-            endTime={timeEndTime}
-            showEndTime={showEndTime}
-            dimmed={isDone}
-            onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
-            onNavigateRight={() => {
-              inputRef.current?.focus()
-              requestAnimationFrame(() => inputRef.current?.setSelectionRange(0, 0))
-            }}
-          />
         </div>
       )}
 
