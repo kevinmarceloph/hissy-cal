@@ -190,6 +190,19 @@ export default function ItemRow({
           {item.scheduledTime ? (
             <>
               {hasConflict && <span className="text-xs" style={{ color: '#ef4444' }}>⚠ </span>}
+              <div className="opacity-0 group-hover/row:opacity-100 transition-opacity flex-shrink-0 relative">
+                <button
+                  onPointerDown={e => e.stopPropagation()}
+                  onClick={e => { e.stopPropagation(); setMenuOpen(v => !v) }}
+                  className="text-slate-400 hover:text-slate-600 rounded p-0.5 leading-none"
+                  title="More options"
+                >
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
+                    <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
+                  </svg>
+                </button>
+                {menuOpen && <ItemMenu item={item} onClose={() => setMenuOpen(false)} />}
+              </div>
               <TimeField
                 ref={timeFieldRef}
                 startTime={item.scheduledTime}

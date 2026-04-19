@@ -16,14 +16,16 @@ const TYPE_OPTIONS: { type: ItemType; bullet: string; label: string }[] = [
 export default function ItemMenu({ item, onClose }: Props) {
   const { onToggleDone, onConvertType } = useItemCallbacks()
   const menuRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
 
   useEffect(() => {
     function handleMouseDown(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) onClose()
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) onCloseRef.current()
     }
     document.addEventListener('mousedown', handleMouseDown)
     return () => document.removeEventListener('mousedown', handleMouseDown)
-  }, [onClose])
+  }, [])
 
   return (
     <div

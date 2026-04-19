@@ -1,4 +1,4 @@
-import { useRef, useEffect } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import type { DraggableSyntheticListeners, DraggableAttributes } from '@dnd-kit/core'
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -6,9 +6,10 @@ import type { CalendarItem } from '../types'
 import CalendarItemComponent from './CalendarItem'
 import SplitDropZone from './SplitDropZone'
 import { useItemCallbacks } from '../context/ItemCallbacks'
-import { timeToMinutes, minutesToTime, PAST_STRIPES, stripPrefix, extractTimePrefixFromInput } from '../utils'
+import { timeToMinutes, minutesToTime, formatTime, PAST_STRIPES, stripPrefix, extractTimePrefixFromInput } from '../utils'
 import { LINE_WIDTH, BULLET_SIZE } from './DurationLine'
 import TimeField, { type TimeFieldHandle } from './TimeField'
+import ItemMenu from './ItemMenu'
 
 interface Props {
   item: CalendarItem       // must have type === 'block'
@@ -27,6 +28,8 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
 
   const isEditing = focusedItemId === item.id
   const isDone = item.state === 'done'
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [wantsToEditTime, setWantsToEditTime] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const timeFieldRef = useRef<TimeFieldHandle>(null)
   const isMovingRef = useRef(false)
@@ -54,11 +57,13 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
     data: { type: 'block', blockId: item.id },
   })
 
-  // Only hide calendar blocks (with startTime) when empty — timeless blocks always show
-  if (item.children.length === 0 && !isDragActive && item.startTime) return null
-
   const accentColor = (isPast || isDone) ? '#cbd5e1' : color
   const textColor = (isPast || isDone) ? '#94a3b8' : color
+
+  function focusTimeField() {
+    if (item.startTime) timeFieldRef.current?.enterEditMode()
+    else setWantsToEditTime(true)
+  }
 
   function saveCurrentEdit() {
     const raw = inputRef.current?.value.trim() ?? ''
@@ -76,7 +81,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
     // Left at position 0 — navigate to time field
     if (e.key === 'ArrowLeft' && !e.metaKey && inputRef.current?.selectionStart === 0) {
       e.preventDefault()
-      timeFieldRef.current?.enterEditMode()
+      focusTimeField()
       return
     }
 
@@ -171,17 +176,55 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
       />
 
       {/* Block header — layout mirrors ItemRow so text aligns with tasks */}
-      <div className="flex min-w-0">
-        <div className="flex-shrink-0 w-14 pt-1.5 overflow-visible">
-          <TimeField
-            ref={timeFieldRef}
-            startTime={item.startTime}
-            endTime={item.endTime}
-            showEndTime={true}
-            dimmed={isPast || isDone}
-            onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
-            onNavigateRight={() => inputRef.current?.focus()}
-          />
+      <div className="group/row flex min-w-0">
+        <div className="flex-shrink-0 w-14 pt-1.5 overflow-visible flex items-center justify-end">
+          <div className="opacity-0 group-hover/row:opacity-100 transition-opacity flex items-center gap-0.5 flex-shrink-0 relative">
+            {!item.startTime && (
+              <button
+                onPointerDown={e => e.stopPropagation()}
+                onClick={e => { e.stopPropagation(); setWantsToEditTime(true) }}
+                className="text-slate-400 hover:text-slate-600 rounded p-0.5 leading-none"
+                title="Set time"
+              >
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                  <circle cx="8" cy="8" r="6.25" />
+                  <path d="M8 5v3.5l2 2" />
+                </svg>
+              </button>
+            )}
+            <button
+              onPointerDown={e => e.stopPropagation()}
+              onClick={e => { e.stopPropagation(); setMenuOpen(v => !v) }}
+              className="text-slate-400 hover:text-slate-600 rounded p-0.5 leading-none"
+              title="More options"
+            >
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
+                <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
+              </svg>
+            </button>
+            {menuOpen && <ItemMenu item={item} onClose={() => setMenuOpen(false)} />}
+          </div>
+          {item.startTime ? (
+            <TimeField
+              ref={timeFieldRef}
+              startTime={item.startTime}
+              endTime={item.endTime}
+              showEndTime={true}
+              dimmed={isPast || isDone}
+              onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
+              onNavigateRight={() => inputRef.current?.focus()}
+            />
+          ) : wantsToEditTime ? (
+            <TimeField
+              ref={timeFieldRef}
+              showEndTime={true}
+              initiallyEditing
+              dimmed={isPast || isDone}
+              onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
+              onNavigateRight={() => { setWantsToEditTime(false); inputRef.current?.focus() }}
+              onEditingChange={editing => { if (!editing) setWantsToEditTime(false) }}
+            />
+          ) : null}
         </div>
 
         {/* Drag handle */}
