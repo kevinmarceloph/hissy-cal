@@ -267,7 +267,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
                 />
               ) : (
                 <span
-                  className="text-xs font-bold tracking-wider uppercase leading-5 select-none"
+                  className={`text-xs font-bold tracking-wider uppercase leading-5 select-none ${isDone ? 'line-through' : ''}`}
                   style={{ color: textColor }}
                 >
                   {item.text}
