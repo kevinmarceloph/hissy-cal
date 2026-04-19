@@ -63,6 +63,7 @@ A **named context block** that groups a stretch of the day. Blocks are **per-day
 - Blocks can be either **time blocks** (bound to a clock range) or **category lists** (a named group of items without a specific time, e.g. "Personal Projects").
 - Blocks map onto GTD context lists and Apple Focus modes. (Integration: future.)
 - **Implementation:** Blocks are `CalendarItem` objects with `type: 'block'`. They live in `DayData.items[]` alongside task items. Fields: `blockColor`, `blockBgClass`, `startTime`, `endTime`, `children[]`.
+- **Time display:** `startTime` and `endTime` are shown combined in the left gutter as `3pm-9pm` (no space). This field is editable — click or press Left from the block title to edit.
 
 ### Time-of-Day Bands (AM / NN / PM / EM / MN)
 
@@ -195,7 +196,7 @@ Lost a whole afternoon to the void? Mark a period as "lost" — it collapses to 
 - **Unified D&D:** `HoldingArea` uses the same `CalendarItemComponent` + `SplitDropZone` as day blocks — no special `source: 'holding'` code path
 - **SplitDropZone in holding:** "beside" reorders in holding list; "inside" nests into holding item
 
-### Phase 2 — Keyboard + Editing
+### Phase 2 — Keyboard + Editing ✅
 - **Click text to edit** inline (I-beam cursor, `contenteditable`)
 - **Arrow keys** navigate between items (up/down, ignoring nesting level — Workflowy model)
 - **Cmd+Enter** marks done and moves to next item
@@ -205,9 +206,15 @@ Lost a whole afternoon to the void? Mark a period as "lost" — it collapses to 
 - **Backspace on empty** deletes item
 - **Expand/collapse arrow** always visible to the left of the bullet (▶ / ▼, animated)
 - **Item type picker** — three-dot menu left of bullet on hover; horizontal picker: Event / To-Do / Note
-- Smooth drag animations
-- "Doing" state with fuzzy duration (faded line tail)
-- Prep time / recovery time blocks before/after items
+
+### Phase 2b — Time Entry ✅
+- **Inline time prefix parsing**: typing `3pm `, `3pm-9pm `, or `- 9pm ` at the start of an item's text field auto-extracts the time and sets `scheduledTime` / `startTime`+`endTime` on space
+  - Explicit AM/PM required for hours 1–12; unambiguous 24-hr (13–23) accepted without suffix
+  - Bare `3:00` without AM/PM is rejected
+- **Combined time field** (`TimeField`): replaces the static read-only time gutter in both task rows and block headers
+  - Blocks show `startTime-endTime` combined (e.g. `3pm-9pm`); tasks show start only unless duration > 60 min
+  - Click to edit; Left arrow from position 0 of text navigates into it; Right arrow returns to text
+  - Enter/blur commits; Escape discards
 
 ### Phase 3 — Multi-day & Navigation
 - Scroll up for past days, down for future

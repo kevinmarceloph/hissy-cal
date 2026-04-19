@@ -1,0 +1,98 @@
+import { useState, useRef, useEffect, forwardRef, useImperativeHandle } from 'react'
+import { parseTimeString, formatTimeCompact, minutesToTime } from '../utils'
+
+export interface TimeFieldHandle {
+  enterEditMode: () => void
+}
+
+interface Props {
+  startTime?: string
+  endTime?: string
+  showEndTime: boolean
+  onCommit: (opts: { start?: string; end?: string }) => void
+  onNavigateRight: () => void
+  dimmed?: boolean   // show in muted color (e.g. past/done items)
+}
+
+const TimeField = forwardRef<TimeFieldHandle, Props>(function TimeField(
+  { startTime, endTime, showEndTime, onCommit, onNavigateRight, dimmed },
+  ref
+) {
+  const [isEditing, setIsEditing] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const displayText = startTime
+    ? (showEndTime && endTime
+        ? `${formatTimeCompact(startTime)}-${formatTimeCompact(endTime)}`
+        : formatTimeCompact(startTime))
+    : ''
+
+  useImperativeHandle(ref, () => ({
+    enterEditMode() { setIsEditing(true) },
+  }))
+
+  useEffect(() => {
+    if (isEditing) {
+      inputRef.current?.focus()
+      inputRef.current?.select()
+    }
+  }, [isEditing])
+
+  function commit() {
+    const val = inputRef.current?.value.trim() ?? ''
+    const dashIdx = val.search(/\s*[-–]\s*/)
+    if (dashIdx > 0) {
+      const parts = val.split(/\s*[-–]\s*/)
+      const start = parseTimeString(parts[0])
+      const end   = parseTimeString(parts[1] ?? '')
+      if (start !== null) onCommit({ start: minutesToTime(start), end: end !== null ? minutesToTime(end) : undefined })
+    } else {
+      const start = parseTimeString(val)
+      if (start !== null) onCommit({ start: minutesToTime(start) })
+    }
+    setIsEditing(false)
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter') { e.preventDefault(); commit(); return }
+    if (e.key === 'Escape') { e.preventDefault(); setIsEditing(false); return }
+    if (e.key === 'ArrowRight') {
+      const input = inputRef.current
+      if (input && input.selectionStart === input.value.length) {
+        e.preventDefault()
+        commit()
+        onNavigateRight()
+      }
+    }
+  }
+
+  const baseClass = 'flex-shrink-0 whitespace-nowrap text-right text-xs tabular-nums leading-5 select-none pr-2'
+  const color = dimmed ? '#cbd5e1' : '#94a3b8'
+
+  if (isEditing) {
+    return (
+      <input
+        ref={inputRef}
+        defaultValue={displayText}
+        onBlur={commit}
+        onKeyDown={handleKeyDown}
+        onPointerDown={e => e.stopPropagation()}
+        className={`${baseClass} bg-transparent border-b outline-none min-w-0`}
+        style={{ color, borderBottomColor: `${color}80`, width: Math.max(48, displayText.length * 7 + 16) }}
+      />
+    )
+  }
+
+  return (
+    <div
+      className={`${baseClass} cursor-text`}
+      style={{ color, minWidth: 48 }}
+      onClick={e => { e.stopPropagation(); setIsEditing(true) }}
+      onPointerDown={e => e.stopPropagation()}
+    >
+      {displayText}
+    </div>
+  )
+})
+
+export default TimeField

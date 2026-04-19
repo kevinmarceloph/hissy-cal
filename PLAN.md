@@ -11,7 +11,8 @@
 | Phase 2 | ✅ Done | Block as Item Type — `Zone` interface retired; zones are `type:'block'` `CalendarItem`s |
 | Phase 1b | ✅ Done | Unified D&D — `HoldingArea` uses `CalendarItemComponent` + `SplitDropZone`; no special `source:'holding'` path |
 | Phase 3 | ✅ Done | Conflict detection: `scheduledTime` outside parent block's range → red time + ⚠ |
-| Phase 4 | planned | Keyboard navigation + editing (Workflowy-style) |
+| Phase 4 | ✅ Done | Keyboard navigation + editing (Workflowy-style) |
+| Phase 5 | ✅ Done | Time entry — inline prefix parsing, combined time field, Left/Right keyboard nav |
 
 ---
 
@@ -85,6 +86,38 @@ Currently `unnestItem` only searches `holdingItems`. It needs to also handle ite
 - **Enter in holding vs day:** Creating a new item in the holding area via Enter inserts into `holdingItems`. Creating via Enter on a day item inserts into the day (or into the block if the item is inside a block). The `createItem` action needs to know the container.
 - **Cross-block Enter:** If the focused item is the last child of a block and the user presses Enter, does the new item go inside the block (as next child) or outside (as a loose day item after the block)? Workflowy would keep it inside. HissyCal could go either way — decide at implementation time.
 - **Block items:** Block items (`type:'block'`) are not text-editable via keyboard in Phase 4 — only task items.
+
+---
+
+## Phase 5 — Time Entry
+
+### Goal
+Fast keyboard-first time assignment. Type a time prefix before an item name, or navigate Left from the text to an editable time field.
+
+### Inline Prefix Parsing
+- `extractTimePrefixFromInput(value)` in `utils.ts` detects when the input starts with a time or range followed by a space
+- Fires in `onChange` for both `ItemRow` and `BlockItem`
+- Patterns: `3pm `, `3pm-9pm `, `- 9pm ` (end-only, after start was already set), `15:00 ` (unambiguous 24-hr)
+- Ambiguous bare times like `3:00` (no AM/PM) are rejected — require explicit `am`/`pm` suffix
+
+### Time Field (TimeField.tsx)
+- Replaces the static read-only time label in both `ItemRow` and `BlockItem`
+- Displays `formatTimeCompact()` output: `"3pm"`, `"3pm-9pm"`, empty
+- Click or Left-arrow-from-position-0 enters edit mode; blur/Enter commits; Escape discards
+- Right arrow from end of time input returns focus to the text input
+- `TimeFieldHandle.enterEditMode()` exposed via `forwardRef` / `useImperativeHandle`
+- Blocks: always show start–end combined; tasks: show start only, unless `durationMinutes > 60`
+
+### Store Action: `setItemTime(itemId, { start?, end? })`
+- Partial update: only sets the fields provided
+- Blocks: sets `startTime` / `endTime`
+- Tasks/notes: sets `scheduledTime`; if `end` provided, computes new `durationMinutes = end - start` (min 15)
+- Does **not** clear `division` (unlike `moveItemToSlot`)
+
+### Parsing Rules
+- Requires explicit AM/PM for hours 1–12
+- Accepts unambiguous 24-hr (hour 13–23) without suffix
+- `parseTimeString(s): number | null` — returns minutes since midnight or null
 
 ---
 

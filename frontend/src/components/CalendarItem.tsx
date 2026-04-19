@@ -6,12 +6,9 @@ import { BULLET_SIZE } from './DurationLine'
 import ItemRow from './ItemRow'
 import BlockItem from './BlockItem'
 import { useItemCallbacks } from '../context/ItemCallbacks'
-import { formatTime } from '../utils'
-
 interface Props {
   item: CalendarItemType
   containerColor?: string    // accent color inherited from parent block; default slate
-  timeLabel?: string
   depth?: number
   parentId?: string          // set when this item is a sortable child (inside a block or task)
   containerId?: string       // for top-level items in a named container (e.g. 'holding')
@@ -24,7 +21,6 @@ interface Props {
 export default function CalendarItemComponent({
   item,
   containerColor,
-  timeLabel,
   depth = 0,
   parentId,
   containerId,
@@ -108,7 +104,6 @@ export default function CalendarItemComponent({
 
         <ItemRow
           item={item}
-          timeLabel={timeLabel}
           lineColor={lineColor}
           isDone={isDone}
           listeners={listeners}
@@ -130,7 +125,6 @@ export default function CalendarItemComponent({
                 key={child.id}
                 item={child}
                 containerColor={lineColor}
-                timeLabel={child.scheduledTime ? formatTime(child.scheduledTime) : undefined}
                 depth={depth + 1}
                 parentId={item.id}
                 area={itemArea}

@@ -18,6 +18,7 @@ export interface ItemCallbacksContextValue {
   onFocusItem: (id: string | null) => void
   onCreateAfter: (afterId: string, parentId: string | null, text?: string) => string
   onAddItemToDivision: (divisionId: string | null) => string
+  onSetItemTime: (itemId: string, opts: { start?: string; end?: string }) => void
   onDeleteItem: (id: string) => void
   onIndentItem: (id: string) => void
   onDedentItem: (id: string) => void

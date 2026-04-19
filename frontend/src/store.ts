@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import type { AppState, CalendarItem, Division, DayData } from './types'
-import { DIVISIONS } from './utils'
+import { DIVISIONS, timeToMinutes } from './utils'
 import { sampleData } from './sampleData'
 
 const STORAGE_KEY = 'hissycal-state-v6'
@@ -189,6 +189,26 @@ export function useCalendarStore() {
       ...item,
       durationMinutes: Math.max(15, Math.round(durationMinutes / 15) * 15),
     })))
+  }, [])
+
+  const setItemTime = useCallback((itemId: string, opts: { start?: string; end?: string }) => {
+    setState(s => updateAnywhere(s, itemId, item => {
+      const next = { ...item }
+      if (opts.start) {
+        if (item.type === 'block') next.startTime = opts.start
+        else next.scheduledTime = opts.start
+      }
+      if (opts.end) {
+        if (item.type === 'block') {
+          next.endTime = opts.end
+        } else {
+          const startMin = timeToMinutes(opts.start ?? item.scheduledTime ?? '00:00')
+          const endMin = timeToMinutes(opts.end)
+          next.durationMinutes = Math.max(15, endMin - startMin)
+        }
+      }
+      return next
+    }))
   }, [])
 
   // ── State & display ─────────────────────────────────────────────────────────
@@ -565,6 +585,7 @@ export function useCalendarStore() {
     moveItemToDivision,
     moveItemToHolding,
     setItemDuration,
+    setItemTime,
     toggleDone,
     toggleExpanded,
     nestItem,

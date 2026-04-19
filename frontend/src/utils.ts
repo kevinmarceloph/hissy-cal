@@ -77,6 +77,74 @@ export function flatHoldingOrder(holdingItems: CalendarItem[]): string[] {
   return result
 }
 
+// Parses a user-typed time string into minutes since midnight.
+// Requires explicit AM/PM for hours 1-12. Accepts unambiguous 24-hr (13-23).
+// Returns null for anything ambiguous or unparseable (e.g. bare "3:00").
+export function parseTimeString(s: string): number | null {
+  const clean = s.trim()
+  // Try with explicit AM/PM first: "3pm", "3:30 pm", "3 p.m.", etc.
+  const ampmMatch = clean.match(/^(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?$/i)
+  if (ampmMatch) {
+    let h = parseInt(ampmMatch[1], 10)
+    const m = ampmMatch[2] ? parseInt(ampmMatch[2], 10) : 0
+    const pm = ampmMatch[3].toLowerCase() === 'p'
+    if (h < 1 || h > 12 || m < 0 || m > 59) return null
+    if (pm && h !== 12) h += 12
+    if (!pm && h === 12) h = 0
+    return h * 60 + m
+  }
+  // Unambiguous 24-hr (hour 13-23, no AM/PM needed)
+  const h24Match = clean.match(/^(1[3-9]|2[0-3])(?::(\d{2}))?$/)
+  if (h24Match) {
+    const h = parseInt(h24Match[1], 10)
+    const m = h24Match[2] ? parseInt(h24Match[2], 10) : 0
+    if (m < 0 || m > 59) return null
+    return h * 60 + m
+  }
+  return null
+}
+
+// Formats "HH:MM" as a compact lowercase string: "15:00" → "3pm", "15:30" → "3:30pm"
+export function formatTimeCompact(hhmm: string): string {
+  const [h, m] = hhmm.split(':').map(Number)
+  const suffix = h < 12 ? 'am' : 'pm'
+  const displayH = h % 12 === 0 ? 12 : h % 12
+  return m === 0 ? `${displayH}${suffix}` : `${displayH}:${String(m).padStart(2, '0')}${suffix}`
+}
+
+const _T = '(?:(?:1[3-9]|2[0-3])(?::\\d{2})?|\\d{1,2}(?::\\d{2})?\\s*[ap]\\.?m\\.?)'
+const _RANGE_RE = new RegExp(`^(${_T})\\s*[-–]\\s*(${_T})\\s+(.*)$`, 'i')
+const _START_RE = new RegExp(`^(${_T})\\s+(.*)$`, 'i')
+const _END_RE   = new RegExp(`^-\\s*(${_T})\\s+(.*)$`, 'i')
+
+export function extractTimePrefixFromInput(value: string): { startTime?: string; endTime?: string; rest: string } | null {
+  let m: RegExpMatchArray | null
+
+  m = value.match(_RANGE_RE)
+  if (m) {
+    const start = parseTimeString(m[1])
+    const end   = parseTimeString(m[2])
+    if (start !== null && end !== null)
+      return { startTime: minutesToTime(start), endTime: minutesToTime(end), rest: m[3].trim() }
+  }
+
+  m = value.match(_START_RE)
+  if (m) {
+    const start = parseTimeString(m[1])
+    if (start !== null)
+      return { startTime: minutesToTime(start), rest: m[2].trim() }
+  }
+
+  m = value.match(_END_RE)
+  if (m) {
+    const end = parseTimeString(m[1])
+    if (end !== null)
+      return { endTime: minutesToTime(end), rest: m[2].trim() }
+  }
+
+  return null
+}
+
 export function computeEndTime(scheduledTime: string, durationMinutes: number): string {
   const [h, m] = scheduledTime.split(':').map(Number)
   const totalMin = h * 60 + m + durationMinutes

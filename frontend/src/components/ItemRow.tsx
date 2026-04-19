@@ -3,7 +3,8 @@ import { useDraggable } from '@dnd-kit/core'
 import type { CalendarItem } from '../types'
 import { BULLET_SIZE } from './DurationLine'
 import { useItemCallbacks } from '../context/ItemCallbacks'
-import { stripPrefix } from '../utils'
+import { stripPrefix, computeEndTime, extractTimePrefixFromInput } from '../utils'
+import TimeField, { type TimeFieldHandle } from './TimeField'
 
 const priorityLabel: Record<number, string> = { 0: '', 1: '!', 2: '!!' }
 
@@ -11,7 +12,6 @@ type DragHandle = ReturnType<typeof useDraggable>
 
 interface Props {
   item: CalendarItem
-  timeLabel?: string
   lineColor: string
   isDone: boolean
   listeners: DragHandle['listeners']
@@ -27,7 +27,6 @@ interface Props {
 
 export default function ItemRow({
   item,
-  timeLabel,
   lineColor,
   isDone,
   listeners,
@@ -43,10 +42,11 @@ export default function ItemRow({
   const {
     onToggleDone, onToggleExpanded, onEdit, onConvertType,
     onFocusItem, focusedItemIdRef, onCreateAfter, onDeleteItem, onIndentItem, onDedentItem,
-    onMoveItemSibling,
+    onMoveItemSibling, onSetItemTime,
     flatDayOrder, flatHoldingOrder,
   } = useItemCallbacks()
   const inputRef = useRef<HTMLInputElement>(null)
+  const timeFieldRef = useRef<TimeFieldHandle>(null)
   // Set to true before a sibling-move to prevent onBlur from clearing focus during re-mount.
   // Reset after each render (the item has re-mounted by then).
   const isMovingRef = useRef(false)
@@ -67,6 +67,13 @@ export default function ItemRow({
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    // Left at position 0 — navigate to time field
+    if (e.key === 'ArrowLeft' && !e.metaKey && inputRef.current?.selectionStart === 0) {
+      e.preventDefault()
+      timeFieldRef.current?.enterEditMode()
+      return
+    }
+
     // Cmd+Enter — toggle done
     if (e.key === 'Enter' && e.metaKey) {
       e.preventDefault()
@@ -155,16 +162,32 @@ export default function ItemRow({
     if (isEditing) inputRef.current?.focus()
   }, [isEditing])
 
+  const showEndTime = !!item.scheduledTime && item.durationMinutes > 60
+  const timeEndTime = showEndTime ? computeEndTime(item.scheduledTime!, item.durationMinutes) : undefined
+
   return (
     <div className="flex min-w-0">
-      {/* Time label */}
+      {/* Time field */}
       {showTimeGutter && (
         <div
-          className="flex-shrink-0 w-14 pt-1.5 pr-2 text-right text-xs tabular-nums leading-5 select-none"
-          style={{ color: hasConflict ? '#ef4444' : (isDone ? '#cbd5e1' : '#94a3b8') }}
+          className="pt-1.5"
           title={hasConflict ? 'Scheduled time is outside block range' : undefined}
         >
-          {hasConflict && '⚠ '}{timeLabel ?? ''}
+          {hasConflict && (
+            <span className="text-xs" style={{ color: '#ef4444' }}>⚠ </span>
+          )}
+          <TimeField
+            ref={timeFieldRef}
+            startTime={item.scheduledTime}
+            endTime={timeEndTime}
+            showEndTime={showEndTime}
+            dimmed={isDone}
+            onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
+            onNavigateRight={() => {
+              inputRef.current?.focus()
+              requestAnimationFrame(() => inputRef.current?.setSelectionRange(0, 0))
+            }}
+          />
         </div>
       )}
 
@@ -226,6 +249,11 @@ export default function ItemRow({
                   if (newType !== null) {
                     if (newType !== item.type) onConvertType(item.id, newType)
                     e.target.value = stripped
+                  }
+                  const tp = extractTimePrefixFromInput(e.target.value)
+                  if (tp) {
+                    onSetItemTime(item.id, { start: tp.startTime, end: tp.endTime })
+                    e.target.value = tp.rest
                   }
                 }}
                 onPointerDown={e => e.stopPropagation()}

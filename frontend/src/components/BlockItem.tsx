@@ -6,8 +6,9 @@ import type { CalendarItem } from '../types'
 import CalendarItemComponent from './CalendarItem'
 import SplitDropZone from './SplitDropZone'
 import { useItemCallbacks } from '../context/ItemCallbacks'
-import { timeToMinutes, formatTime, minutesToTime, PAST_STRIPES, stripPrefix } from '../utils'
+import { timeToMinutes, minutesToTime, PAST_STRIPES, stripPrefix, extractTimePrefixFromInput } from '../utils'
 import { LINE_WIDTH, BULLET_SIZE } from './DurationLine'
+import TimeField, { type TimeFieldHandle } from './TimeField'
 
 interface Props {
   item: CalendarItem       // must have type === 'block'
@@ -20,13 +21,14 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
   const {
     activeDragId, overItemId,
     focusedItemId, focusedItemIdRef, onFocusItem, onEdit, onConvertType, onCreateAfter, onDeleteItem,
-    onToggleDone, onIndentItem, onDedentItem, onMoveItemSibling,
+    onToggleDone, onIndentItem, onDedentItem, onMoveItemSibling, onSetItemTime,
     flatDayOrder,
   } = useItemCallbacks()
 
   const isEditing = focusedItemId === item.id
   const isDone = item.state === 'done'
   const inputRef = useRef<HTMLInputElement>(null)
+  const timeFieldRef = useRef<TimeFieldHandle>(null)
   const isMovingRef = useRef(false)
   useEffect(() => { isMovingRef.current = false })
 
@@ -71,6 +73,13 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    // Left at position 0 — navigate to time field
+    if (e.key === 'ArrowLeft' && !e.metaKey && inputRef.current?.selectionStart === 0) {
+      e.preventDefault()
+      timeFieldRef.current?.enterEditMode()
+      return
+    }
+
     // Cmd+Enter — toggle done
     if (e.key === 'Enter' && e.metaKey) {
       e.preventDefault()
@@ -163,9 +172,16 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
 
       {/* Block header — layout mirrors ItemRow so text aligns with tasks */}
       <div className="flex min-w-0">
-        {/* Time label */}
-        <div className="flex-shrink-0 w-14 pt-1.5 pr-2 text-right text-xs tabular-nums leading-5 select-none text-slate-400">
-          {item.startTime ? formatTime(item.startTime) : ''}
+        <div className="flex-shrink-0 w-14 pt-1.5 overflow-visible">
+          <TimeField
+            ref={timeFieldRef}
+            startTime={item.startTime}
+            endTime={item.endTime}
+            showEndTime={true}
+            dimmed={isPast || isDone}
+            onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
+            onNavigateRight={() => inputRef.current?.focus()}
+          />
         </div>
 
         {/* Drag handle */}
@@ -196,6 +212,11 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
                       if (newType !== item.type) onConvertType(item.id, newType)
                       e.target.value = stripped
                     }
+                    const tp = extractTimePrefixFromInput(e.target.value)
+                    if (tp) {
+                      onSetItemTime(item.id, { start: tp.startTime, end: tp.endTime })
+                      e.target.value = tp.rest
+                    }
                   }}
                   onPointerDown={e => e.stopPropagation()}
                   className="w-full text-xs font-bold tracking-wider uppercase bg-transparent border-b outline-none leading-5"
@@ -210,11 +231,6 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
                 </span>
               )}
             </div>
-            {item.endTime && (
-              <span className="text-xs tabular-nums text-slate-400 font-normal flex-shrink-0">
-                {`– ${formatTime(item.endTime)}`}
-              </span>
-            )}
             {nowStr && (
               <span className="text-xs tabular-nums font-bold text-red-400 flex-shrink-0">{nowStr}</span>
             )}
@@ -236,7 +252,6 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
                   containerColor={color}
                   parentId={item.id}
                   depth={1}
-                  timeLabel={child.scheduledTime ? formatTime(child.scheduledTime) : undefined}
                   hasConflict={hasConflict}
                 />
                 {overItemId === child.id && (
