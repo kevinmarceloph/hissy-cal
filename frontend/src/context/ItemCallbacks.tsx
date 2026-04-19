@@ -17,6 +17,7 @@ export interface ItemCallbacksContextValue {
   focusedItemIdRef: React.MutableRefObject<string | null>  // sync ref — safe to read in blur handlers
   onFocusItem: (id: string | null) => void
   onCreateAfter: (afterId: string, parentId: string | null, text?: string) => string
+  onAddItemToDivision: (divisionId: string | null) => string
   onDeleteItem: (id: string) => void
   onIndentItem: (id: string) => void
   onDedentItem: (id: string) => void

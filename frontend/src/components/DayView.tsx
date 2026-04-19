@@ -1,10 +1,12 @@
 import { useRef, useState, useEffect } from 'react'
+import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { CalendarItem } from '../types'
 import { timeToMinutes, DIVISIONS } from '../utils'
 import type { DivisionConfig } from '../utils'
 import CalendarItemComponent from './CalendarItem'
 import DivisionComp from './Division'
+import AddItemRow from './AddItemRow'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 
 
@@ -15,7 +17,7 @@ interface Props {
 }
 
 export default function DayView({ dayItems, isToday, isPastDay }: Props) {
-  const { activeDragId } = useItemCallbacks()
+  const { activeDragId, onAddItemToDivision, onFocusItem } = useItemCallbacks()
 
   const [nowMinutes, setNowMinutes] = useState(() => {
     const d = new Date()
@@ -32,7 +34,6 @@ export default function DayView({ dayItems, isToday, isPastDay }: Props) {
 
   const todayMinutes = isToday ? nowMinutes : isPastDay ? 1440 : null
 
-  // Current block id for scroll-to-now
   const currentBlockId = isToday
     ? dayItems.find(item =>
         item.type === 'block' && item.startTime && item.endTime &&
@@ -49,6 +50,11 @@ export default function DayView({ dayItems, isToday, isPastDay }: Props) {
       el?.scrollIntoView({ block: 'start', behavior: 'instant' })
     })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const { isOver: anytimeIsOver, setNodeRef: anytimeRef } = useDroppable({
+    id: 'division-anytime',
+    data: { type: 'division', division: null },
+  })
 
   function itemsForDivision(divId: string): CalendarItem[] {
     return dayItems.filter(i => i.division === divId)
@@ -67,21 +73,27 @@ export default function DayView({ dayItems, isToday, isPastDay }: Props) {
         />
       ))}
 
-      {unplacedItems.length > 0 && (
-        <div className="border-t border-slate-200/60">
-          <div className="flex items-center gap-2 px-3 pt-1 pb-0.5 select-none">
-            <span className="text-xs font-bold tracking-widest uppercase text-slate-400 opacity-50">
-              Anytime
-            </span>
-            <div className="flex-1 h-px opacity-20 bg-slate-400" />
-          </div>
+      <div ref={anytimeRef} className={`border-t border-slate-200/60 transition-colors ${anytimeIsOver ? 'bg-indigo-50/30' : ''}`}>
+        <div className="flex items-center gap-2 px-3 pt-1 pb-0.5 select-none">
+          <span className="text-xs font-bold tracking-widest uppercase text-slate-400 opacity-50">
+            Anytime
+          </span>
+          <div className="flex-1 h-px opacity-20 bg-slate-400" />
+        </div>
+        {unplacedItems.length > 0 && (
           <SortableContext items={unplacedItems.map(i => i.id)} strategy={verticalListSortingStrategy}>
             {unplacedItems.map(item => (
               <CalendarItemComponent key={item.id} item={item} containerId="anytime" />
             ))}
           </SortableContext>
-        </div>
-      )}
+        )}
+        {unplacedItems.length === 0 && activeDragId && (
+          <div className={`mx-4 my-1 h-5 rounded border border-dashed transition-colors ${anytimeIsOver ? 'border-indigo-400 bg-indigo-50' : 'border-slate-200 opacity-50'}`} />
+        )}
+        {!activeDragId && (
+          <AddItemRow onAdd={() => { const id = onAddItemToDivision(null); onFocusItem(id) }} />
+        )}
+      </div>
 
       {/* Bottom spacer so the last item can be scrolled to the top of the viewport */}
       <div className="h-screen" />

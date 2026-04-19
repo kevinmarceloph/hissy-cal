@@ -3,6 +3,7 @@ import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { CalendarItem } from '../types'
 import type { DivisionConfig } from '../utils'
 import CalendarItemComponent from './CalendarItem'
+import AddItemRow from './AddItemRow'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 
 interface Props {
@@ -12,13 +13,18 @@ interface Props {
 }
 
 export default function Division({ config, items, todayMinutes }: Props) {
-  const { activeDragId } = useItemCallbacks()
+  const { activeDragId, onAddItemToDivision, onFocusItem } = useItemCallbacks()
   const isDragActive = activeDragId !== null
 
   const { isOver, setNodeRef } = useDroppable({
     id: `division-${config.id}`,
     data: { type: 'division', division: config.id },
   })
+
+  function handleAddClick() {
+    const newId = onAddItemToDivision(config.id)
+    onFocusItem(newId)
+  }
 
   return (
     <div
@@ -50,10 +56,12 @@ export default function Division({ config, items, todayMinutes }: Props) {
         </div>
       )}
 
-      {items.length === 0 && (
-        isDragActive
-          ? <div className={`mx-4 my-1 h-5 rounded border border-dashed transition-colors ${isOver ? 'border-indigo-400 bg-indigo-50' : 'border-slate-200 opacity-50'}`} />
-          : <div className="h-3" />
+      {items.length === 0 && isDragActive && (
+        <div className={`mx-4 my-1 h-5 rounded border border-dashed transition-colors ${isOver ? 'border-indigo-400 bg-indigo-50' : 'border-slate-200 opacity-50'}`} />
+      )}
+
+      {!isDragActive && (
+        <AddItemRow onAdd={handleAddClick} color={config.color} />
       )}
     </div>
   )

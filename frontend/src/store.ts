@@ -23,6 +23,10 @@ function localDateString(d: Date = new Date()): string {
 
 const TODAY = localDateString()
 
+function makeNewItem(id: string, overrides: Partial<CalendarItem> = {}): CalendarItem {
+  return { id, type: 'task', text: '', children: [], durationMinutes: 30, state: 'todo', priority: 0, expanded: false, ...overrides }
+}
+
 function reorderById(items: CalendarItem[], activeId: string, overId: string): CalendarItem[] {
   const oldIdx = items.findIndex(i => i.id === activeId)
   const newIdx = items.findIndex(i => i.id === overId)
@@ -274,16 +278,7 @@ export function useCalendarStore() {
   // Returns the new item's ID so the caller can focus it.
   const createItem = useCallback((afterId: string, parentId: string | null, text = ''): string => {
     const newId = `item-${Date.now()}`
-    const newItem: CalendarItem = {
-      id: newId,
-      type: 'task',
-      text,
-      children: [],
-      durationMinutes: 30,
-      state: 'todo',
-      priority: 0,
-      expanded: false,
-    }
+    const newItem = makeNewItem(newId, { text })
     function insertAfterInList(items: CalendarItem[]): CalendarItem[] | null {
       const idx = items.findIndex(i => i.id === afterId)
       if (idx === -1) return null
@@ -311,6 +306,16 @@ export function useCalendarStore() {
         return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: next } } }
       }
       return s
+    })
+    return newId
+  }, [])
+
+  const addItemToDivision = useCallback((divisionId: string | null): string => {
+    const newId = `item-${Date.now()}`
+    const newItem = makeNewItem(newId, divisionId ? { division: divisionId } : {})
+    setState(s => {
+      const dayData = s.days[s.selectedDate] ?? { items: [] }
+      return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: [...dayData.items, newItem] } } }
     })
     return newId
   }, [])
@@ -570,6 +575,7 @@ export function useCalendarStore() {
     reorderDivisionItems,
     editItem,
     createItem,
+    addItemToDivision,
     deleteItem,
     indentItem,
     dedentItem,
