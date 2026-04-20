@@ -326,6 +326,9 @@ export default function ItemRow({
                     if (newType !== item.type) onConvertType(item.id, newType)
                     if (markDone && item.state !== 'done') onToggleDone(item.id)
                     if (markUndone && item.state === 'done') onToggleDone(item.id)
+                    // Save text immediately — a type change can remount this component
+                    // (e.g. task→block), losing unsaved input text before onBlur fires.
+                    if (stripped !== item.text) onEdit(item.id, stripped)
                     e.target.value = stripped
                   }
                   const tp = extractTimePrefixFromInput(e.target.value)
