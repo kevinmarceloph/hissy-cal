@@ -41,11 +41,12 @@ export const DIVISIONS: DivisionConfig[] = [
   { id: 'graveyard', name: 'Graveyard', color: '#475569', bg: 'bg-slate-100'  },
 ]
 
-export function stripPrefix(text: string): { stripped: string; newType: ItemType | null } {
+export function stripPrefix(text: string): { stripped: string; newType: ItemType | null; markDone?: true; markUndone?: true } {
   if (text.startsWith('# ')) return { stripped: text.slice(2), newType: 'block' }
   if (text.startsWith('- ')) return { stripped: text.slice(2), newType: 'note' }
   if (text.startsWith('* ')) return { stripped: text.slice(2), newType: 'task' }
-  if (text.startsWith('[ ] ')) return { stripped: text.slice(4), newType: 'task' }
+  if (text.startsWith('[x] ')) return { stripped: text.slice(4), newType: 'task', markDone: true }
+  if (text.startsWith('[ ] ')) return { stripped: text.slice(4), newType: 'task', markUndone: true }
   return { stripped: text, newType: null }
 }
 

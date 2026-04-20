@@ -146,14 +146,20 @@ describe('stripPrefix', () => {
   it('requires space after prefix', () => {
     expect(stripPrefix('#foo')).toEqual({ stripped: '#foo', newType: null })
   })
-  it('converts "[ ] foo" to task', () => {
-    expect(stripPrefix('[ ] foo')).toEqual({ stripped: 'foo', newType: 'task' })
+  it('converts "[ ] foo" to task with markUndone', () => {
+    expect(stripPrefix('[ ] foo')).toEqual({ stripped: 'foo', newType: 'task', markUndone: true })
   })
-  it('converts bare "[ ] " (no trailing text) to task', () => {
-    expect(stripPrefix('[ ] ')).toEqual({ stripped: '', newType: 'task' })
+  it('converts bare "[ ] " (no trailing text) to task with markUndone', () => {
+    expect(stripPrefix('[ ] ')).toEqual({ stripped: '', newType: 'task', markUndone: true })
   })
   it('does not match "[]foo" without space', () => {
     expect(stripPrefix('[]foo')).toEqual({ stripped: '[]foo', newType: null })
+  })
+  it('converts "[x] foo" to task with markDone', () => {
+    expect(stripPrefix('[x] foo')).toEqual({ stripped: 'foo', newType: 'task', markDone: true })
+  })
+  it('[x] bare strips to empty string with markDone', () => {
+    expect(stripPrefix('[x] ')).toMatchObject({ stripped: '', newType: 'task', markDone: true })
   })
 })
 

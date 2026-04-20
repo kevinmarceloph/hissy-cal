@@ -66,9 +66,11 @@ export default function ItemRow({
 
   function commitEdit() {
     const raw = inputRef.current?.value.trim() ?? ''
-    const { stripped, newType } = stripPrefix(raw)
+    const { stripped, newType, markDone, markUndone } = stripPrefix(raw)
     if (stripped && stripped !== item.text) onEdit(item.id, stripped)
     if (newType && newType !== item.type) onConvertType(item.id, newType)
+    if (markDone && item.state !== 'done') onToggleDone(item.id)
+    if (markUndone && item.state === 'done') onToggleDone(item.id)
     // Guard: if focus already moved to another item (e.g. via Enter/↑/↓), or we're moving
     // this item to a new position (sibling move — will re-mount), don't stomp focus.
     if (focusedItemIdRef.current === item.id && !isMovingRef.current) onEditingChange(false)
@@ -98,9 +100,11 @@ export default function ItemRow({
       const after = input.value.slice(cursor).trim()
       // Save the current item's text now — inputRef.current may be nullified by React
       // before onBlur fires when onFocusItem triggers a re-render that unmounts this input.
-      const { stripped, newType } = stripPrefix(before.trim())
+      const { stripped, newType, markDone, markUndone } = stripPrefix(before.trim())
       if (stripped && stripped !== item.text) onEdit(item.id, stripped)
       if (newType && newType !== item.type) onConvertType(item.id, newType)
+      if (markDone && item.state !== 'done') onToggleDone(item.id)
+      if (markUndone && item.state === 'done') onToggleDone(item.id)
       const newId = onCreateAfter(item.id, parentId ?? null, after, item.type)
       onFocusItem(newId)
       return
@@ -317,9 +321,11 @@ export default function ItemRow({
                 onBlur={commitEdit}
                 onKeyDown={handleKeyDown}
                 onChange={e => {
-                  const { stripped, newType } = stripPrefix(e.target.value)
+                  const { stripped, newType, markDone, markUndone } = stripPrefix(e.target.value)
                   if (newType !== null) {
                     if (newType !== item.type) onConvertType(item.id, newType)
+                    if (markDone && item.state !== 'done') onToggleDone(item.id)
+                    if (markUndone && item.state === 'done') onToggleDone(item.id)
                     e.target.value = stripped
                   }
                   const tp = extractTimePrefixFromInput(e.target.value)
