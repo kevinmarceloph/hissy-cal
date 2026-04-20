@@ -20,6 +20,19 @@
 
 ---
 
+## Phase 0b — Document Consolidation *(active)*
+
+### Goal
+Process NOTES and FEEDBACK files alongside ongoing doc maintenance. Keep SPEC.md, PLAN.md, CLAUDE.md, and TESTING.md current and consistent.
+
+### Tasks
+- Process NOTES file: extract actionable items into PLAN.md (Future or active phases) and delete resolved entries
+- Process FEEDBACK file: extract behavioral rules into CLAUDE.md or memory, close out resolved items
+- Ensure all four core docs reflect current codebase state
+- Audit codebase against SPEC.md to verify all stated invariants and behaviors are actually implemented
+
+---
+
 ## Phase 6 — Day-Calendar Feel
 
 ### Goal
@@ -141,6 +154,35 @@ Items in this section are ideas noted during development — not yet planned for
 
 5. **E2E test suite (Playwright).** When the drag surface is stable enough, add Playwright tests for UC-1 through UC-6. These are the only reliable way to validate "no dead zones" — jsdom has no layout engine. Consider also: structured user-scenario documents (like the graveyard-shift worker walkthrough) as a separate product doc to accompany E2E tests.
 
+6. **The Undo (and Redo) Phase.** Full undo/redo support for all state mutations.
+
+7. **The Holding Phase.** Multiple holding areas, all draggable to and from the day. Button to fully collapse a holding area.
+
+8. **Checkbox bullet for `[ ] ` prefix.** If `[ ] ` is decided to mean "switch back to the then-default task type," change the visual bullet to a checkbox accordingly.
+
+9. **Rethink SplitDropZone.** Another dedicated drag-and-drop phase to replace/unify `SplitDropZone` with our own coherent design language around drop targets.
+
+10. **Better interface to edit item's start/end dates.** Current `TimeField` is functional but could be improved — scope in a dedicated editing phase.
+
+11. **Are user-configurable Day Divisions versioned?** Any edits to division config should not retroactively affect previous dates. Decide whether division configs are per-day snapshots or global with a history.
+
+12. **Phase 6b — Left column cleanup.** Menu on hover (also change item type) and/or expand/collapse icon; merge start/end into original start time (audit `TimeField`, `ItemRow`, `DurationLine` for specific component names); combine nested times to the left; vertical lines.
+
+13. **Phase 6c — Theme experiments.** Use the Frontend Design skill to explore Persona-style themes and color systems.
+
+14. Keyboard guide + Windows / Linux keyboard shortcuts
+
+---
+
+## Open Questions
+
+- **Time resolution:** 25-minute meetings are real. Snap to 15-min for now; revisit.
+- **Zone architecture across days:** Each day has its own zone config. How to efficiently copy/template zones across days? "Copy from yesterday" button? Global zone templates as defaults?
+- **Multi-location days:** Could represent as separate zones or as a location switch event in the list. Unresolved.
+- **Category zones vs. time-block zones:** Should a "Focus Zone" (time block) and "Personal Projects" (category list) be the same type of object?
+- **Every pixel = drop target:** Still need to work out the collision detection logic for drops between divisions or at the end of a division. Playwright tests should validate no dead zones exist.
+- **Why did Kevin stop using Workflowy?** (Design research. Archive weight? Lack of restrictions? Mode-switching? Solve that here.)
+
 ---
 
 ## Vision
@@ -153,14 +195,4 @@ Long-term bets:
 - Becoming the default personal calendar for ADHD/productivity-aware users
 - Shared calendars + appointment booking (the "social" layer — think Calendly built-in)
 - Deep OS integration: Apple Focus modes, location context, sleep/driving detection
-
----
-
-## Open Questions
-
-- **Time resolution:** 25-minute meetings are real. Snap to 15-min for now; revisit.
-- **Zone architecture across days:** Each day has its own zone config. How to efficiently copy/template zones across days? "Copy from yesterday" button? Global zone templates as defaults?
-- **Multi-location days:** Could represent as separate zones or as a location switch event in the list. Unresolved.
-- **Category zones vs. time-block zones:** Should a "Focus Zone" (time block) and "Personal Projects" (category list) be the same type of object?
-- **Every pixel = drop target:** Still need to work out the collision detection logic for drops between divisions or at the end of a division. Playwright tests should validate no dead zones exist.
-- **Why did Kevin stop using Workflowy?** (Design research. Archive weight? Lack of restrictions? Mode-switching? Solve that here.)
+- The Hissy Product Family: Hissy Penpal (letter-writing network), Hissy Diary (AI diary companion), Hissy Nudge (Reporter x Endless Survey)
