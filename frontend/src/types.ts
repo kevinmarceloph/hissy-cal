@@ -8,22 +8,22 @@ export interface CalendarItem {
   type: ItemType
   text: string
   children: CalendarItem[]
+  // Shared time placement (tasks: pin time; blocks: window start)
+  startTime?: string           // "HH:MM", e.g. "09:00"
   // Block-specific (type === 'block')
-  blockColor?: string         // accent color (was Zone.color)
-  blockBgClass?: string       // bg CSS class (was Zone.bgClass)
-  startTime?: string          // block window start, e.g. "09:00"
-  endTime?: string            // block window end, e.g. "17:00"
-  // Task scheduling
-  scheduledTime?: string      // exact time slot, e.g. "09:00"
+  blockColor?: string          // accent color (was Zone.color)
+  blockBgClass?: string        // bg CSS class (was Zone.bgClass)
+  endTime?: string             // block window end, e.g. "17:00"
+  // Duration (all types)
   durationMinutes: number
   state: ItemState
   priority: Priority
   expanded: boolean
-  division?: Division         // visual band placement; no time implied, coexists with scheduledTime
+  division?: Division          // visual band placement; coexists with startTime
 }
 
 export interface DayData {
-  items: CalendarItem[]       // blocks + loose tasks at day level
+  items: CalendarItem[]        // blocks + loose tasks at day level
 }
 
 export interface AppState {

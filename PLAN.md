@@ -10,7 +10,7 @@
 | Phase 1 | ⚠️ Partial | SplitDropZone, scoped drop zones, debug overlay done. Un-nesting and holding D&D deferred to Phase 1b. |
 | Phase 2 | ✅ Done | Block as Item Type — `Zone` interface retired; zones are `type:'block'` `CalendarItem`s |
 | Phase 1b | ✅ Done | Unified D&D — `HoldingArea` uses `CalendarItemComponent` + `SplitDropZone`; no special `source:'holding'` path |
-| Phase 3 | ✅ Done | Conflict detection: `scheduledTime` outside parent block's range → red time + ⚠ |
+| Phase 3 | ✅ Done | Conflict detection: `startTime` outside parent block's range → red time + ⚠ |
 | Phase 4 | ✅ Done | Keyboard navigation + editing (Workflowy-style) |
 | Phase 5 | ✅ Done | Time entry — inline prefix parsing, combined time field, Left/Right keyboard nav |
 
@@ -18,8 +18,8 @@
 
 ## Phase 3 — Conflict Detection
 
-- `scheduledTime` is always user-set; no inheritance from parent block
-- If item's `scheduledTime` falls outside its parent block's range → red time label + ⚠ icon
+- `startTime` is always user-set; no inheritance from parent block
+- If item's `startTime` falls outside its parent block's range → red time label + ⚠ icon
 - `moveItemToSlot` extracts item from parent and places as top-level day item when scheduling at a different time
 
 ---
@@ -111,13 +111,78 @@ Fast keyboard-first time assignment. Type a time prefix before an item name, or 
 ### Store Action: `setItemTime(itemId, { start?, end? })`
 - Partial update: only sets the fields provided
 - Blocks: sets `startTime` / `endTime`
-- Tasks/notes: sets `scheduledTime`; if `end` provided, computes new `durationMinutes = end - start` (min 15)
+- Tasks/notes: sets `startTime`; if `end` provided, computes new `durationMinutes = end - start` (min 15)
 - Does **not** clear `division` (unlike `moveItemToSlot`)
 
 ### Parsing Rules
 - Requires explicit AM/PM for hours 1–12
 - Accepts unambiguous 24-hr (hour 13–23) without suffix
 - `parseTimeString(s): number | null` — returns minutes since midnight or null
+
+---
+
+---
+
+## Phase 6 — Day-Calendar Feel
+
+### Goal
+Restore the vertical time dimension that makes this feel like a calendar, not just a to-do list. The simplification work in Phase 3 removed some of this. This phase brings it back in a principled way.
+
+### Duration Line (Full Vision)
+
+Every non-note item has a **dot** on its left edge that can expand into a vertical **line** given two conditions:
+
+1. **Has children** — the dot expands into a line that spans the full visual height of the item (including all expanded children). This communicates nesting depth visually.
+2. **Is long (> ~1 hour)** — an item with a long `startTime`-to-`endTime` window occupies a minimum of two rows of visual height, even if it has no children. Additional children expand it further naturally.
+
+The principle: duration = vertical height. An item that takes two hours of your day should take more visual space than a 15-minute item.
+
+**Dot/line rules:**
+- Note type: dash character only, no expandable line.
+- Task/block with no children and short duration: dot only.
+- Task/block with children: line spanning full rendered height of parent + children.
+- Task/block with long duration and no children: minimum two-row height (line stub).
+- Done items: dimmed gray line.
+- Color: from parent block's `blockColor`, or division color for loose items.
+
+**Stacked lines:** when multiple items share the same `startTime`, their lines appear left-to-right with visible spacing (not overlapping). The gutter is wide enough for several stacked lines.
+
+**End-time label:** items with a long duration show a small start–end label below the text (e.g. "9 AM – 4:30 PM"). Threshold TBD (currently > 60 min).
+
+**Resize handle:** drag handle at the bottom tip of the duration line to adjust `endTime` (snaps to 15 min). A dashed ghost line previews the new end.
+
+### Now Line + Past Stripes
+
+- **Now line:** a red horizontal line inserted inline in the list at the current clock time. Positioned within the correct division based on division start/end times. Updates every minute.
+- **Past stripe:** diagonal stripe background applied to the full area of any division whose `endTime` has passed today.
+- These were previously removed due to double-display bugs. This phase reinstates them properly, scoped to divisions (not blocks), using division start/end time metadata.
+
+### Tradeoffs
+This contradicts the "flat list" principle from Phase 3 (which removed fixed-height rows). The resolution: items are still sized by content + children, not by a fixed pixel-per-minute grid. Duration contributes a minimum floor, not a pixel mapping. This preserves the bullet-list feel while adding time dimension.
+
+---
+
+## Phase 7 — User-Specified Divisions
+
+### Goal
+The division list (morning/noon/afternoon/twilight/evening/midnight/graveyard) is currently hardcoded. This phase makes it fully user-configurable.
+
+### Config fields per division
+- `id: string` — stable identifier
+- `name: string` — display label
+- `color: string` — accent color
+- `bgClass: string` — background CSS
+- `startTime?: string` — start of this division's time window (for now line + past stripe)
+- `endTime?: string` — end of this division's time window
+
+### Use case: graveyard-shift worker
+A user who wakes up at 2 PM might configure:
+- Divisions ordered: Afternoon → Twilight → Evening → Midnight → Graveyard → Morning
+- `startTime` for "Morning" set to `"06:00"`, `endTime` `"14:00"` (their sleep window)
+- Day-start-hour setting: `"14:00"` so the view opens at 2 PM
+
+### Day-start-hour setting
+A global setting for what time the day "begins" for scrolling and display purposes. Doesn't affect data — items at any time are still visible.
 
 ---
 
@@ -133,6 +198,6 @@ Fast keyboard-first time assignment. Type a time prefix before an item name, or 
 
 ## Storage
 
-- `localStorage` key: `hissycal-state-v4`
-- Demo key: `hissycal-demo-v4`
+- `localStorage` key: `hissycal-state-v7`
+- Demo key: `hissycal-demo-v7`
 - JSON export: "Save JSON" button

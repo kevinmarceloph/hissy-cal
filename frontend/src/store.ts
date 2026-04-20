@@ -3,8 +3,8 @@ import type { AppState, CalendarItem, Division, DayData } from './types'
 import { DIVISIONS, timeToMinutes } from './utils'
 import { sampleData } from './sampleData'
 
-const STORAGE_KEY = 'hissycal-state-v6'
-const DEMO_KEY = 'hissycal-demo-v6'
+const STORAGE_KEY = 'hissycal-state-v7'
+const DEMO_KEY = 'hissycal-demo-v7'
 
 function loadDemo(): AppState {
   try {
@@ -141,17 +141,17 @@ export function useCalendarStore() {
 
   // ── Scheduling ──────────────────────────────────────────────────────────────
 
-  const moveItemToSlot = useCallback((itemId: string, scheduledTime: string) => {
+  const moveItemToSlot = useCallback((itemId: string, startTime: string) => {
     setState(s => {
       // No-op guard: already at this time on this day (top-level)
       const existing = s.days[s.selectedDate]?.items
       const alreadyThere = existing?.find(i => i.id === itemId)
-      if (alreadyThere?.scheduledTime === scheduledTime) return s
+      if (alreadyThere?.startTime === startTime) return s
 
       const [s2, extracted] = extractFromAnywhere(s, itemId)
       if (!extracted) return s
 
-      const updated: CalendarItem = { ...extracted, scheduledTime, division: undefined }
+      const updated: CalendarItem = { ...extracted, startTime, division: undefined }
       const dayData = s2.days[s2.selectedDate] ?? { items: [] }
       return {
         ...s2,
@@ -177,7 +177,7 @@ export function useCalendarStore() {
     setState(s => {
       const [s2, extracted] = extractFromAnywhere(s, itemId)
       if (!extracted) return s
-      const updated = { ...extracted, scheduledTime: undefined, division: undefined }
+      const updated = { ...extracted, startTime: undefined, division: undefined }
       return { ...s2, holdingItems: [...s2.holdingItems, updated] }
     })
   }, [])
@@ -194,15 +194,12 @@ export function useCalendarStore() {
   const setItemTime = useCallback((itemId: string, opts: { start?: string; end?: string }) => {
     setState(s => updateAnywhere(s, itemId, item => {
       const next = { ...item }
-      if (opts.start) {
-        if (item.type === 'block') next.startTime = opts.start
-        else next.scheduledTime = opts.start
-      }
+      if (opts.start) next.startTime = opts.start
       if (opts.end) {
         if (item.type === 'block') {
           next.endTime = opts.end
         } else {
-          const startMin = timeToMinutes(opts.start ?? item.scheduledTime ?? '00:00')
+          const startMin = timeToMinutes(opts.start ?? item.startTime ?? '00:00')
           const endMin = timeToMinutes(opts.end)
           next.durationMinutes = Math.max(15, endMin - startMin)
         }

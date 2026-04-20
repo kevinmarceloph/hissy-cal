@@ -16,7 +16,7 @@ Always work inside `frontend/`. Run type checks with `npx tsc --noEmit` and buil
 
 - `App.tsx` — DndContext, drag handlers, layout shell, sidebar resize
 - `DayView.tsx` — division grouping, scroll-to-now, now-zone detection
-- `Division.tsx` — band wrapper (AM/NN/PM/EM/MN), always visible, loose items + drop target
+- `Division.tsx` — band wrapper (morning/noon/afternoon/twilight/evening/midnight/graveyard), always visible, loose items + drop target
 - `BlockItem.tsx` — block header, drop lines, now indicator, children list
 - `CalendarItem.tsx` — drag shell; dispatches to BlockItem for `type:'block'`, or ItemRow + children loop for `type:'task'`
 - `ItemRow.tsx` — header row: bullet, time label, text/inline-edit, priority badge, expand toggle
@@ -29,11 +29,13 @@ Always work inside `frontend/`. Run type checks with `npx tsc --noEmit` and buil
 
 ### Data model
 
-- Items are `CalendarItem` with `type: 'task' | 'block'`. Everything is a node in a tree.
+- Items are `CalendarItem` with `type: 'task' | 'note' | 'block'`. Everything is a node in a tree.
 - `DayData.items[]` holds top-level day items (blocks + loose tasks). Blocks contain children.
-- Items have `scheduledTime` (exact time) OR `division` (visual band) OR neither (holding).
-- `division` is visual placement only — it does NOT imply a start/end time.
-- `localStorage` key: `hissycal-state-v6`. On load, always resets `selectedDate` to today.
+- All items are "loose" — `startTime` and `division` are display metadata, not location locks.
+- `startTime` is shared by tasks (pin time) and blocks (window start). Blocks also have `endTime`.
+- `division` is visual band placement only — coexists with `startTime`, never cleared by structural moves.
+- Items in `holdingItems` have neither `startTime` nor `division` (cleared by `moveItemToHolding`).
+- `localStorage` key: `hissycal-state-v7`. On load, always resets `selectedDate` to today.
 
 ## Code Style
 
@@ -41,3 +43,10 @@ Always work inside `frontend/`. Run type checks with `npx tsc --noEmit` and buil
 - No error handling for impossible states.
 - Tailwind for layout/color; inline `style` for dynamic values.
 - `useCallback` on store actions, local state for UI-only concerns.
+
+## Development Workflow
+
+Any bug fix or new functionality must include:
+1. **Tests** — add or update tests in `src/utils.test.ts`, `src/store.test.ts`, or the relevant component test file. Run `npm run test:run` to confirm all pass.
+2. **SPEC update** — update `SPEC.md` to reflect the change (data model, use cases, invariants, or roadmap).
+3. **Git commit** — commit both the code and the docs together. Do not leave uncommitted changes.

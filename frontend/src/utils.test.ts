@@ -1,0 +1,222 @@
+import { describe, it, expect } from 'vitest'
+import {
+  timeToMinutes,
+  minutesToTime,
+  formatTime,
+  formatTimeCompact,
+  parseTimeString,
+  extractTimePrefixFromInput,
+  computeEndTime,
+  stripPrefix,
+  flatDayOrder,
+  flatHoldingOrder,
+  DIVISIONS,
+} from './utils'
+import type { CalendarItem } from './types'
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function makeItem(overrides: Partial<CalendarItem> & { id: string }): CalendarItem {
+  return {
+    type: 'task',
+    text: '',
+    children: [],
+    durationMinutes: 30,
+    state: 'todo',
+    priority: 0,
+    expanded: false,
+    ...overrides,
+  }
+}
+
+// ── timeToMinutes ─────────────────────────────────────────────────────────────
+
+describe('timeToMinutes', () => {
+  it('converts midnight', () => expect(timeToMinutes('00:00')).toBe(0))
+  it('converts 9:30 AM', () => expect(timeToMinutes('09:30')).toBe(570))
+  it('converts 23:59', () => expect(timeToMinutes('23:59')).toBe(1439))
+  it('converts 12:00 noon', () => expect(timeToMinutes('12:00')).toBe(720))
+})
+
+// ── minutesToTime ─────────────────────────────────────────────────────────────
+
+describe('minutesToTime', () => {
+  it('converts 0 to midnight', () => expect(minutesToTime(0)).toBe('00:00'))
+  it('converts 570 to 09:30', () => expect(minutesToTime(570)).toBe('09:30'))
+  it('converts 1439 to 23:59', () => expect(minutesToTime(1439)).toBe('23:59'))
+  it('round-trips with timeToMinutes', () => {
+    const cases = ['00:00', '09:30', '12:00', '15:45', '23:59']
+    for (const t of cases) {
+      expect(minutesToTime(timeToMinutes(t))).toBe(t)
+    }
+  })
+})
+
+// ── formatTime ────────────────────────────────────────────────────────────────
+
+describe('formatTime', () => {
+  it('formats midnight as 12 AM', () => expect(formatTime('00:00')).toBe('12 AM'))
+  it('formats noon as 12 PM', () => expect(formatTime('12:00')).toBe('12 PM'))
+  it('formats 9 AM (no minutes)', () => expect(formatTime('09:00')).toBe('9 AM'))
+  it('formats 1:30 (no AM/PM suffix when minutes present)', () => expect(formatTime('13:30')).toBe('1:30'))
+  it('formats 11:45 (no AM/PM suffix when minutes present)', () => expect(formatTime('23:45')).toBe('11:45'))
+})
+
+// ── formatTimeCompact ─────────────────────────────────────────────────────────
+
+describe('formatTimeCompact', () => {
+  it('formats 9am without minutes', () => expect(formatTimeCompact('09:00')).toBe('9am'))
+  it('formats 1:30pm', () => expect(formatTimeCompact('13:30')).toBe('1:30pm'))
+  it('formats midnight as 12am', () => expect(formatTimeCompact('00:00')).toBe('12am'))
+  it('formats noon as 12pm', () => expect(formatTimeCompact('12:00')).toBe('12pm'))
+})
+
+// ── parseTimeString ───────────────────────────────────────────────────────────
+
+describe('parseTimeString', () => {
+  it('parses "3pm" as 15:00', () => expect(parseTimeString('3pm')).toBe(15 * 60))
+  it('parses "3am" as 03:00', () => expect(parseTimeString('3am')).toBe(3 * 60))
+  it('parses "12pm" as noon', () => expect(parseTimeString('12pm')).toBe(12 * 60))
+  it('parses "12am" as midnight', () => expect(parseTimeString('12am')).toBe(0))
+  it('parses "3:30 pm"', () => expect(parseTimeString('3:30 pm')).toBe(15 * 60 + 30))
+  it('parses "9:15 AM"', () => expect(parseTimeString('9:15 AM')).toBe(9 * 60 + 15))
+  it('accepts unambiguous 24-hr "15"', () => expect(parseTimeString('15')).toBe(15 * 60))
+  it('accepts unambiguous 24-hr "13:30"', () => expect(parseTimeString('13:30')).toBe(13 * 60 + 30))
+  it('rejects ambiguous "3:00" (no AM/PM)', () => expect(parseTimeString('3:00')).toBeNull())
+  it('rejects ambiguous "3" (no AM/PM)', () => expect(parseTimeString('3')).toBeNull())
+  it('rejects "12" (no AM/PM, 12 is ambiguous)', () => expect(parseTimeString('12')).toBeNull())
+  it('rejects non-time strings', () => expect(parseTimeString('abc')).toBeNull())
+  it('rejects empty string', () => expect(parseTimeString('')).toBeNull())
+  it('rejects invalid hour "13pm"', () => expect(parseTimeString('13pm')).toBeNull())
+  it('rejects invalid minute ":99"', () => expect(parseTimeString('3:99pm')).toBeNull())
+})
+
+// ── extractTimePrefixFromInput ────────────────────────────────────────────────
+
+describe('extractTimePrefixFromInput', () => {
+  it('extracts start time from "3pm task"', () => {
+    const r = extractTimePrefixFromInput('3pm task')
+    expect(r).toMatchObject({ startTime: '15:00', rest: 'task' })
+    expect(r?.endTime).toBeUndefined()
+  })
+
+  it('extracts range from "3pm-5pm meeting"', () => {
+    const r = extractTimePrefixFromInput('3pm-5pm meeting')
+    expect(r).toMatchObject({ startTime: '15:00', endTime: '17:00', rest: 'meeting' })
+  })
+
+  it('extracts end-only from "- 5pm task"', () => {
+    const r = extractTimePrefixFromInput('- 5pm task')
+    expect(r).toMatchObject({ endTime: '17:00', rest: 'task' })
+    expect(r?.startTime).toBeUndefined()
+  })
+
+  it('uses em-dash as range separator', () => {
+    const r = extractTimePrefixFromInput('3pm–5pm meeting')
+    expect(r).toMatchObject({ startTime: '15:00', endTime: '17:00' })
+  })
+
+  it('returns null for plain text', () => {
+    expect(extractTimePrefixFromInput('plain text')).toBeNull()
+  })
+
+  it('returns null for ambiguous time', () => {
+    expect(extractTimePrefixFromInput('3:00 task')).toBeNull()
+  })
+
+  it('handles 24-hr range', () => {
+    const r = extractTimePrefixFromInput('13-15 meeting')
+    expect(r).toMatchObject({ startTime: '13:00', endTime: '15:00' })
+  })
+})
+
+// ── computeEndTime ────────────────────────────────────────────────────────────
+
+describe('computeEndTime', () => {
+  it('adds duration to start time', () => expect(computeEndTime('09:00', 60)).toBe('10:00'))
+  it('handles minutes', () => expect(computeEndTime('09:30', 30)).toBe('10:00'))
+  it('wraps past midnight', () => expect(computeEndTime('23:30', 60)).toBe('00:30'))
+  it('15-min duration', () => expect(computeEndTime('10:00', 15)).toBe('10:15'))
+})
+
+// ── stripPrefix ───────────────────────────────────────────────────────────────
+
+describe('stripPrefix', () => {
+  it('converts "# foo" to block', () => {
+    expect(stripPrefix('# foo')).toEqual({ stripped: 'foo', newType: 'block' })
+  })
+  it('converts "- foo" to note', () => {
+    expect(stripPrefix('- foo')).toEqual({ stripped: 'foo', newType: 'note' })
+  })
+  it('converts "* foo" to task', () => {
+    expect(stripPrefix('* foo')).toEqual({ stripped: 'foo', newType: 'task' })
+  })
+  it('returns null type for plain text', () => {
+    expect(stripPrefix('plain')).toEqual({ stripped: 'plain', newType: null })
+  })
+  it('requires space after prefix', () => {
+    expect(stripPrefix('#foo')).toEqual({ stripped: '#foo', newType: null })
+  })
+})
+
+// ── flatDayOrder ──────────────────────────────────────────────────────────────
+
+describe('flatDayOrder', () => {
+  it('returns empty array for no items', () => {
+    expect(flatDayOrder([])).toEqual([])
+  })
+
+  it('orders items by division', () => {
+    const items = [
+      makeItem({ id: 'a2', division: 'afternoon' }),
+      makeItem({ id: 'm1', division: 'morning' }),
+      makeItem({ id: 'a1', division: 'afternoon' }),
+    ]
+    expect(flatDayOrder(items)).toEqual(['m1', 'a2', 'a1'])
+  })
+
+  it('includes expanded children inline', () => {
+    const child = makeItem({ id: 'child' })
+    const parent = makeItem({ id: 'parent', division: 'morning', expanded: true, children: [child] })
+    expect(flatDayOrder([parent])).toEqual(['parent', 'child'])
+  })
+
+  it('excludes collapsed children', () => {
+    const child = makeItem({ id: 'child' })
+    const parent = makeItem({ id: 'parent', division: 'morning', expanded: false, children: [child] })
+    expect(flatDayOrder([parent])).toEqual(['parent'])
+  })
+
+  it('puts items with no division in anytime (after all divisions)', () => {
+    const divItem = makeItem({ id: 'div', division: 'morning' })
+    const anyItem = makeItem({ id: 'any' })
+    expect(flatDayOrder([anyItem, divItem])).toEqual(['div', 'any'])
+  })
+
+  it('follows DIVISIONS order', () => {
+    const ids = DIVISIONS.map(d => d.id)
+    const items = [...ids].reverse().map(id => makeItem({ id, division: id }))
+    expect(flatDayOrder(items)).toEqual(ids)
+  })
+})
+
+// ── flatHoldingOrder ──────────────────────────────────────────────────────────
+
+describe('flatHoldingOrder', () => {
+  it('returns item IDs in list order', () => {
+    const items = [makeItem({ id: 'a' }), makeItem({ id: 'b' })]
+    expect(flatHoldingOrder(items)).toEqual(['a', 'b'])
+  })
+
+  it('includes expanded children inline', () => {
+    const child = makeItem({ id: 'child' })
+    const parent = makeItem({ id: 'parent', expanded: true, children: [child] })
+    expect(flatHoldingOrder([parent])).toEqual(['parent', 'child'])
+  })
+
+  it('excludes collapsed children', () => {
+    const child = makeItem({ id: 'child' })
+    const parent = makeItem({ id: 'parent', expanded: false, children: [child] })
+    expect(flatHoldingOrder([parent])).toEqual(['parent'])
+  })
+})

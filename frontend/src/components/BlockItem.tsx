@@ -285,7 +285,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
       <div>
         <SortableContext items={item.children.map(c => c.id)} strategy={verticalListSortingStrategy}>
           {item.children.map((child) => {
-            const childMin = child.scheduledTime ? timeToMinutes(child.scheduledTime) : null
+            const childMin = child.startTime ? timeToMinutes(child.startTime) : null
             const hasConflict = childMin !== null && blockStart !== null && blockEnd !== null
               && (childMin < blockStart || childMin >= blockEnd)
             return (

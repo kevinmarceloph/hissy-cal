@@ -60,7 +60,7 @@ export default function ItemRow({
   }
 
   function focusTimeField() {
-    if (item.scheduledTime) timeFieldRef.current?.enterEditMode()
+    if (item.startTime) timeFieldRef.current?.enterEditMode()
     else setWantsToEditTime(true)
   }
 
@@ -170,8 +170,8 @@ export default function ItemRow({
     if (isEditing) inputRef.current?.focus()
   }, [isEditing])
 
-  const showEndTime = !!item.scheduledTime && item.durationMinutes > 60
-  const timeEndTime = showEndTime ? computeEndTime(item.scheduledTime!, item.durationMinutes) : undefined
+  const showEndTime = !!item.startTime && item.durationMinutes > 60
+  const timeEndTime = showEndTime ? computeEndTime(item.startTime!, item.durationMinutes) : undefined
 
   const returnFocusToText = () => {
     inputRef.current?.focus()
@@ -187,7 +187,7 @@ export default function ItemRow({
           style={{ minWidth: 48 }}
           title={hasConflict ? 'Scheduled time is outside block range' : undefined}
         >
-          {item.scheduledTime ? (
+          {item.startTime ? (
             <>
               {hasConflict && <span className="text-xs" style={{ color: '#ef4444' }}>⚠ </span>}
               <div className="opacity-0 group-hover/row:opacity-100 transition-opacity flex-shrink-0 relative">
@@ -205,7 +205,7 @@ export default function ItemRow({
               </div>
               <TimeField
                 ref={timeFieldRef}
-                startTime={item.scheduledTime}
+                startTime={item.startTime}
                 endTime={timeEndTime}
                 showEndTime={showEndTime}
                 dimmed={isDone}
