@@ -4,7 +4,9 @@
 
 HissyCal is a frontend-only calendar POC (React + TypeScript + Vite + Tailwind + dnd-kit). State persists to `localStorage`. No backend. Code lives in `frontend/`.
 
-Read `SPEC.md` for the full product spec and architecture decisions.
+- [`SPEC.md`](SPEC.md) — product model (core concepts, data model, architecture decisions)
+- [`PLAN.md`](PLAN.md) — implementation phases, roadmap, future items, vision
+- [`TESTING.md`](TESTING.md) — use cases with acceptance criteria, testing strategy
 
 ## Working Directory
 
