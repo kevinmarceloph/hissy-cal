@@ -274,17 +274,24 @@ export default function ItemRow({
           ) : (
             <button
               onClick={e => { e.stopPropagation(); onToggleDone(item.id) }}
-              className="rounded-full transition-all hover:scale-125"
+              className="transition-all hover:scale-110 flex items-center justify-center"
               style={{
                 width: BULLET_SIZE,
                 height: BULLET_SIZE,
+                borderRadius: 3,
                 backgroundColor: isDone ? lineColor : 'transparent',
                 border: `1.5px solid ${isDone ? lineColor : '#94a3b8'}`,
-                opacity: isDone ? 0.6 : 1,
-                display: 'block',
+                opacity: isDone ? 0.7 : 1,
+                flexShrink: 0,
               }}
               title="Toggle done"
-            />
+            >
+              {isDone && (
+                <svg width="8" height="6" viewBox="0 0 8 6" fill="none">
+                  <path d="M1 3L3 5L7 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+              )}
+            </button>
           )}
         </div>
 
