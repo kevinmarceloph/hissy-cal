@@ -1,0 +1,145 @@
+# HissyCal — Testing
+
+## Use Cases
+
+Each use case includes acceptance criteria for automated testing. Narrative user scenarios (e.g. the graveyard-shift worker) belong in a separate product doc — these are structured for test authoring.
+
+### UC-1: Drag item to a division band
+Move an item from Holding or another division into a named band (e.g. Morning).
+
+**Acceptance criteria:**
+- Item appears in destination division
+- Item is removed from source (Holding or original division)
+- `division` field set to target division ID
+- `startTime` preserved if item had one
+- **Test type:** E2E (Playwright) — requires real drag coordinates
+
+### UC-2: Schedule item to an exact time
+Drag or type-prefix an item to pin it to a clock slot (e.g. 9:00 AM).
+
+**Acceptance criteria:**
+- `startTime` set to `"HH:MM"` format
+- Item appears in the block whose time window contains that slot, or in the correct division
+- **Test type:** Store unit test for `moveItemToSlot`; E2E for drag
+
+### UC-3: Set item end time
+Click the end-time label (or type an end time via prefix) to set or adjust `endTime`.
+
+**Acceptance criteria:**
+- `endTime` updated via `setItemTime`
+- End-time label reflects new value
+- **Test type:** Store unit test for `setItemTime`; Component test for TimeField
+
+### UC-4: Reorder items within the same division
+Drag one item above another in the same band to change visual order without changing time.
+
+**Acceptance criteria:**
+- Order in `DayData.items[]` changes
+- `startTime` and `division` of both items unchanged
+- **Test type:** Store unit test for `reorderDivisionItems`; E2E for drag
+
+### UC-5: Promote from Holding to timeline
+Drag item from Holding sidebar to a division band or exact slot.
+
+**Acceptance criteria:**
+- Item removed from `holdingItems`
+- Item added to selected day's `items`
+- `startTime` or `division` set appropriately
+- **Test type:** Store unit test for `moveItemToSlot` / `moveItemToDivision`; E2E for drag
+
+### UC-6: Send item back to Holding
+Drag any day item to the Holding sidebar.
+
+**Acceptance criteria:**
+- Item removed from `DayData.items`
+- Item added to `holdingItems`
+- `startTime` and `division` cleared
+- **Test type:** Store unit test for `moveItemToHolding`; E2E for drag
+
+### UC-7: Nest items
+Drag one item onto another to create a parent-child relationship. Tab to indent into previous sibling.
+
+**Acceptance criteria:**
+- Dragged item becomes last child of target
+- Target's `expanded` set to `true`
+- Item is removed from its original position
+- Tab (keyboard): item becomes child of immediately preceding sibling in same division
+- **Test type:** Store unit test for `nestItemInto`, `indentItem`; E2E for drag
+
+### UC-8: Dedent item
+Shift+Tab promotes a nested item out of its parent.
+
+**Acceptance criteria:**
+- Item becomes next sibling of former parent in the sibling list
+- Inherits parent's `division` if it had none
+- **Test type:** Store unit test for `dedentItem`
+
+### UC-9: Keyboard creation and deletion
+Enter creates a new sibling below. Backspace on empty item deletes it.
+
+**Acceptance criteria:**
+- Enter at end of text: new empty item inserted below, focus moves to it
+- Enter mid-text: text splits at cursor; suffix becomes new item's text
+- Backspace on empty item: item removed, focus moves to previous item
+- Cmd+Delete: always deletes regardless of content
+- **Test type:** Component test (ItemRow keyboard events)
+
+### UC-10: Toggle done
+Cmd+Enter or click bullet marks item done. Click again resets to todo.
+
+**Acceptance criteria:**
+- `state` cycles: `todo` → `done` (clicking done → `todo`)
+- Done items show strikethrough text and dimmed duration line
+- Block title struck through when done
+- **Test type:** Store unit test for `toggleDone`; Component test (Cmd+Enter in ItemRow)
+
+### UC-11: Time entry via prefix
+Typing `3pm `, `3pm-9pm `, or `- 9pm ` at the start of an item's text field auto-extracts the time.
+
+**Acceptance criteria:**
+- After typing a valid time prefix followed by a space, `startTime` and/or `endTime` are set
+- Remaining text becomes the item's text
+- Ambiguous times like bare `3:00` are rejected (no AM/PM suffix)
+- **Test type:** Unit test for `parseTimeString`, `extractTimePrefixFromInput`; Component test for ItemRow time-prefix behavior
+
+### UC-12: Backfill / akrasic bankruptcy (future)
+Mark a period as "lost" — collapses to a greyed-out bullet.
+
+---
+
+## Testing Strategy
+
+### Layers
+
+**Unit tests (Vitest + jsdom)**
+- `utils.test.ts` — all pure functions (time formatting, parsing, navigation order)
+- `store.test.ts` — all store actions via `renderHook` + `act`
+- Target: fast, no I/O, no rendering required
+
+**Component tests (Vitest + @testing-library/react + @testing-library/user-event)**
+- `ItemRow.test.tsx` — keyboard behavior (Enter, Backspace, Tab, Cmd+Enter, ↑/↓)
+- `BlockItem.test.tsx` — time field editing, conflict detection
+- Target: verify DOM updates and event-driven state changes
+
+**E2E tests (Playwright — future phase)**
+- Drag-and-drop flows (UC-1 through UC-6)
+- "No dead zones" drag surface validation
+- Visual regression snapshots
+- Why Playwright: dnd-kit uses real pointer coordinates; jsdom has no layout engine so drag targets always have zero dimensions, making unit/component drag simulation unreliable.
+
+### Test file locations
+```
+frontend/src/
+  utils.test.ts
+  store.test.ts
+  components/
+    ItemRow.test.tsx
+    BlockItem.test.tsx
+```
+
+### Setup
+- Runner: Vitest (Vite-native; zero config overlap with the build)
+- Environment: jsdom
+- Matchers: @testing-library/jest-dom
+- Config: `frontend/vitest.config.ts`
+- Scripts: `npm test` (watch), `npm run test:run` (CI)

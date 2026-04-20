@@ -12,20 +12,38 @@ Always work inside `frontend/`. Run type checks with `npx tsc --noEmit` and buil
 
 ## Architecture
 
-### Current component responsibilities
+### Component structure
 
-- `App.tsx` — DndContext, drag handlers, layout shell, sidebar resize
-- `DayView.tsx` — division grouping, scroll-to-now, now-zone detection
-- `Division.tsx` — band wrapper (morning/noon/afternoon/twilight/evening/midnight/graveyard), always visible, loose items + drop target
-- `BlockItem.tsx` — block header, drop lines, now indicator, children list
-- `CalendarItem.tsx` — drag shell; dispatches to BlockItem for `type:'block'`, or ItemRow + children loop for `type:'task'`
-- `ItemRow.tsx` — header row: bullet, time label, text/inline-edit, priority badge, expand toggle
-- `SplitDropZone.tsx` — shared "beside / inside" dual-target drop zone
-- `DurationLine.tsx` — colored bar and start/end time labels (resize handle removed; never rendered directly — only its constants are imported)
-- `HoldingArea.tsx` — holding panel, SortableContext, CalendarItemComponent + SplitDropZone
-- `store.ts` — all state and actions via `useCalendarStore()`
-- `context/ItemCallbacks.tsx` — shared callbacks + drag state (avoids prop drilling)
-- `utils.ts` — `timeToMinutes`, `minutesToTime`, `formatTime`, `formatTimeCompact`, `parseTimeString`, `extractTimePrefixFromInput`, `PAST_STRIPES`
+```
+src/
+  types.ts              ← CalendarItem, DayData, AppState, Division
+  utils.ts              ← timeToMinutes, formatTime, parseTimeString, DIVISIONS, flatDayOrder
+  sampleData.ts         ← demo state
+  store.ts              ← useCalendarStore: all state + all actions
+  context/
+    ItemCallbacks.tsx   ← React context: callbacks + drag state (avoids prop drilling)
+  App.tsx               ← DndContext, drag handlers, ItemCallbacks provider, layout shell, sidebar resize
+  components/
+    DayView.tsx         ← division grouping, scroll-to-now, now-zone detection
+    Division.tsx        ← band wrapper (morning…graveyard), always visible, loose items + drop target
+    BlockItem.tsx       ← block header, drop lines, now indicator, children list
+    CalendarItem.tsx    ← drag shell; dispatches to BlockItem (block) or ItemRow+loop (task/note)
+    ItemRow.tsx         ← header row: bullet, time gutter, text/inline-edit, priority badge, expand toggle
+    SplitDropZone.tsx   ← shared "beside / inside" dual-target drop zone
+    DurationLine.tsx    ← never rendered directly; only BULLET_SIZE/LINE_WIDTH constants imported
+    HoldingArea.tsx     ← holding panel, SortableContext, CalendarItemComponent + SplitDropZone
+    TimeField.tsx       ← combined time input (start-end or start-only); Left/Right nav
+    ItemMenu.tsx        ← context menu (type picker, etc.)
+    AddItemRow.tsx      ← "add item" row
+```
+
+### Key design rationales
+
+**`ItemCallbacks` context** eliminates prop drilling through the layout stack. New item actions require only two changes: `store.ts` (new action) and the component that triggers it.
+
+**`CalendarItem.tsx` / `ItemRow.tsx` split** keeps `CalendarItem` focused on structural concerns (drag shell, gutter, children loop) while `ItemRow` owns the visual header row.
+
+**`utils.ts`** is the single source of truth for time math and division config. No duplication across components.
 
 ### Data model
 

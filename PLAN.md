@@ -1,124 +1,22 @@
 # HissyCal — Implementation Plan
 
-> Last updated: 2026-04-10 (cleanup pre-Phase 3)
+> Last updated: 2026-04-20
 
-## Execution Order
+## Completed Phases
 
-| Phase | Status | Summary |
+| Phase | Date | Summary |
 |---|---|---|
-| Phase 0 | ✅ Done | Zone body fully droppable; holding→zone drops work |
-| Phase 1 | ⚠️ Partial | SplitDropZone, scoped drop zones, debug overlay done. Un-nesting and holding D&D deferred to Phase 1b. |
-| Phase 2 | ✅ Done | Block as Item Type — `Zone` interface retired; zones are `type:'block'` `CalendarItem`s |
-| Phase 1b | ✅ Done | Unified D&D — `HoldingArea` uses `CalendarItemComponent` + `SplitDropZone`; no special `source:'holding'` path |
-| Phase 3 | ✅ Done | Conflict detection: `startTime` outside parent block's range → red time + ⚠ |
-| Phase 4 | ✅ Done | Keyboard navigation + editing (Workflowy-style) |
-| Phase 5 | ✅ Done | Time entry — inline prefix parsing, combined time field, Left/Right keyboard nav |
-
----
-
-## Phase 3 — Conflict Detection
-
-- `startTime` is always user-set; no inheritance from parent block
-- If item's `startTime` falls outside its parent block's range → red time label + ⚠ icon
-- `moveItemToSlot` extracts item from parent and places as top-level day item when scheduling at a different time
-
----
-
-## Phase 4 — Keyboard Navigation + Editing (Workflowy-style)
-
-### Goal
-
-Every item in both the day view and holding area is keyboard-navigable. Mouse click focuses an item; keyboard drives everything from there.
-
-### Focus Model
-
-- `focusedItemId: string | null` lives in App state, passed via `ItemCallbacksContext` alongside a `setFocusedItemId` callback.
-- Clicking the text area of any item sets focus. Pressing Escape clears it.
-- When focused, the item's text field is active and receives key events.
-- Focus always follows the *visual* (rendered top-to-bottom) order, not tree depth-first order — i.e. a collapsed item's children are skipped.
-
-### Key Bindings
-
-| Key | Action |
-|---|---|
-| **↑ / ↓** | Move focus to previous/next item in visual order |
-| **Enter** | Create new sibling item immediately below; if cursor is mid-text, split at cursor |
-| **Tab** | Indent: make current item a child of the item above it in visual order |
-| **Shift+Tab** | Dedent: promote item out of its parent (becomes next sibling of parent) |
-| **Cmd+Enter** | Toggle done on focused item |
-| **Cmd+Delete** | Delete focused item (with children); focus moves to item above |
-| **Escape** | Commit edit, clear focus |
-
-### Visual Order Traversal
-
-Flatten the rendered tree into a list for ↑/↓ navigation:
-- Day view: for each division band (MN→EM), first its blocks (DFS: block header, then expanded children recursively), then loose items in that band.
-- Holding area: holding items and their expanded children (DFS).
-- Cross-area navigation (day ↔ holding) is NOT supported in Phase 4.
-
-A `flatVisualOrder(dayItems, holdingItems): string[]` utility (array of item IDs) can be computed on-demand when needed for ↑/↓.
-
-### Store Actions Needed
-
-| Action | Notes |
-|---|---|
-| `createItem(afterId, parentId?, text?)` | Inserts empty (or pre-filled) item after `afterId` inside `parentId`; if `parentId` is null, inserts at day top-level |
-| `deleteItem(id)` | Removes item + all its children from wherever it lives |
-| `indentItem(id)` | Makes item child of the item immediately above it in its current siblings list — same as `nestItemInto(id, prevSiblingId)` |
-| `dedentItem(id)` | Promotes item to sibling of its parent — same as `unnestItem(id)` but for day items too (not just holding) |
-| `splitItem(id, splitIndex)` | Splits text at `splitIndex`: keeps prefix in original, creates new sibling with suffix |
-
-`indentItem` and `dedentItem` can reuse / generalise `nestItemInto` and `unnestItem` once those are extended to handle day items in addition to holding items.
-
-### `unnestItem` Extension
-
-Currently `unnestItem` only searches `holdingItems`. It needs to also handle items nested inside day blocks. Rename to `dedentItem` or add a day-aware variant.
-
-### ItemRow / ItemCallbacks Changes
-
-- `ItemRow` gains an `onKeyDown` prop (or reads from context) for Enter/Tab/Shift+Tab/Cmd+Enter/Cmd+Delete.
-- `ItemCallbacksContext` gains `focusedItemId` and `onFocusItem(id)`.
-- `ItemRow` calls `onFocusItem(item.id)` when its input receives focus.
-- `ItemRow` receives a `focused` prop (derived from `focusedItemId === item.id`) to auto-focus the input.
-
-### Open Questions
-
-- **Enter in holding vs day:** Creating a new item in the holding area via Enter inserts into `holdingItems`. Creating via Enter on a day item inserts into the day (or into the block if the item is inside a block). The `createItem` action needs to know the container.
-- **Cross-block Enter:** If the focused item is the last child of a block and the user presses Enter, does the new item go inside the block (as next child) or outside (as a loose day item after the block)? Workflowy would keep it inside. HissyCal could go either way — decide at implementation time.
-- **Block items:** Block items (`type:'block'`) are not text-editable via keyboard in Phase 4 — only task items.
-
----
-
-## Phase 5 — Time Entry
-
-### Goal
-Fast keyboard-first time assignment. Type a time prefix before an item name, or navigate Left from the text to an editable time field.
-
-### Inline Prefix Parsing
-- `extractTimePrefixFromInput(value)` in `utils.ts` detects when the input starts with a time or range followed by a space
-- Fires in `onChange` for both `ItemRow` and `BlockItem`
-- Patterns: `3pm `, `3pm-9pm `, `- 9pm ` (end-only, after start was already set), `15:00 ` (unambiguous 24-hr)
-- Ambiguous bare times like `3:00` (no AM/PM) are rejected — require explicit `am`/`pm` suffix
-
-### Time Field (TimeField.tsx)
-- Replaces the static read-only time label in both `ItemRow` and `BlockItem`
-- Displays `formatTimeCompact()` output: `"3pm"`, `"3pm-9pm"`, empty
-- Click or Left-arrow-from-position-0 enters edit mode; blur/Enter commits; Escape discards
-- Right arrow from end of time input returns focus to the text input
-- `TimeFieldHandle.enterEditMode()` exposed via `forwardRef` / `useImperativeHandle`
-- Blocks: always show start–end combined; tasks: show start only, unless `endTime` is also set
-
-### Store Action: `setItemTime(itemId, { start?, end? })`
-- Partial update: only sets the fields provided
-- Sets `startTime` and/or `endTime` on any item type
-- Does **not** clear `division` (unlike `moveItemToSlot`)
-
-### Parsing Rules
-- Requires explicit AM/PM for hours 1–12
-- Accepts unambiguous 24-hr (hour 13–23) without suffix
-- `parseTimeString(s): number | null` — returns minutes since midnight or null
-
----
+| Phase 0 | 2026-04-08 | Zone body droppable; holding→zone drops work |
+| Phase 1 | 2026-04-08 | Frontend POC: day view, drag between slots, holding area, nested bullets, item state, priority, now-line, localStorage |
+| Phase 1b | 2026-04-08 | POC revamp: duration lines, bulleted-list-first layout, flat nesting, multi-day |
+| Phase 1c | 2026-04-08 | Visual/UX polish: duration lines span full height, scroll-to-now, end-time labels |
+| Phase 1d | 2026-04-10 | D&D unification: blocks as `type:'block'` items, unified `SplitDropZone` in holding |
+| Phase 2 | 2026-04-10 | Block as item type — `Zone` interface retired |
+| Phase 3 | 2026-04-10 | Conflict detection: child `startTime` outside parent block range → red time + ⚠ |
+| Phase 4 | 2026-04-15 | Keyboard nav + editing (Workflowy-style): Enter/Tab/Backspace/↑↓/Cmd+Enter |
+| Phase 5 | 2026-04-18 | Time entry: inline prefix parsing (`3pm `, `3pm-9pm `), combined TimeField, Left/Right nav |
+| Phase 2c | 2026-04-20 | Test suite: Vitest infra, utils/store/ItemRow tests, 84 passing |
+| Phase 2d | 2026-04-20 | `durationMinutes` abolished: `endTime` shared by all types, dead resize code removed, storage key v8 |
 
 ---
 
@@ -159,6 +57,36 @@ The principle: duration = vertical height. An item that takes two hours of your 
 ### Tradeoffs
 This contradicts the "flat list" principle from Phase 3 (which removed fixed-height rows). The resolution: items are still sized by content + children, not by a fixed pixel-per-minute grid. Duration contributes a minimum floor, not a pixel mapping. This preserves the bullet-list feel while adding time dimension.
 
+### Pre-sprint review
+Before starting Phase 6, revisit and update these principles (moved here from SPEC.md):
+
+**Visual Design Principles**
+1. **Bullet list first.** The primary interface is a list, not a grid. Division backgrounds and time labels provide structure without imposing dead space.
+2. **No dead zones in the drop surface.** Every pixel in the main view resolves to a drop target. There are no gaps or dead areas during a drag. The only way to cancel a drag is to drop the item back onto its original position.
+3. **No distinction between items and sub-items.** Nesting is a relationship, not a type. Dragging a child item out promotes it. Dragging onto another item nests it. (Workflowy model.)
+4. **Item type determines the bullet marker.** Task = checkbox, Note = dash, Block = accent bar. Context menu on hover selects type.
+5. **Bullets as drag handles.** The bullet is the primary drag affordance. No separate drag-handle chrome.
+6. **Color encodes context.** Division colors communicate time-of-day context. Block color overrides division color for items inside that block.
+7. **Duration lines span visual height.** The line brackets the full rendered block — notes and children included. An end-time label communicates actual duration for long items.
+8. **Divisions are always visible background bands**, not optional overlays. They provide day-wide orientation even when a division has no items.
+9. **Blocks are per-day.** Two days can look completely different. Blocks are named context containers, not global templates.
+10. **Done should feel good.** Micro-satisfaction from checking off a short meeting matters. Animate it.
+11. **Game UI inspiration.** Persona-style: snappy, colorful, opinionated. This is allowed to have personality.
+
+**UX Invariants** (behavioral contracts tests verify)
+
+| Invariant | Description |
+|---|---|
+| **No drag dead zones** | All screen area in the main view resolves to a drop target during drag. Dropping anywhere produces a deterministic result. |
+| **Cancel = original position** | The only way to cancel a drag is to drop the item on its original location. There is no "press Escape to cancel" (dnd-kit default). |
+| **Keyboard focus follows visual order** | ↑/↓ keys navigate items in the same order they appear on screen (`flatDayOrder` / `flatHoldingOrder`). |
+| **Time parsing is explicit** | Ambiguous time strings (e.g. `"3:00"` without AM/PM) are rejected, not guessed. |
+| **startTime survives structural moves** | Moving an item to a new division or nesting it does not clear its `startTime`. Only `moveItemToHolding` clears it. |
+| **Empty item + Backspace = delete** | An item with no text is deleted on Backspace, and focus moves to the previous item. |
+| **Enter splits or creates** | Enter at end = new sibling below. Enter mid-text = split at cursor. |
+| **Tab is cross-band-blocked** | At the top level of a day, Tab (indent) only works if the item and its preceding sibling share the same `division`. |
+| **Item appears exactly once** | No item ID can appear in both `holdingItems` and any `DayData.items`, or appear in two different days. |
+
 ---
 
 ## Phase 7 — User-Specified Divisions
@@ -185,9 +113,20 @@ A global setting for what time the day "begins" for scrolling and display purpos
 
 ---
 
+## Long-term Product Milestones
+
+| Milestone | Summary |
+|---|---|
+| Multi-day & Navigation | Scroll past/future days, date switcher, recurring items, backfill mode, akrasic bankruptcy marker |
+| Tags & Search | Inline tag system, cross-day filter view, GTD context lists |
+| Backend & Sync | User accounts, cloud sync, REST/tRPC API, multi-device |
+| Social Layer | Shared calendars, appointment booking, shared mode visibility |
+
+---
+
 ## Future
 
-Items in this section are ideas and constraints noted during development — not yet planned for implementation. Review before starting each new phase.
+Items in this section are ideas noted during development — not yet planned for implementation. Review before starting each new phase.
 
 1. **Now-line logic for mismatched start times.** When items in a division have different `startTime` values, deciding which one is "current" is non-trivial. One heuristic: the last item whose `startTime ≤ now` is highlighted as current; earlier ones are conflicts. Edge cases: items without `startTime`, items past midnight.
 
@@ -197,3 +136,31 @@ Items in this section are ideas and constraints noted during development — not
    - Cross-division: no current conflict rule; items in wrong division are not flagged
 
 3. **`estimatedMinutes` field.** A separate duration estimate that persists across moves (including moves to Holding). Distinct from `endTime`: `endTime` is a scheduled end; `estimatedMinutes` is "how long do I think this will take" — survives `moveItemToHolding`. Add when task-estimation features are scoped.
+
+4. **Tags.** Cross-day filtering via inline tags. The `# ` prefix is taken by block type conversion, so it can't be the tag sigil. Leading candidate: `[tag name]` bracket syntax. Also consider: `[ ]` as a literal Markdown-style checkbox (Workflowy does this), but clicking bullets already toggles done state in HissyCal so this may conflict — decide when tags are scoped.
+
+5. **E2E test suite (Playwright).** When the drag surface is stable enough, add Playwright tests for UC-1 through UC-6. These are the only reliable way to validate "no dead zones" — jsdom has no layout engine. Consider also: structured user-scenario documents (like the graveyard-shift worker walkthrough) as a separate product doc to accompany E2E tests.
+
+---
+
+## Vision
+
+Google Calendar is clunky. Drag-and-drop is finicky, the default duration is almost never useful, and overlapping events turn into squished boxes that are hard to read. Most people end up not really using their calendar — they use it as a read-only appointment list, not as a planning tool.
+
+HissyCal reimagines the calendar as a **nestable bullet list with a time axis**: items are bullet points first, scheduled events second. The interface should feel as fast as typing in Workflowy, as expressive as a pen-and-paper planner, and as satisfying as checking things off a to-do list.
+
+Long-term bets:
+- Becoming the default personal calendar for ADHD/productivity-aware users
+- Shared calendars + appointment booking (the "social" layer — think Calendly built-in)
+- Deep OS integration: Apple Focus modes, location context, sleep/driving detection
+
+---
+
+## Open Questions
+
+- **Time resolution:** 25-minute meetings are real. Snap to 15-min for now; revisit.
+- **Zone architecture across days:** Each day has its own zone config. How to efficiently copy/template zones across days? "Copy from yesterday" button? Global zone templates as defaults?
+- **Multi-location days:** Could represent as separate zones or as a location switch event in the list. Unresolved.
+- **Category zones vs. time-block zones:** Should a "Focus Zone" (time block) and "Personal Projects" (category list) be the same type of object?
+- **Every pixel = drop target:** Still need to work out the collision detection logic for drops between divisions or at the end of a division. Playwright tests should validate no dead zones exist.
+- **Why did Kevin stop using Workflowy?** (Design research. Archive weight? Lack of restrictions? Mode-switching? Solve that here.)
