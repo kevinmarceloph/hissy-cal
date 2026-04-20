@@ -38,14 +38,12 @@ The basic unit of HissyCal. An item is a **nestable bullet point** that can opti
 | `type` | `'task' \| 'note' \| 'block'` | Determines bullet style and behavior |
 | `text` | `string` | Free-form content |
 | `children` | `CalendarItem[]` | Nested sub-items |
-| `durationMinutes` | `number` | Duration (snaps to 15-min). Default 30 |
 | `state` | `'todo' \| 'doing' \| 'done'` | Task completion state |
 | `priority` | `0 \| 1 \| 2` | 0 = normal, 1 = `!`, 2 = `!!` |
 | `expanded` | `boolean` | Whether children are visible |
-| `scheduledTime` | `string?` | Exact time on timeline, e.g. `"09:00"` |
-| `division` | `string?` | Loose visual band placement (division ID). Coexists with `scheduledTime` — structural moves preserve scheduled time |
-| `startTime` | `string?` | Start time, shared by tasks and blocks. e.g. `"09:00"` |
-| `endTime` | `string?` | End time (blocks only; tasks compute end from `durationMinutes`) |
+| `startTime` | `string?` | Start time (shared by tasks and blocks), e.g. `"09:00"` |
+| `endTime` | `string?` | End time (shared by tasks and blocks). Optional; displayed when set |
+| `division` | `string?` | Loose visual band placement (division ID). Preserved on structural moves |
 | `blockColor` | `string?` | Accent color (blocks only) |
 | `blockBgClass` | `string?` | Tailwind bg class (blocks only) |
 
@@ -66,7 +64,7 @@ A named context block grouping a stretch of the day. Blocks are `CalendarItem` o
 
 > The full Duration Line concept (vertical time dimension, dot-to-line expansion, height-proportional to duration) is currently simplified. The detailed spec for this visual system has been moved to PLAN.md (Phase 6) for future implementation.
 
-Currently: items show a bullet dot on the left. Blocks show a vertical accent bar spanning their full height. A time label appears for items with a `startTime`, and an end-time label for items with a long duration. A resize handle at the bottom of the accent bar adjusts `durationMinutes`.
+Currently: items show a bullet dot on the left. Blocks show a vertical accent bar spanning their full height. A time label appears for items with a `startTime`; an end-time label appears when `endTime` is also set. End time can be edited by clicking the end-time label; there is no drag resize handle.
 
 ### Divisions (Time-of-Day Bands)
 
@@ -139,33 +137,32 @@ Move an item from Holding or another division into a named band (e.g. Morning).
 - Item appears in destination division
 - Item is removed from source (Holding or original division)
 - `division` field set to target division ID
-- `scheduledTime` preserved if item had one
+- `startTime` preserved if item had one
 - **Test type:** E2E (Playwright) — requires real drag coordinates
 
 ### UC-2: Schedule item to an exact time
 Drag or type-prefix an item to pin it to a clock slot (e.g. 9:00 AM).
 
 **Acceptance criteria:**
-- `scheduledTime` set to `"HH:MM"` format
+- `startTime` set to `"HH:MM"` format
 - Item appears in the block whose time window contains that slot, or in the correct division
 - Duration line renders
 - **Test type:** Store unit test for `moveItemToSlot`; E2E for drag
 
-### UC-3: Resize item duration
-Hover item to reveal drag handle at bottom of duration line. Drag to extend or shrink.
+### UC-3: Set item end time
+Click the end-time label (or type an end time via prefix) to set or adjust `endTime`.
 
 **Acceptance criteria:**
-- `durationMinutes` updated, snapped to nearest 15 min
-- Minimum 15 min enforced
-- End-time label updates accordingly
-- **Test type:** Store unit test for `setItemDuration`; E2E for resize handle
+- `endTime` updated via `setItemTime`
+- End-time label reflects new value
+- **Test type:** Store unit test for `setItemTime`; Component test for TimeField
 
 ### UC-4: Reorder items within the same division
 Drag one item above another in the same band to change visual order without changing time.
 
 **Acceptance criteria:**
 - Order in `DayData.items[]` changes
-- `scheduledTime` and `division` of both items unchanged
+- `startTime` and `division` of both items unchanged
 - **Test type:** Store unit test for `reorderDivisionItems`; E2E for drag
 
 ### UC-5: Promote from Holding to timeline
@@ -174,7 +171,7 @@ Drag item from Holding sidebar to a division band or exact slot.
 **Acceptance criteria:**
 - Item removed from `holdingItems`
 - Item added to selected day's `items`
-- `scheduledTime` or `division` set appropriately
+- `startTime` or `division` set appropriately
 - **Test type:** Store unit test for `moveItemToSlot` / `moveItemToDivision`; E2E for drag
 
 ### UC-6: Send item back to Holding
@@ -183,7 +180,7 @@ Drag any day item to the Holding sidebar.
 **Acceptance criteria:**
 - Item removed from `DayData.items`
 - Item added to `holdingItems`
-- `scheduledTime` and `division` cleared
+- `startTime` and `division` cleared
 - **Test type:** Store unit test for `moveItemToHolding`; E2E for drag
 
 ### UC-7: Nest items
@@ -228,7 +225,7 @@ Cmd+Enter or click bullet marks item done. Click again resets to todo.
 Typing `3pm `, `3pm-9pm `, or `- 9pm ` at the start of an item's text field auto-extracts the time.
 
 **Acceptance criteria:**
-- After typing a valid time prefix followed by a space, `scheduledTime` / `startTime`+`endTime` are set
+- After typing a valid time prefix followed by a space, `startTime` and/or `endTime` are set
 - Remaining text becomes the item's text
 - Ambiguous times like bare `3:00` are rejected (no AM/PM suffix)
 - **Test type:** Unit test for `parseTimeString`, `extractTimePrefixFromInput`; Component test for ItemRow time-prefix behavior
@@ -264,12 +261,24 @@ Non-negotiable interaction rules that all code must respect. These are the behav
 | **Cancel = original position** | The only way to cancel a drag is to drop the item on its original location. There is no "press Escape to cancel" (dnd-kit default). |
 | **Keyboard focus follows visual order** | ↑/↓ keys navigate items in the same order they appear on screen (`flatDayOrder` / `flatHoldingOrder`). |
 | **Time parsing is explicit** | Ambiguous time strings (e.g. `"3:00"` without AM/PM) are rejected, not guessed. |
-| **scheduledTime survives structural moves** | Moving an item to a new division or nesting it does not clear its `scheduledTime`. Only `moveItemToHolding` clears it. |
+| **startTime survives structural moves** | Moving an item to a new division or nesting it does not clear its `startTime`. Only `moveItemToHolding` clears it. |
 | **Empty item + Backspace = delete** | An item with no text is deleted on Backspace, and focus moves to the previous item. |
 | **Enter splits or creates** | Enter at end = new sibling below. Enter mid-text = split at cursor. |
 | **Tab is cross-band-blocked** | At the top level of a day, Tab (indent) only works if the item and its preceding sibling share the same `division`. |
-| **Duration snaps to 15 min** | `setItemDuration` and drag-resize both enforce `Math.max(15, Math.round(d / 15) * 15)`. |
 | **Item appears exactly once** | No item ID can appear in both `holdingItems` and any `DayData.items`, or appear in two different days. |
+
+---
+
+## Key Architecture Decisions
+
+- **Everything is a `CalendarItem`** — blocks, tasks, and notes share one type, differentiated by `type: 'task' | 'note' | 'block'`
+- **Single tree** — `DayData.items[]` holds top-level items; blocks contain their children in `children[]`. Holding is a separate flat list.
+- **All items are loose** — `startTime`, `endTime`, and `division` are annotations, not structural placements. No pinning, no enforcement.
+- **Unified `startTime`** — tasks and blocks both use `startTime`. `endTime` is optional on both. There is no `durationMinutes` field; end time is always explicit.
+- **Holding is a first-class column** — uses the same components and D&D code paths as the day view.
+- **SplitDropZone** shared between `BlockItem` and `HoldingArea` — "beside" = place after; "inside" = nest into item.
+- **No `Zone` type** — the old `Zone` interface is gone; any `CalendarItem` with `type:'block'` acts as a container.
+- **`localStorage` key versioning** — current key: `hissycal-state-v8`. Bump the key on any breaking schema change.
 
 ---
 
@@ -415,7 +424,7 @@ src/
     CalendarItem.tsx    ← drag shell; dispatches to BlockItem (block) or ItemRow+loop (task)
     ItemRow.tsx         ← header row: bullet, time label, text/inline-edit, priority badge
     SplitDropZone.tsx   ← shared "beside / inside" dual-target drop zone
-    DurationLine.tsx    ← colored bar, start/end time labels, resize handle, ghost extension
+    DurationLine.tsx    ← colored bar and start/end time labels (never rendered directly; only its constants BULLET_SIZE/LINE_WIDTH are imported)
     HoldingArea.tsx     ← holding panel, SortableContext, CalendarItemComponent + SplitDropZone
     TimeField.tsx       ← combined time input (start-end or start-only)
     ItemMenu.tsx        ← context menu (type picker, etc.)

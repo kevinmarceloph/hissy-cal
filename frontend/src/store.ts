@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback } from 'react'
 import type { AppState, CalendarItem, Division, DayData } from './types'
-import { DIVISIONS, timeToMinutes } from './utils'
+import { DIVISIONS } from './utils'
 import { sampleData } from './sampleData'
 
-const STORAGE_KEY = 'hissycal-state-v7'
-const DEMO_KEY = 'hissycal-demo-v7'
+const STORAGE_KEY = 'hissycal-state-v8'
+const DEMO_KEY = 'hissycal-demo-v8'
 
 function loadDemo(): AppState {
   try {
@@ -24,7 +24,7 @@ function localDateString(d: Date = new Date()): string {
 const TODAY = localDateString()
 
 function makeNewItem(id: string, overrides: Partial<CalendarItem> = {}): CalendarItem {
-  return { id, type: 'task', text: '', children: [], durationMinutes: 30, state: 'todo', priority: 0, expanded: false, ...overrides }
+  return { id, type: 'task', text: '', children: [], state: 'todo', priority: 0, expanded: false, ...overrides }
 }
 
 function reorderById(items: CalendarItem[], activeId: string, overId: string): CalendarItem[] {
@@ -184,26 +184,11 @@ export function useCalendarStore() {
 
   // ── Duration ────────────────────────────────────────────────────────────────
 
-  const setItemDuration = useCallback((itemId: string, durationMinutes: number) => {
-    setState(s => updateAnywhere(s, itemId, item => ({
-      ...item,
-      durationMinutes: Math.max(15, Math.round(durationMinutes / 15) * 15),
-    })))
-  }, [])
-
   const setItemTime = useCallback((itemId: string, opts: { start?: string; end?: string }) => {
     setState(s => updateAnywhere(s, itemId, item => {
       const next = { ...item }
       if (opts.start) next.startTime = opts.start
-      if (opts.end) {
-        if (item.type === 'block') {
-          next.endTime = opts.end
-        } else {
-          const startMin = timeToMinutes(opts.start ?? item.startTime ?? '00:00')
-          const endMin = timeToMinutes(opts.end)
-          next.durationMinutes = Math.max(15, endMin - startMin)
-        }
-      }
+      if (opts.end) next.endTime = opts.end
       return next
     }))
   }, [])
@@ -513,7 +498,6 @@ export function useCalendarStore() {
       type: 'task',
       text,
       children: [],
-      durationMinutes: 30,
       state: 'todo',
       priority: 0,
       expanded: false,
@@ -581,7 +565,6 @@ export function useCalendarStore() {
     moveItemToSlot,
     moveItemToDivision,
     moveItemToHolding,
-    setItemDuration,
     setItemTime,
     toggleDone,
     toggleExpanded,

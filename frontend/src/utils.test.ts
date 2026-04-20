@@ -6,7 +6,6 @@ import {
   formatTimeCompact,
   parseTimeString,
   extractTimePrefixFromInput,
-  computeEndTime,
   stripPrefix,
   flatDayOrder,
   flatHoldingOrder,
@@ -21,7 +20,6 @@ function makeItem(overrides: Partial<CalendarItem> & { id: string }): CalendarIt
     type: 'task',
     text: '',
     children: [],
-    durationMinutes: 30,
     state: 'todo',
     priority: 0,
     expanded: false,
@@ -128,15 +126,6 @@ describe('extractTimePrefixFromInput', () => {
     const r = extractTimePrefixFromInput('13-15 meeting')
     expect(r).toMatchObject({ startTime: '13:00', endTime: '15:00' })
   })
-})
-
-// ── computeEndTime ────────────────────────────────────────────────────────────
-
-describe('computeEndTime', () => {
-  it('adds duration to start time', () => expect(computeEndTime('09:00', 60)).toBe('10:00'))
-  it('handles minutes', () => expect(computeEndTime('09:30', 30)).toBe('10:00'))
-  it('wraps past midnight', () => expect(computeEndTime('23:30', 60)).toBe('00:30'))
-  it('15-min duration', () => expect(computeEndTime('10:00', 15)).toBe('10:15'))
 })
 
 // ── stripPrefix ───────────────────────────────────────────────────────────────

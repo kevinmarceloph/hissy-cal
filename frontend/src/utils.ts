@@ -145,10 +145,3 @@ export function extractTimePrefixFromInput(value: string): { startTime?: string;
   return null
 }
 
-export function computeEndTime(startTime: string, durationMinutes: number): string {
-  const [h, m] = startTime.split(':').map(Number)
-  const totalMin = h * 60 + m + durationMinutes
-  const endH = Math.floor(totalMin / 60) % 24
-  const endM = totalMin % 60
-  return `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`
-}

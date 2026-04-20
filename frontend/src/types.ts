@@ -14,8 +14,6 @@ export interface CalendarItem {
   blockColor?: string          // accent color (was Zone.color)
   blockBgClass?: string        // bg CSS class (was Zone.bgClass)
   endTime?: string             // block window end, e.g. "17:00"
-  // Duration (all types)
-  durationMinutes: number
   state: ItemState
   priority: Priority
   expanded: boolean

@@ -23,15 +23,12 @@ function formatDate(iso: string) {
   return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
-const SLOT_HEIGHT = 48  // px per 15-min, used for resize math
-
 export default function App() {
   const {
     state,
     selectedDayItems,
     moveItemToDivision,
     moveItemToHolding,
-    setItemDuration,
     setItemTime,
     toggleDone,
     toggleExpanded,
@@ -74,10 +71,6 @@ export default function App() {
   const [overItemId, setOverItemId] = useState<string | null>(null)
   const [nestTargetId, setNestTargetId] = useState<string | null>(null)
   const [debugOverId, setDebugOverId] = useState<string | null>(null)
-
-  // Resize state
-  const [ghostExtensions, setGhostExtensions] = useState<Record<string, number>>({})
-  const resizeRef = useRef<{ itemId: string; startY: number; startDuration: number } | null>(null)
 
   // Sidebar width state (resizable)
   const [sidebarWidth, setSidebarWidth] = useState(500)
@@ -219,34 +212,6 @@ export default function App() {
     }
   }
 
-  // Duration resize via mouse drag on the line's bottom handle
-  const handleResizeStart = useCallback((itemId: string, startY: number, startDuration: number) => {
-    resizeRef.current = { itemId, startY, startDuration }
-    setGhostExtensions({ [itemId]: 0 })
-
-    function onMouseMove(e: MouseEvent) {
-      if (!resizeRef.current) return
-      const deltaPx = e.clientY - resizeRef.current.startY
-      const deltaMin = (deltaPx / SLOT_HEIGHT) * 15
-      const previewDuration = Math.max(15, resizeRef.current.startDuration + deltaMin)
-      const extraMin = previewDuration - resizeRef.current.startDuration
-      const extraPx = (extraMin / 15) * SLOT_HEIGHT
-      setGhostExtensions({ [resizeRef.current.itemId]: Math.max(0, extraPx) })
-    }
-    function onMouseUp(e: MouseEvent) {
-      if (!resizeRef.current) return
-      const deltaPx = e.clientY - resizeRef.current.startY
-      const deltaMin = (deltaPx / SLOT_HEIGHT) * 15
-      setItemDuration(resizeRef.current.itemId, resizeRef.current.startDuration + deltaMin)
-      setGhostExtensions({})
-      resizeRef.current = null
-      window.removeEventListener('mousemove', onMouseMove)
-      window.removeEventListener('mouseup', onMouseUp)
-    }
-    window.addEventListener('mousemove', onMouseMove)
-    window.addEventListener('mouseup', onMouseUp)
-  }, [setItemDuration])
-
   // Sidebar horizontal resize
   const handleSidebarResizeStart = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
@@ -329,8 +294,6 @@ export default function App() {
           onToggleDone: toggleDone,
           onToggleExpanded: toggleExpanded,
           onEdit: editItem,
-          onResizeStart: handleResizeStart,
-          ghostExtensions,
           activeDragId,
           overContainerId,
           overItemId,

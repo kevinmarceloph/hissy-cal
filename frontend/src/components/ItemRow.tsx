@@ -3,7 +3,7 @@ import { useDraggable } from '@dnd-kit/core'
 import type { CalendarItem } from '../types'
 import { BULLET_SIZE } from './DurationLine'
 import { useItemCallbacks } from '../context/ItemCallbacks'
-import { stripPrefix, computeEndTime, extractTimePrefixFromInput } from '../utils'
+import { stripPrefix, extractTimePrefixFromInput } from '../utils'
 import TimeField, { type TimeFieldHandle } from './TimeField'
 import ItemMenu from './ItemMenu'
 
@@ -170,8 +170,8 @@ export default function ItemRow({
     if (isEditing) inputRef.current?.focus()
   }, [isEditing])
 
-  const showEndTime = !!item.startTime && item.durationMinutes > 60
-  const timeEndTime = showEndTime ? computeEndTime(item.startTime!, item.durationMinutes) : undefined
+  const showEndTime = !!item.startTime && !!item.endTime
+  const timeEndTime = item.endTime
 
   const returnFocusToText = () => {
     inputRef.current?.focus()

@@ -18,7 +18,6 @@ function makeItem(id: string, overrides: Partial<CalendarItem> = {}): CalendarIt
     type: 'task',
     text: id,
     children: [],
-    durationMinutes: 30,
     state: 'todo',
     priority: 0,
     expanded: false,
@@ -36,7 +35,7 @@ function initialState(overrides: Partial<AppState> = {}): AppState {
 }
 
 function seedLocalStorage(state: AppState) {
-  localStorage.setItem('hissycal-state-v7', JSON.stringify(state))
+  localStorage.setItem('hissycal-state-v8', JSON.stringify(state))
 }
 
 function renderStore() {
@@ -153,35 +152,6 @@ describe('toggleDone', () => {
     const { result } = renderStore()
     act(() => result.current.toggleDone('child'))
     expect(result.current.state.holdingItems[0].children[0].state).toBe('done')
-  })
-})
-
-// ── setItemDuration ───────────────────────────────────────────────────────────
-
-describe('setItemDuration', () => {
-  it('snaps to 15-min increments', () => {
-    seedLocalStorage(initialState({
-      days: { [TODAY]: { items: [makeItem('a')] } },
-    }))
-    const { result } = renderStore()
-    act(() => result.current.setItemDuration('a', 38))
-    expect(result.current.state.days[TODAY].items[0].durationMinutes).toBe(45)
-  })
-
-  it('enforces minimum of 15 min', () => {
-    seedLocalStorage(initialState({
-      days: { [TODAY]: { items: [makeItem('a')] } },
-    }))
-    const { result } = renderStore()
-    act(() => result.current.setItemDuration('a', 5))
-    expect(result.current.state.days[TODAY].items[0].durationMinutes).toBe(15)
-  })
-
-  it('accepts exact multiples', () => {
-    seedLocalStorage(initialState({ holdingItems: [makeItem('h')] }))
-    const { result } = renderStore()
-    act(() => result.current.setItemDuration('h', 60))
-    expect(result.current.state.holdingItems[0].durationMinutes).toBe(60)
   })
 })
 

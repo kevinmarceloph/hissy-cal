@@ -106,12 +106,11 @@ Fast keyboard-first time assignment. Type a time prefix before an item name, or 
 - Click or Left-arrow-from-position-0 enters edit mode; blur/Enter commits; Escape discards
 - Right arrow from end of time input returns focus to the text input
 - `TimeFieldHandle.enterEditMode()` exposed via `forwardRef` / `useImperativeHandle`
-- Blocks: always show start–end combined; tasks: show start only, unless `durationMinutes > 60`
+- Blocks: always show start–end combined; tasks: show start only, unless `endTime` is also set
 
 ### Store Action: `setItemTime(itemId, { start?, end? })`
 - Partial update: only sets the fields provided
-- Blocks: sets `startTime` / `endTime`
-- Tasks/notes: sets `startTime`; if `end` provided, computes new `durationMinutes = end - start` (min 15)
+- Sets `startTime` and/or `endTime` on any item type
 - Does **not** clear `division` (unlike `moveItemToSlot`)
 
 ### Parsing Rules
@@ -149,7 +148,7 @@ The principle: duration = vertical height. An item that takes two hours of your 
 
 **End-time label:** items with a long duration show a small start–end label below the text (e.g. "9 AM – 4:30 PM"). Threshold TBD (currently > 60 min).
 
-**Resize handle:** drag handle at the bottom tip of the duration line to adjust `endTime` (snaps to 15 min). A dashed ghost line previews the new end.
+**End-time editing:** click the end-time label to enter edit mode. No drag resize handle.
 
 ### Now Line + Past Stripes
 
@@ -186,18 +185,15 @@ A global setting for what time the day "begins" for scrolling and display purpos
 
 ---
 
-## Key Architecture Decisions
+## Future
 
-- **Everything is a `CalendarItem`** — blocks and tasks share the same type, differentiated by `type: 'task' | 'block'`
-- **Single tree** — `DayData.items[]` holds top-level items (blocks + loose tasks); blocks contain their children in `children[]`
-- **Holding is a first-class column** — uses the same components and D&D code paths as day blocks
-- **SplitDropZone** shared between `BlockItem` and `HoldingArea` — "beside" = place after / schedule at slot; "inside" = nest into item
-- **No `Zone` type** — the old separate `Zone` interface is gone; any `CalendarItem` with `type:'block'` acts as a zone
+Items in this section are ideas and constraints noted during development — not yet planned for implementation. Review before starting each new phase.
 
----
+1. **Now-line logic for mismatched start times.** When items in a division have different `startTime` values, deciding which one is "current" is non-trivial. One heuristic: the last item whose `startTime ≤ now` is highlighted as current; earlier ones are conflicts. Edge cases: items without `startTime`, items past midnight.
 
-## Storage
+2. **Conflict detection rules.** The rules differ by relationship:
+   - Parent-child: child `startTime` outside parent block's `startTime`–`endTime` window → red label + ⚠
+   - Sibling: two siblings with overlapping `startTime`–`endTime` ranges → some conflict visual
+   - Cross-division: no current conflict rule; items in wrong division are not flagged
 
-- `localStorage` key: `hissycal-state-v7`
-- Demo key: `hissycal-demo-v7`
-- JSON export: "Save JSON" button
+3. **`estimatedMinutes` field.** A separate duration estimate that persists across moves (including moves to Holding). Distinct from `endTime`: `endTime` is a scheduled end; `estimatedMinutes` is "how long do I think this will take" — survives `moveItemToHolding`. Add when task-estimation features are scoped.

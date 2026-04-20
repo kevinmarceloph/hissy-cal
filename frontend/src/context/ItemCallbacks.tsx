@@ -6,8 +6,6 @@ export interface ItemCallbacksContextValue {
   onToggleDone: (id: string) => void
   onToggleExpanded: (id: string) => void
   onEdit: (id: string, text: string) => void
-  onResizeStart: (id: string, startY: number, startDuration: number) => void
-  ghostExtensions: Record<string, number>
   activeDragId: string | null
   overContainerId: string | null
   overItemId: string | null
