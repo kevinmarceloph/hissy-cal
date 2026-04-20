@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import type { AppState, CalendarItem, Division, DayData } from './types'
+import type { AppState, CalendarItem, Division, DayData, ItemType } from './types'
 import { DIVISIONS } from './utils'
 import { sampleData } from './sampleData'
 
@@ -276,11 +276,11 @@ export function useCalendarStore() {
 
   // ── Keyboard editing actions ─────────────────────────────────────────────────
 
-  // Insert a new task item after `afterId` (inside `parentId`'s children if given, else at top-level).
+  // Insert a new item after `afterId` (inside `parentId`'s children if given, else at top-level).
   // Returns the new item's ID so the caller can focus it.
-  const createItem = useCallback((afterId: string, parentId: string | null, text = ''): string => {
+  const createItem = useCallback((afterId: string, parentId: string | null, text = '', type?: ItemType): string => {
     const newId = `item-${Date.now()}`
-    const newItem = makeNewItem(newId, { text })
+    const newItem = makeNewItem(newId, { text, ...(type ? { type } : {}) })
     function insertAfterInList(items: CalendarItem[]): CalendarItem[] | null {
       const idx = items.findIndex(i => i.id === afterId)
       if (idx === -1) return null

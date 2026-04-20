@@ -319,6 +319,24 @@ describe('createItem', () => {
     expect(children[0].id).toBe('existing-child')
     expect(children[1].id).toBe(newId)
   })
+
+  it('uses provided type when creating a new item', () => {
+    seedLocalStorage(initialState({ holdingItems: [makeItem('a', { type: 'note' })] }))
+    const { result } = renderStore()
+    let newId = ''
+    act(() => { newId = result.current.createItem('a', null, '', 'note') })
+    const newItem = result.current.state.holdingItems.find(i => i.id === newId)
+    expect(newItem?.type).toBe('note')
+  })
+
+  it('defaults to task type when no type provided', () => {
+    seedLocalStorage(initialState({ holdingItems: [makeItem('a')] }))
+    const { result } = renderStore()
+    let newId = ''
+    act(() => { newId = result.current.createItem('a', null) })
+    const newItem = result.current.state.holdingItems.find(i => i.id === newId)
+    expect(newItem?.type).toBe('task')
+  })
 })
 
 // ── deleteItem ────────────────────────────────────────────────────────────────

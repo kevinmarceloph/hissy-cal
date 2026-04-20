@@ -146,6 +146,15 @@ describe('stripPrefix', () => {
   it('requires space after prefix', () => {
     expect(stripPrefix('#foo')).toEqual({ stripped: '#foo', newType: null })
   })
+  it('converts "[ ] foo" to task', () => {
+    expect(stripPrefix('[ ] foo')).toEqual({ stripped: 'foo', newType: 'task' })
+  })
+  it('converts bare "[ ] " (no trailing text) to task', () => {
+    expect(stripPrefix('[ ] ')).toEqual({ stripped: '', newType: 'task' })
+  })
+  it('does not match "[]foo" without space', () => {
+    expect(stripPrefix('[]foo')).toEqual({ stripped: '[]foo', newType: null })
+  })
 })
 
 // ── flatDayOrder ──────────────────────────────────────────────────────────────

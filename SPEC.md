@@ -103,7 +103,9 @@ Every item has a **type** that determines its bullet marker and behavior:
 | `note` | Note | — dash | Free-form text. Has done state (strikethrough) |
 | `block` | Block | ▌ accent bar | Named context container with start/end time and children |
 
-A context menu appears on hover. The first item is a horizontal type-picker. Typing `- ` or `* ` at the start of a new item's text auto-converts type on space. (`# ` is reserved for blocks — but see PLAN.md Future for tag syntax considerations.)
+A context menu appears on hover. The first item is a horizontal type-picker. Typing `- ` or `* ` or `[ ] ` at the start of an item's text auto-converts type on space/bracket. (`# ` is reserved for blocks — but see PLAN.md Future for tag syntax considerations.)
+
+**Enter key creates a sibling that inherits the current item's type.** Pressing Enter on a task creates a new task; pressing Enter on a note creates a new note. Exception: pressing Enter in a block header creates a task child (not a sibling), since blocks are containers rather than list items.
 
 Nesting depth is **infinite** (Workflowy model). A note sub-item inside a task parent does not inherit the task's checkable behavior.
 

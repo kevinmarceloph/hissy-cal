@@ -45,6 +45,7 @@ export function stripPrefix(text: string): { stripped: string; newType: ItemType
   if (text.startsWith('# ')) return { stripped: text.slice(2), newType: 'block' }
   if (text.startsWith('- ')) return { stripped: text.slice(2), newType: 'note' }
   if (text.startsWith('* ')) return { stripped: text.slice(2), newType: 'task' }
+  if (text.startsWith('[ ] ')) return { stripped: text.slice(4), newType: 'task' }
   return { stripped: text, newType: null }
 }
 

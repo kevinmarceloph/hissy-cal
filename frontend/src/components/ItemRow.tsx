@@ -101,7 +101,7 @@ export default function ItemRow({
       const { stripped, newType } = stripPrefix(before.trim())
       if (stripped && stripped !== item.text) onEdit(item.id, stripped)
       if (newType && newType !== item.type) onConvertType(item.id, newType)
-      const newId = onCreateAfter(item.id, parentId ?? null, after)
+      const newId = onCreateAfter(item.id, parentId ?? null, after, item.type)
       onFocusItem(newId)
       return
     }

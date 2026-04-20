@@ -1,6 +1,6 @@
 # HissyCal — Implementation Plan
 
-> Last updated: 2026-04-20
+> Last updated: 2026-04-21
 
 ## Completed Phases
 
@@ -96,7 +96,7 @@ Before starting Phase 6, revisit and update these principles (moved here from SP
 | **Time parsing is explicit** | Ambiguous time strings (e.g. `"3:00"` without AM/PM) are rejected, not guessed. |
 | **startTime survives structural moves** | Moving an item to a new division or nesting it does not clear its `startTime`. Only `moveItemToHolding` clears it. |
 | **Empty item + Backspace = delete** | An item with no text is deleted on Backspace, and focus moves to the previous item. |
-| **Enter splits or creates** | Enter at end = new sibling below. Enter mid-text = split at cursor. |
+| **Enter splits or creates** | Enter at end = new sibling below. Enter mid-text = split at cursor. New sibling inherits the current item's type (task→task, note→note). Exception: Enter in a block header creates a task child. |
 | **Tab is cross-band-blocked** | At the top level of a day, Tab (indent) only works if the item and its preceding sibling share the same `division`. |
 | **Item appears exactly once** | No item ID can appear in both `holdingItems` and any `DayData.items`, or appear in two different days. |
 
@@ -126,6 +126,66 @@ A global setting for what time the day "begins" for scrolling and display purpos
 
 ---
 
+## Phase 8 — Tags
+
+### Goal
+
+Inline tags embedded within item text: typed via keyboard shortcuts, displayed as styled pills, navigable with the cursor.
+
+### Tag entry (keyboard transforms during editing)
+
+Two trigger patterns detected in `onChange` as the user types:
+
+| Typed | Trigger | Result |
+|---|---|---|
+| `#tag-name ` | trailing space after `#…` (no intervening space) | tag pill inserted; `#tag-name ` removed from input |
+| `[tag-name]` | closing `]` | tag pill inserted; `[tag-name]` removed from input; spaces within brackets become hyphens |
+
+Tags can appear anywhere within item text.
+
+### Data model
+
+Add to `types.ts`:
+```typescript
+export interface TextSegment { kind: 'text'; value: string }
+export interface TagSegment  { kind: 'tag';  name: string }
+export type Segment = TextSegment | TagSegment
+```
+
+Add `segments: Segment[]` to `CalendarItem`. Keep `text: string` in sync (plain text join of all segments) so all existing consumers (store actions, drag code, search) work unchanged.
+
+**Migration:** in `loadState()`, walk every item; if `segments` absent, set `segments = [{ kind: 'text', value: item.text }]`. No storage key bump required.
+
+### Editor approach
+
+- **View mode:** replace `<span>{item.text}</span>` in `ItemRow` and `BlockItem` with a `SegmentDisplay` component that renders `<TagPill>` for tag segments and plain `<span>` for text segments.
+- **Edit mode:** keep the existing `<input>`. Tags are not present in the input (removed when created). On edit start the input is populated from `text` (plain string). Tag detection runs in `onChange` via a `parseTagTransforms(value, cursorPos)` helper in `utils.ts`.
+- Tags are immutable once created; to rename, delete the text and retype.
+
+### Tag display
+
+`TagPill`: `inline-block` pill with rounded corners and a background color. No `#` prefix shown. Color assigned deterministically from tag name hash against a fixed 5-color palette (`tagColor(name)` in `utils.ts`).
+
+### Sub-steps
+
+- **8-A:** Types + data model + migration + `makeNewItem` update + `setSegments` store action + context wire-up
+- **8-B:** `parseTagTransforms` utility + detection in `ItemRow.onChange` + `BlockItem.onChange`; unit tests
+- **8-C:** `TagPill.tsx` + `SegmentDisplay.tsx` + swap into `ItemRow` and `BlockItem` view-mode spans
+- **8-D:** Edit-mode re-population verification; confirm `text` sync is correct through all commit paths
+- **8-E:** `tagColor(name)` deterministic palette + `TagPill` styling
+
+### Verification
+
+1. Type `#work ` mid-sentence in a task — pill appears after blur, no `#` shown
+2. Type `[deep focus]` — brackets removed, spaces become hyphens in the pill
+3. Type `#notfinished` (no space) — no transform fires
+4. Reload page — pills persist (segments saved to localStorage)
+5. Old saved data (items without `segments`) loads without errors
+6. Block title items get the same tag behavior as tasks/notes
+7. Two items with the same tag name get the same pill color
+
+---
+
 ## Long-term Product Milestones
 
 | Milestone | Summary |
@@ -150,27 +210,27 @@ Items in this section are ideas noted during development — not yet planned for
 
 3. **`estimatedMinutes` field.** A separate duration estimate that persists across moves (including moves to Holding). Distinct from `endTime`: `endTime` is a scheduled end; `estimatedMinutes` is "how long do I think this will take" — survives `moveItemToHolding`. Add when task-estimation features are scoped.
 
-4. **Tags.** Cross-day filtering via inline tags. The `# ` prefix is taken by block type conversion, so it can't be the tag sigil. Leading candidate: `[tag name]` bracket syntax. Also consider: `[ ]` as a literal Markdown-style checkbox (Workflowy does this), but clicking bullets already toggles done state in HissyCal so this may conflict — decide when tags are scoped.
+4. **E2E test suite (Playwright).** When the drag surface is stable enough, add Playwright tests for UC-1 through UC-6. These are the only reliable way to validate "no dead zones" — jsdom has no layout engine. Consider also: structured user-scenario documents (like the graveyard-shift worker walkthrough) as a separate product doc to accompany E2E tests.
 
-5. **E2E test suite (Playwright).** When the drag surface is stable enough, add Playwright tests for UC-1 through UC-6. These are the only reliable way to validate "no dead zones" — jsdom has no layout engine. Consider also: structured user-scenario documents (like the graveyard-shift worker walkthrough) as a separate product doc to accompany E2E tests.
+5. **The Undo (and Redo) Phase.** Full undo/redo support for all state mutations.
 
-6. **The Undo (and Redo) Phase.** Full undo/redo support for all state mutations.
+6. **The Holding Phase.** Multiple holding areas, all draggable to and from the day. Button to fully collapse a holding area.
 
-7. **The Holding Phase.** Multiple holding areas, all draggable to and from the day. Button to fully collapse a holding area.
+7. **Rethink SplitDropZone.** Another dedicated drag-and-drop phase to replace/unify `SplitDropZone` with our own coherent design language around drop targets.
 
-8. **Checkbox bullet for `[ ] ` prefix.** If `[ ] ` is decided to mean "switch back to the then-default task type," change the visual bullet to a checkbox accordingly.
+8. **Better interface to edit item's start/end dates.** Current `TimeField` is functional but could be improved — scope in a dedicated editing phase.
 
-9. **Rethink SplitDropZone.** Another dedicated drag-and-drop phase to replace/unify `SplitDropZone` with our own coherent design language around drop targets.
+9. **Are user-configurable Day Divisions versioned?** Any edits to division config should not retroactively affect previous dates. Decide whether division configs are per-day snapshots or global with a history.
 
-10. **Better interface to edit item's start/end dates.** Current `TimeField` is functional but could be improved — scope in a dedicated editing phase.
+10. **Phase 6b — Left column cleanup.** Menu on hover (also change item type) and/or expand/collapse icon; merge start/end into original start time (audit `TimeField`, `ItemRow`, `DurationLine` for specific component names); combine nested times to the left; vertical lines.
 
-11. **Are user-configurable Day Divisions versioned?** Any edits to division config should not retroactively affect previous dates. Decide whether division configs are per-day snapshots or global with a history.
+11. **Phase 6c — Theme experiments.** Use the Frontend Design skill to explore Persona-style themes and color systems.
 
-12. **Phase 6b — Left column cleanup.** Menu on hover (also change item type) and/or expand/collapse icon; merge start/end into original start time (audit `TimeField`, `ItemRow`, `DurationLine` for specific component names); combine nested times to the left; vertical lines.
+12. **Keyboard guide + Windows / Linux keyboard shortcuts.**
 
-13. **Phase 6c — Theme experiments.** Use the Frontend Design skill to explore Persona-style themes and color systems.
+13. **UI-discoverable tag entry.** Phase 8 requires knowing the `#tag ` or `[tag]` keyboard syntax to create tags. Add a UI path (e.g., context menu option, `@` mention picker, or inline suggestion) that lets users create tags without knowing the keyboard method.
 
-14. Keyboard guide + Windows / Linux keyboard shortcuts
+14. **Literal `#not-a-tag` / `[not-a-tag]` text.** Phase 8 auto-converts these patterns to tags. Decide: should there be an escape mechanism (e.g., `\#`, double-bracket) to type these literally? What happens when pasting a block of text that contains these patterns?
 
 ---
 
