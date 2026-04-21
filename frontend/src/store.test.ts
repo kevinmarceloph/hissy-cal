@@ -464,3 +464,51 @@ describe('convertItemType', () => {
     expect(result.current.state.days[TODAY].items[0].startTime).toBe('14:00')
   })
 })
+
+// ── Backspace merge (editItem + deleteItem) ───────────────────────────────────
+// The merge-with-prev action in App.tsx calls editItem then deleteItem.
+// These tests verify that combination produces the correct merged state.
+
+describe('merge-with-prev via editItem + deleteItem', () => {
+  it('merges two day items into the first', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { text: 'Hello' }), makeItem('b', { text: ' world' })] } },
+    }))
+    const { result } = renderStore()
+    act(() => {
+      result.current.editItem('a', 'Hello world')
+      result.current.deleteItem('b')
+    })
+    expect(result.current.state.days[TODAY].items).toHaveLength(1)
+    expect(result.current.state.days[TODAY].items[0].text).toBe('Hello world')
+  })
+
+  it('merges two holding items into the first', () => {
+    seedLocalStorage(initialState({
+      holdingItems: [makeItem('a', { text: 'foo' }), makeItem('b', { text: 'bar' })],
+    }))
+    const { result } = renderStore()
+    act(() => {
+      result.current.editItem('a', 'foobar')
+      result.current.deleteItem('b')
+    })
+    expect(result.current.state.holdingItems).toHaveLength(1)
+    expect(result.current.state.holdingItems[0].text).toBe('foobar')
+  })
+
+  it('merges nested child text into its preceding sibling', () => {
+    const child1 = makeItem('c1', { text: 'first' })
+    const child2 = makeItem('c2', { text: 'second' })
+    const parent = makeItem('p', { children: [child1, child2], expanded: true })
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [parent] } },
+    }))
+    const { result } = renderStore()
+    act(() => {
+      result.current.editItem('c1', 'firstsecond')
+      result.current.deleteItem('c2')
+    })
+    expect(result.current.state.days[TODAY].items[0].children).toHaveLength(1)
+    expect(result.current.state.days[TODAY].items[0].children[0].text).toBe('firstsecond')
+  })
+})

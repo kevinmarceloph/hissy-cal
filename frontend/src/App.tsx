@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
+import { findItemById } from './utils'
 import {
   DndContext,
   pointerWithin,
@@ -58,13 +59,39 @@ export default function App() {
 
   const [focusedItemId, setFocusedItemId] = useState<string | null>(null)
   const focusedItemIdRef = useRef<string | null>(null)
-  const onFocusItem = useCallback((id: string | null) => {
+  const focusCursorAtRef = useRef<number | null>(null)
+  const onFocusItem = useCallback((id: string | null, cursorPos?: number) => {
+    focusCursorAtRef.current = cursorPos ?? null
     focusedItemIdRef.current = id  // sync update so blur handlers can guard against stomping navigation
     setFocusedItemId(id)
   }, [])
 
   const dayFlatOrder = useMemo(() => flatDayOrder(selectedDayItems), [selectedDayItems])
   const holdingFlatOrder = useMemo(() => flatHoldingOrder(state.holdingItems), [state.holdingItems])
+
+  const onMergeWithPrev = useCallback((itemId: string, currentText: string): { prevId: string; cursorPos: number } | null => {
+    const dayIdx = dayFlatOrder.indexOf(itemId)
+    if (dayIdx > 0) {
+      const prevId = dayFlatOrder[dayIdx - 1]
+      const prevItem = findItemById(selectedDayItems, prevId)
+      if (!prevItem) return null
+      const joinPos = prevItem.text.length
+      editItem(prevId, prevItem.text + currentText)
+      deleteItem(itemId)
+      return { prevId, cursorPos: joinPos }
+    }
+    const holdingIdx = holdingFlatOrder.indexOf(itemId)
+    if (holdingIdx > 0) {
+      const prevId = holdingFlatOrder[holdingIdx - 1]
+      const prevItem = findItemById(state.holdingItems, prevId)
+      if (!prevItem) return null
+      const joinPos = prevItem.text.length
+      editItem(prevId, prevItem.text + currentText)
+      deleteItem(itemId)
+      return { prevId, cursorPos: joinPos }
+    }
+    return null
+  }, [dayFlatOrder, holdingFlatOrder, selectedDayItems, state.holdingItems, editItem, deleteItem])
 
   const [activeDragId, setActiveDragId] = useState<string | null>(null)
   const [overContainerId, setOverContainerId] = useState<string | null>(null)
@@ -300,7 +327,9 @@ export default function App() {
           nestTargetId,
           focusedItemId,
           focusedItemIdRef,
+          focusCursorAtRef,
           onFocusItem,
+          onMergeWithPrev,
           onCreateAfter: createItem,
           onAddItemToDivision: addItemToDivision,
           onSetItemTime: setItemTime,

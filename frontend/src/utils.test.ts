@@ -9,6 +9,7 @@ import {
   stripPrefix,
   flatDayOrder,
   flatHoldingOrder,
+  findItemById,
   DIVISIONS,
 } from './utils'
 import type { CalendarItem } from './types'
@@ -222,5 +223,37 @@ describe('flatHoldingOrder', () => {
     const child = makeItem({ id: 'child' })
     const parent = makeItem({ id: 'parent', expanded: false, children: [child] })
     expect(flatHoldingOrder([parent])).toEqual(['parent'])
+  })
+})
+
+// ── findItemById ──────────────────────────────────────────────────────────────
+
+describe('findItemById', () => {
+  it('finds a top-level item', () => {
+    const a = makeItem({ id: 'a', text: 'Alpha' })
+    const b = makeItem({ id: 'b', text: 'Beta' })
+    expect(findItemById([a, b], 'b')).toBe(b)
+  })
+
+  it('finds a nested child', () => {
+    const child = makeItem({ id: 'child', text: 'Child' })
+    const parent = makeItem({ id: 'parent', children: [child] })
+    expect(findItemById([parent], 'child')).toBe(child)
+  })
+
+  it('finds a deeply nested item', () => {
+    const deep = makeItem({ id: 'deep', text: 'Deep' })
+    const mid = makeItem({ id: 'mid', children: [deep] })
+    const root = makeItem({ id: 'root', children: [mid] })
+    expect(findItemById([root], 'deep')).toBe(deep)
+  })
+
+  it('returns null when not found', () => {
+    const a = makeItem({ id: 'a' })
+    expect(findItemById([a], 'missing')).toBeNull()
+  })
+
+  it('returns null on empty list', () => {
+    expect(findItemById([], 'x')).toBeNull()
   })
 })

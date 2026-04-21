@@ -74,15 +74,17 @@ Shift+Tab promotes a nested item out of its parent.
 - Inherits parent's `division` if it had none
 - **Test type:** Store unit test for `dedentItem`
 
-### UC-9: Keyboard creation and deletion
-Enter creates a new sibling below. Backspace on empty item deletes it.
+### UC-9: Keyboard creation, deletion, and merge
+Enter creates a new sibling below. Backspace on empty item deletes it. Backspace at the start of a non-empty item merges it into the previous item.
 
 **Acceptance criteria:**
 - Enter at end of text: new empty item inserted below, focus moves to it
-- Enter mid-text: text splits at cursor; suffix becomes new item's text
+- Enter mid-text: text splits at cursor; suffix becomes new item's text; cursor lands at position 0 of the new item
 - Backspace on empty item: item removed, focus moves to previous item
+- Backspace at position 0 of non-empty item: current item's text appended to previous item, current item deleted, focus lands at the join point in the previous item
+- Backspace at position 0 is a no-op if there is no previous item (first item in list)
 - Cmd+Delete: always deletes regardless of content
-- **Test type:** Component test (ItemRow keyboard events)
+- **Test type:** Component test (ItemRow keyboard events); Store unit test (`editItem` + `deleteItem` for merge)
 
 ### UC-10: Toggle done
 Cmd+Enter or click bullet marks item done. Click again resets to todo.

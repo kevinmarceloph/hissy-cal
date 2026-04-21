@@ -105,7 +105,9 @@ Every item has a **type** that determines its bullet marker and behavior:
 
 A context menu appears on hover. The first item is a horizontal type-picker. Typing `- ` or `* ` or `[ ] ` at the start of an item's text auto-converts type on space/bracket. (`# ` is reserved for blocks — but see PLAN.md Future for tag syntax considerations.)
 
-**Enter key creates a sibling that inherits the current item's type.** Pressing Enter on a task creates a new task; pressing Enter on a note creates a new note. Exception: pressing Enter in a block header creates a task child (not a sibling), since blocks are containers rather than list items.
+**Enter key creates a sibling that inherits the current item's type.** Pressing Enter on a task creates a new task; pressing Enter on a note creates a new note. Exception: pressing Enter in a block header creates a task child (not a sibling), since blocks are containers rather than list items. When Enter splits an item mid-text, the new item's cursor lands at position 0 (start of its text) so that an accidental split can be undone immediately with Backspace.
+
+**Backspace at the start of a non-empty item merges it into the previous item.** The current item's text is appended to the previous item's text, the current item is deleted, and focus moves to the previous item with the cursor placed at the join point. This is the inverse of an Enter-split.
 
 Nesting depth is **infinite** (Workflowy model). A note sub-item inside a task parent does not inherit the task's checkable behavior.
 

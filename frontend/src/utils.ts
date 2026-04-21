@@ -50,6 +50,15 @@ export function stripPrefix(text: string): { stripped: string; newType: ItemType
   return { stripped: text, newType: null }
 }
 
+export function findItemById(items: CalendarItem[], id: string): CalendarItem | null {
+  for (const item of items) {
+    if (item.id === id) return item
+    const found = findItemById(item.children, id)
+    if (found) return found
+  }
+  return null
+}
+
 function flattenItem(item: CalendarItem, result: string[]) {
   result.push(item.id)
   if (item.expanded) {

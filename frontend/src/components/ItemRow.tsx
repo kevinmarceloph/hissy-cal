@@ -42,8 +42,8 @@ export default function ItemRow({
 }: Props) {
   const {
     onToggleDone, onToggleExpanded, onEdit, onConvertType,
-    onFocusItem, focusedItemIdRef, onCreateAfter, onDeleteItem, onIndentItem, onDedentItem,
-    onMoveItemSibling, onSetItemTime,
+    onFocusItem, focusedItemIdRef, focusCursorAtRef, onCreateAfter, onDeleteItem, onIndentItem, onDedentItem,
+    onMoveItemSibling, onSetItemTime, onMergeWithPrev,
     flatDayOrder, flatHoldingOrder,
   } = useItemCallbacks()
   const [wantsToEditTime, setWantsToEditTime] = useState(false)
@@ -106,7 +106,7 @@ export default function ItemRow({
       if (markDone && item.state !== 'done') onToggleDone(item.id)
       if (markUndone && item.state === 'done') onToggleDone(item.id)
       const newId = onCreateAfter(item.id, parentId ?? null, after, item.type)
-      onFocusItem(newId)
+      onFocusItem(newId, 0)
       return
     }
 
@@ -135,6 +135,19 @@ export default function ItemRow({
       const prevId = idx > 0 ? order[idx - 1] : null
       onDeleteItem(item.id)
       onFocusItem(prevId)
+      return
+    }
+
+    // Backspace at start of non-empty item — merge text into the previous item
+    if (
+      e.key === 'Backspace' && !e.metaKey &&
+      inputRef.current?.selectionStart === 0 &&
+      inputRef.current?.selectionEnd === 0 &&
+      inputRef.current?.value !== ''
+    ) {
+      e.preventDefault()
+      const result = onMergeWithPrev(item.id, inputRef.current.value)
+      if (result) onFocusItem(result.prevId, result.cursorPos)
       return
     }
 
@@ -171,7 +184,15 @@ export default function ItemRow({
   }
 
   useEffect(() => {
-    if (isEditing) inputRef.current?.focus()
+    if (isEditing && inputRef.current) {
+      inputRef.current.focus()
+      const pos = focusCursorAtRef.current
+      if (pos !== null) {
+        focusCursorAtRef.current = null
+        const input = inputRef.current
+        requestAnimationFrame(() => input.setSelectionRange(pos, pos))
+      }
+    }
   }, [isEditing])
 
   const showEndTime = !!item.startTime && !!item.endTime

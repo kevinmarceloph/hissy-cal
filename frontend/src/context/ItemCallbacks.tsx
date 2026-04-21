@@ -13,7 +13,9 @@ export interface ItemCallbacksContextValue {
   // Phase 4: focus + keyboard
   focusedItemId: string | null
   focusedItemIdRef: React.MutableRefObject<string | null>  // sync ref — safe to read in blur handlers
-  onFocusItem: (id: string | null) => void
+  focusCursorAtRef: React.MutableRefObject<number | null>  // cursor pos to apply on next focus; null = end
+  onFocusItem: (id: string | null, cursorPos?: number) => void
+  onMergeWithPrev: (itemId: string, currentText: string) => { prevId: string; cursorPos: number } | null
   onCreateAfter: (afterId: string, parentId: string | null, text?: string, type?: ItemType) => string
   onAddItemToDivision: (divisionId: string | null) => string
   onSetItemTime: (itemId: string, opts: { start?: string; end?: string }) => void
