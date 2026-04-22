@@ -70,6 +70,6 @@ Any bug fix or new functionality must include:
 1. **Tests** — add or update tests in `src/utils.test.ts`, `src/store.test.ts`, or the relevant component test file. Run `npm run test:run` to confirm all pass.
 2. **SPEC update** — update `SPEC.md` to reflect the change (data model, use cases, invariants, or roadmap).
 3. **Verification section** — add an E2E verification checklist to the relevant phase in `PLAN.md` (while in progress) or promote it to a Use Case in `TESTING.md` (when the phase is complete).
-4. **Git commit and push** — commit both the code and the docs together, then push. Do not leave uncommitted or unpushed changes.
+4. **Git commit and push** — commit both the code and the docs together, then push. Do not leave uncommitted or unpushed changes. This applies to every change, no matter how minor — including doc-only or Future-list additions.
 
 When the user mentions "in the future" or "eventually" or describes a feature not being built now, add it to the **Future** section at the end of `PLAN.md` — not inline in the current work. Do not implement it; just record it there for later review.

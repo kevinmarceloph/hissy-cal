@@ -201,7 +201,9 @@ Add `segments: Segment[]` to `CalendarItem`. Keep `text: string` in sync (plain 
 
 Items in this section are ideas noted during development — not yet planned for implementation. Review before starting each new phase.
 
-1. **Now-line logic for mismatched start times.** When items in a division have different `startTime` values, deciding which one is "current" is non-trivial. One heuristic: the last item whose `startTime ≤ now` is highlighted as current; earlier ones are conflicts. Edge cases: items without `startTime`, items past midnight.
+1. **Week (and month) planning.** Similar to day planning. A week view where each day's item text goes to a title under the day display; nested entries can use day divisions and get mapped into them. Month view follows the same pattern at a higher level.
+
+2. **Now-line logic for mismatched start times.** When items in a division have different `startTime` values, deciding which one is "current" is non-trivial. One heuristic: the last item whose `startTime ≤ now` is highlighted as current; earlier ones are conflicts. Edge cases: items without `startTime`, items past midnight.
 
 2. **Conflict detection rules.** The rules differ by relationship:
    - Parent-child: child `startTime` outside parent block's `startTime`–`endTime` window → red label + ⚠
