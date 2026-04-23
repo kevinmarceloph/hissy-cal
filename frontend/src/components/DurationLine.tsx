@@ -7,9 +7,9 @@ export const BULLET_SIZE = 12  // bullet diameter (double the original radius)
 export const LINE_GAP = 5
 export const LINE_STRIDE = LINE_WIDTH + LINE_GAP   // 11 px per offset level
 export const GUTTER_WIDTH = 52
-export const TIME_COL_WIDTH = 88   // fixed left timeline column width
+export const TIME_COL_WIDTH = 132  // fixed left timeline column width (extra left space baked in)
 export const ICON_AREA_W = 16      // expand/add-child button width (menu moved to time col)
-export const ITEM_GAP = 8          // gap-2 between icon area, bullet, and text
+export const ITEM_GAP = 4          // gap-1 between icon area and bullet (bullet→text uses gap-2)
 export const DEPTH_INDENT = 36     // px per nesting level; must be > ICON_AREA_W+ITEM_GAP+BULLET_SIZE/2 so connector line stays left of child's icon
 
 interface Props {

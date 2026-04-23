@@ -173,7 +173,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
       />
 
       {/* Block header — layout mirrors ItemRow so text aligns with tasks */}
-      <div className="group/row flex min-w-0" style={isCurrent ? { backgroundColor: `${color}30` } : undefined}>
+      <div className="group/row flex items-center min-w-0 py-1.5" style={isCurrent ? { backgroundColor: `${color}30` } : undefined}>
         {/* Timeline column — time on left, menu flush right */}
         <div className="flex-shrink-0 flex items-center" style={{ width: TIME_COL_WIDTH }}>
           <div className="flex-1 flex items-center justify-end">
@@ -232,11 +232,11 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
         <div
           {...listeners}
           {...attributes}
-          className="flex flex-1 items-start gap-2 min-w-0 pr-3 py-1.5 cursor-grab active:cursor-grabbing"
+          className="flex flex-1 items-center gap-2 min-w-0 pr-3 cursor-grab active:cursor-grabbing"
         >
           {/* Spacer aligns block title with task bullet — ICON_AREA_W (no expand) + BULLET_SIZE */}
-          <div className="flex-shrink-0" style={{ width: ICON_AREA_W, height: 20 }} />
-          <div className="flex-shrink-0" style={{ width: BULLET_SIZE, height: 20 }} />
+          <div className="flex-shrink-0" style={{ width: ICON_AREA_W }} />
+          <div className="flex-shrink-0" style={{ width: BULLET_SIZE }} />
 
           {/* Title */}
           <div className="flex flex-1 items-baseline gap-2 min-w-0 flex-wrap">

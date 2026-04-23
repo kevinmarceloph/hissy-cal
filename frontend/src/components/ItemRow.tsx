@@ -206,7 +206,7 @@ export default function ItemRow({
 
   return (
     <div
-      className="group/row flex min-w-0"
+      className="group/row flex items-center min-w-0 py-1.5"
       style={isCurrent ? { backgroundColor: `${lineColor}22` } : undefined}
     >
       {/* Timeline column — fixed width; time text on left, menu button flush right */}
@@ -274,56 +274,58 @@ export default function ItemRow({
         </div>
       )}
 
-      {/* Content column — indented by depth; icon area always reserved to avoid layout shift */}
+      {/* Content column — indented by depth */}
       <div
         {...listeners}
         {...attributes}
-        className="flex flex-1 items-start gap-2 min-w-0 pr-3 py-1.5 cursor-grab active:cursor-grabbing"
+        className="flex flex-1 items-center gap-2 min-w-0 pr-3 cursor-grab active:cursor-grabbing"
         style={{ paddingLeft: depth * DEPTH_INDENT }}
       >
-        {/* Expand/collapse or add-child button — opacity:0 by default, no layout shift */}
-        <div
-          className="flex-shrink-0 flex items-center opacity-0 group-hover/row:opacity-100 transition-opacity"
-          style={{ width: ICON_AREA_W, height: 20 }}
-        >
-          {item.children.length > 0 ? (
-            <button
-              onPointerDown={e => e.stopPropagation()}
-              onClick={e => { e.stopPropagation(); onToggleExpanded(item.id) }}
-              className="flex items-center justify-center text-slate-400 hover:text-slate-600 rounded"
-              style={{ width: ICON_AREA_W, height: ICON_AREA_W }}
-              title={item.expanded ? 'Collapse' : 'Expand'}
-            >
-              <svg width="9" height="9" viewBox="0 0 9 9" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                {item.expanded
-                  ? <path d="M1 3l3.5 3L8 3" />
-                  : <path d="M3 1l3 3.5L3 8" />
-                }
-              </svg>
-            </button>
-          ) : (
-            <button
-              onPointerDown={e => e.stopPropagation()}
-              onClick={e => {
-                e.stopPropagation()
-                const lastChild = item.children[item.children.length - 1]
-                const newId = onCreateAfter(lastChild?.id ?? item.id, item.id, '', item.type)
-                onFocusItem(newId)
-              }}
-              className="flex items-center justify-center text-slate-400 hover:text-slate-600 rounded"
-              style={{ width: ICON_AREA_W, height: ICON_AREA_W }}
-              title="Add child item"
-            >
-              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 2v5h6" />
-                <path d="M7 5l2 2-2 2" />
-              </svg>
-            </button>
-          )}
-        </div>
+        {/* Left group: icon + bullet with tight gap-1 */}
+        <div className="flex-shrink-0 flex items-center gap-1">
+          {/* Expand/collapse or add-child button — opacity:0 by default, no layout shift */}
+          <div
+            className="flex items-center opacity-0 group-hover/row:opacity-100 transition-opacity"
+            style={{ width: ICON_AREA_W }}
+          >
+            {item.children.length > 0 ? (
+              <button
+                onPointerDown={e => e.stopPropagation()}
+                onClick={e => { e.stopPropagation(); onToggleExpanded(item.id) }}
+                className="flex items-center justify-center text-slate-400 hover:text-slate-600 rounded"
+                style={{ width: ICON_AREA_W, height: ICON_AREA_W }}
+                title={item.expanded ? 'Collapse' : 'Expand'}
+              >
+                <svg width="9" height="9" viewBox="0 0 9 9" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  {item.expanded
+                    ? <path d="M1 3l3.5 3L8 3" />
+                    : <path d="M3 1l3 3.5L3 8" />
+                  }
+                </svg>
+              </button>
+            ) : (
+              <button
+                onPointerDown={e => e.stopPropagation()}
+                onClick={e => {
+                  e.stopPropagation()
+                  const lastChild = item.children[item.children.length - 1]
+                  const newId = onCreateAfter(lastChild?.id ?? item.id, item.id, '', item.type)
+                  onFocusItem(newId)
+                }}
+                className="flex items-center justify-center text-slate-400 hover:text-slate-600 rounded"
+                style={{ width: ICON_AREA_W, height: ICON_AREA_W }}
+                title="Add child item"
+              >
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 2v5h6" />
+                  <path d="M7 5l2 2-2 2" />
+                </svg>
+              </button>
+            )}
+          </div>
 
-        {/* Bullet */}
-        <div className="flex-shrink-0 flex items-center" style={{ height: 20 }}>
+          {/* Bullet */}
+          <div className="flex-shrink-0 flex items-center">
           {item.type === 'note' ? (
             <span
               onClick={e => { e.stopPropagation(); onToggleDone(item.id) }}
@@ -353,6 +355,7 @@ export default function ItemRow({
             </button>
           )}
         </div>
+        </div>{/* end left group */}
 
         {/* Text block — full-width click target so empty items are focusable */}
         <div
