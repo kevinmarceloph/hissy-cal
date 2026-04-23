@@ -27,18 +27,20 @@ export interface DivisionConfig {
   name: string
   color: string
   bg: string
+  startMinutes: number  // inclusive
+  endMinutes: number    // exclusive
 }
 
 // Ordered list of divisions; drives DayView layout and sibling-move band traversal.
 // Future: load from user settings instead of this constant.
 export const DIVISIONS: DivisionConfig[] = [
-  { id: 'morning',   name: 'Morning',   color: '#059669', bg: 'bg-emerald-50' },
-  { id: 'noon',      name: 'Noon',      color: '#d97706', bg: 'bg-amber-50'   },
-  { id: 'afternoon', name: 'Afternoon', color: '#2563eb', bg: 'bg-blue-50'    },
-  { id: 'twilight',  name: 'Twilight',  color: '#f97316', bg: 'bg-orange-50'  },
-  { id: 'evening',   name: 'Evening',   color: '#7c3aed', bg: 'bg-violet-50'  },
-  { id: 'midnight',  name: 'Midnight',  color: '#64748b', bg: 'bg-slate-50'   },
-  { id: 'graveyard', name: 'Graveyard', color: '#475569', bg: 'bg-slate-100'  },
+  { id: 'morning',   name: 'Morning',   color: '#059669', bg: 'bg-emerald-50', startMinutes: 360,  endMinutes: 720  }, // 6am–noon
+  { id: 'noon',      name: 'Noon',      color: '#d97706', bg: 'bg-amber-50',   startMinutes: 720,  endMinutes: 780  }, // noon–1pm
+  { id: 'afternoon', name: 'Afternoon', color: '#2563eb', bg: 'bg-blue-50',    startMinutes: 780,  endMinutes: 1020 }, // 1pm–5pm
+  { id: 'twilight',  name: 'Twilight',  color: '#f97316', bg: 'bg-orange-50',  startMinutes: 1020, endMinutes: 1080 }, // 5pm–6pm
+  { id: 'evening',   name: 'Evening',   color: '#7c3aed', bg: 'bg-violet-50',  startMinutes: 1080, endMinutes: 1440 }, // 6pm–midnight
+  { id: 'midnight',  name: 'Midnight',  color: '#64748b', bg: 'bg-slate-50',   startMinutes: 0,    endMinutes: 60   }, // midnight–1am
+  { id: 'graveyard', name: 'Graveyard', color: '#475569', bg: 'bg-slate-100',  startMinutes: 60,   endMinutes: 360  }, // 1am–6am
 ]
 
 export function stripPrefix(text: string): { stripped: string; newType: ItemType | null; markDone?: true; markUndone?: true } {
