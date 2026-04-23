@@ -174,41 +174,58 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
 
       {/* Block header — layout mirrors ItemRow so text aligns with tasks */}
       <div className="group/row flex min-w-0" style={isCurrent ? { backgroundColor: `${color}30` } : undefined}>
-        {/* Timeline column — fixed 72px, mirrors ItemRow */}
-        <div className="flex-shrink-0 flex items-center justify-end" style={{ width: TIME_COL_WIDTH }}>
-          {item.startTime ? (
-            <TimeField
-              ref={timeFieldRef}
-              startTime={item.startTime}
-              endTime={item.endTime}
-              showEndTime={false}
-              dimmed={isPast || isDone}
-              onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
-              onNavigateRight={() => inputRef.current?.focus()}
-            />
-          ) : wantsToEditTime ? (
-            <TimeField
-              ref={timeFieldRef}
-              showEndTime={true}
-              initiallyEditing
-              dimmed={isPast || isDone}
-              onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
-              onNavigateRight={() => { setWantsToEditTime(false); inputRef.current?.focus() }}
-              onEditingChange={editing => { if (!editing) setWantsToEditTime(false) }}
-            />
-          ) : (
+        {/* Timeline column — time on left, menu flush right */}
+        <div className="flex-shrink-0 flex items-center" style={{ width: TIME_COL_WIDTH }}>
+          <div className="flex-1 flex items-center justify-end">
+            {item.startTime ? (
+              <TimeField
+                ref={timeFieldRef}
+                startTime={item.startTime}
+                endTime={item.endTime}
+                showEndTime={false}
+                dimmed={isPast || isDone}
+                onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
+                onNavigateRight={() => inputRef.current?.focus()}
+              />
+            ) : wantsToEditTime ? (
+              <TimeField
+                ref={timeFieldRef}
+                showEndTime={true}
+                initiallyEditing
+                dimmed={isPast || isDone}
+                onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
+                onNavigateRight={() => { setWantsToEditTime(false); inputRef.current?.focus() }}
+                onEditingChange={editing => { if (!editing) setWantsToEditTime(false) }}
+              />
+            ) : (
+              <button
+                onPointerDown={e => e.stopPropagation()}
+                onClick={e => { e.stopPropagation(); setWantsToEditTime(true) }}
+                className="text-slate-400 hover:text-slate-600 rounded p-0.5 opacity-0 group-hover/row:opacity-100 transition-opacity"
+                title="Set time"
+              >
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                  <circle cx="8" cy="8" r="6.25" />
+                  <path d="M8 5v3.5l2 2" />
+                </svg>
+              </button>
+            )}
+          </div>
+          {/* Menu button flush right of time column */}
+          <div className="relative flex-shrink-0 opacity-0 group-hover/row:opacity-100 transition-opacity" style={{ width: 20 }}>
             <button
               onPointerDown={e => e.stopPropagation()}
-              onClick={e => { e.stopPropagation(); setWantsToEditTime(true) }}
-              className="text-slate-400 hover:text-slate-600 rounded p-0.5 opacity-0 group-hover/row:opacity-100 transition-opacity"
-              title="Set time"
+              onClick={e => { e.stopPropagation(); setMenuOpen(v => !v) }}
+              className="flex items-center justify-center text-slate-400 hover:text-slate-600 rounded"
+              style={{ width: 20, height: 20 }}
+              title="More options"
             >
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                <circle cx="8" cy="8" r="6.25" />
-                <path d="M8 5v3.5l2 2" />
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+                <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
               </svg>
             </button>
-          )}
+            {menuOpen && <ItemMenu item={item} onClose={() => setMenuOpen(false)} />}
+          </div>
         </div>
 
         {/* Drag handle */}
@@ -217,29 +234,8 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
           {...attributes}
           className="flex flex-1 items-start gap-2 min-w-0 pr-3 py-1.5 cursor-grab active:cursor-grabbing"
         >
-          {/* Hover icons: menu only (blocks don't collapse) */}
-          <div
-            className="flex-shrink-0 flex items-center gap-0.5 opacity-0 group-hover/row:opacity-100 transition-opacity"
-            style={{ width: 28, height: 20 }}
-          >
-            <div style={{ width: 13 }} />
-            <div className="relative" style={{ flexShrink: 0, width: 13 }}>
-              <button
-                onPointerDown={e => e.stopPropagation()}
-                onClick={e => { e.stopPropagation(); setMenuOpen(v => !v) }}
-                className="flex items-center justify-center text-slate-400 hover:text-slate-600 rounded"
-                style={{ width: 13, height: 13 }}
-                title="More options"
-              >
-                <svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor">
-                  <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
-                </svg>
-              </button>
-              {menuOpen && <ItemMenu item={item} onClose={() => setMenuOpen(false)} />}
-            </div>
-          </div>
-
-          {/* Spacer — same width as bullet so text aligns with task text */}
+          {/* Spacer aligns block title with task bullet — ICON_AREA_W (no expand) + BULLET_SIZE */}
+          <div className="flex-shrink-0" style={{ width: ICON_AREA_W, height: 20 }} />
           <div className="flex-shrink-0" style={{ width: BULLET_SIZE, height: 20 }} />
 
           {/* Title */}

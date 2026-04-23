@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useDraggable } from '@dnd-kit/core'
 import type { CalendarItem } from '../types'
-import { BULLET_SIZE, TIME_COL_WIDTH } from './DurationLine'
+import { BULLET_SIZE, TIME_COL_WIDTH, ICON_AREA_W, DEPTH_INDENT } from './DurationLine'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 import { stripPrefix, extractTimePrefixFromInput } from '../utils'
 import TimeField, { type TimeFieldHandle } from './TimeField'
@@ -209,49 +209,68 @@ export default function ItemRow({
       className="group/row flex min-w-0"
       style={isCurrent ? { backgroundColor: `${lineColor}22` } : undefined}
     >
-      {/* Timeline column — fixed 72px, always at far left outside indentation hierarchy */}
+      {/* Timeline column — fixed width; time text on left, menu button flush right */}
       {showTimeGutter && (
         <div
-          className="relative flex-shrink-0 flex items-center justify-end"
+          className="relative flex-shrink-0 flex items-center"
           style={{ width: TIME_COL_WIDTH }}
           title={hasConflict ? 'Scheduled time is outside block range' : undefined}
         >
-          {item.startTime ? (
-            <>
-              {hasConflict && <span className="text-xs text-red-400 mr-0.5">⚠</span>}
+          {/* Time text / clock button — takes remaining space, right-aligned */}
+          <div className="flex-1 flex items-center justify-end">
+            {item.startTime ? (
+              <>
+                {hasConflict && <span className="text-xs text-red-400 mr-0.5">⚠</span>}
+                <TimeField
+                  ref={timeFieldRef}
+                  startTime={item.startTime}
+                  endTime={timeEndTime}
+                  showEndTime={false}
+                  dimmed={isDone}
+                  onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
+                  onNavigateRight={returnFocusToText}
+                />
+              </>
+            ) : wantsToEditTime ? (
               <TimeField
                 ref={timeFieldRef}
-                startTime={item.startTime}
-                endTime={timeEndTime}
                 showEndTime={false}
+                initiallyEditing
                 dimmed={isDone}
                 onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
-                onNavigateRight={returnFocusToText}
+                onNavigateRight={() => { setWantsToEditTime(false); returnFocusToText() }}
+                onEditingChange={editing => { if (!editing) setWantsToEditTime(false) }}
               />
-            </>
-          ) : wantsToEditTime ? (
-            <TimeField
-              ref={timeFieldRef}
-              showEndTime={false}
-              initiallyEditing
-              dimmed={isDone}
-              onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
-              onNavigateRight={() => { setWantsToEditTime(false); returnFocusToText() }}
-              onEditingChange={editing => { if (!editing) setWantsToEditTime(false) }}
-            />
-          ) : (
+            ) : (
+              <button
+                onPointerDown={e => e.stopPropagation()}
+                onClick={e => { e.stopPropagation(); setWantsToEditTime(true) }}
+                className="text-slate-400 hover:text-slate-600 rounded p-0.5 leading-none opacity-0 group-hover/row:opacity-100 transition-opacity"
+                title="Set time"
+              >
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                  <circle cx="8" cy="8" r="6.25" />
+                  <path d="M8 5v3.5l2 2" />
+                </svg>
+              </button>
+            )}
+          </div>
+
+          {/* Menu button — flush right of time column, left of indent tree */}
+          <div className="relative flex-shrink-0 opacity-0 group-hover/row:opacity-100 transition-opacity" style={{ width: 20 }}>
             <button
               onPointerDown={e => e.stopPropagation()}
-              onClick={e => { e.stopPropagation(); setWantsToEditTime(true) }}
-              className="text-slate-400 hover:text-slate-600 rounded p-0.5 leading-none opacity-0 group-hover/row:opacity-100 transition-opacity"
-              title="Set time"
+              onClick={e => { e.stopPropagation(); setMenuOpen(v => !v) }}
+              className="flex items-center justify-center text-slate-400 hover:text-slate-600 rounded"
+              style={{ width: 20, height: 20 }}
+              title="More options"
             >
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                <circle cx="8" cy="8" r="6.25" />
-                <path d="M8 5v3.5l2 2" />
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+                <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
               </svg>
             </button>
-          )}
+            {menuOpen && <ItemMenu item={item} onClose={() => setMenuOpen(false)} />}
+          </div>
         </div>
       )}
 
@@ -260,45 +279,47 @@ export default function ItemRow({
         {...listeners}
         {...attributes}
         className="flex flex-1 items-start gap-2 min-w-0 pr-3 py-1.5 cursor-grab active:cursor-grabbing"
-        style={{ paddingLeft: depth * 28 }}
+        style={{ paddingLeft: depth * DEPTH_INDENT }}
       >
-        {/* Hover icons: expand toggle + menu — opacity:0 by default, no layout shift */}
+        {/* Expand/collapse or add-child button — opacity:0 by default, no layout shift */}
         <div
-          className="flex-shrink-0 flex items-center gap-0.5 opacity-0 group-hover/row:opacity-100 transition-opacity"
-          style={{ width: 28, height: 20 }}
+          className="flex-shrink-0 flex items-center opacity-0 group-hover/row:opacity-100 transition-opacity"
+          style={{ width: ICON_AREA_W, height: 20 }}
         >
           {item.children.length > 0 ? (
             <button
               onPointerDown={e => e.stopPropagation()}
               onClick={e => { e.stopPropagation(); onToggleExpanded(item.id) }}
               className="flex items-center justify-center text-slate-400 hover:text-slate-600 rounded"
-              style={{ width: 13, height: 13 }}
+              style={{ width: ICON_AREA_W, height: ICON_AREA_W }}
               title={item.expanded ? 'Collapse' : 'Expand'}
             >
-              <svg width="7" height="7" viewBox="0 0 7 7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="9" height="9" viewBox="0 0 9 9" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 {item.expanded
-                  ? <path d="M1 2l2.5 2.5L6 2" />
-                  : <path d="M2 1l2.5 2.5L2 6" />
+                  ? <path d="M1 3l3.5 3L8 3" />
+                  : <path d="M3 1l3 3.5L3 8" />
                 }
               </svg>
             </button>
           ) : (
-            <div style={{ width: 13 }} />
-          )}
-          <div className="relative" style={{ flexShrink: 0, width: 13 }}>
             <button
               onPointerDown={e => e.stopPropagation()}
-              onClick={e => { e.stopPropagation(); setMenuOpen(v => !v) }}
+              onClick={e => {
+                e.stopPropagation()
+                const lastChild = item.children[item.children.length - 1]
+                const newId = onCreateAfter(lastChild?.id ?? item.id, item.id, '', item.type)
+                onFocusItem(newId)
+              }}
               className="flex items-center justify-center text-slate-400 hover:text-slate-600 rounded"
-              style={{ width: 13, height: 13 }}
-              title="More options"
+              style={{ width: ICON_AREA_W, height: ICON_AREA_W }}
+              title="Add child item"
             >
-              <svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor">
-                <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 2v5h6" />
+                <path d="M7 5l2 2-2 2" />
               </svg>
             </button>
-            {menuOpen && <ItemMenu item={item} onClose={() => setMenuOpen(false)} />}
-          </div>
+          )}
         </div>
 
         {/* Bullet */}
