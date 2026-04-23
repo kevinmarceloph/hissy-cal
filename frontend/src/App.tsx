@@ -53,7 +53,6 @@ export default function App() {
     navigateToDate,
     addHoldingItem,
     addItemToDivision,
-    exportToFile,
     resetToSample,
     saveAsDemo,
     isNestedInHolding,
@@ -297,13 +296,6 @@ export default function App() {
             >
               Today
             </button>
-            <button
-              onClick={() => navigateToDate('2026-04-08')}
-              disabled={state.selectedDate === '2026-04-08'}
-              className="text-xs px-2 py-0.5 rounded border border-slate-200 text-slate-400 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-default"
-            >
-              Apr 8
-            </button>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -312,19 +304,13 @@ export default function App() {
             onClick={saveAsDemo}
             className="text-xs px-3 py-1.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-50"
           >
-            Save as demo
+            Save
           </button>
           <button
             onClick={resetToSample}
             className="text-xs px-3 py-1.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-50"
           >
-            Reset demo
-          </button>
-          <button
-            onClick={exportToFile}
-            className="text-xs px-3 py-1.5 rounded bg-indigo-500 text-white hover:bg-indigo-600"
-          >
-            Save JSON
+            Reset
           </button>
         </div>
       </header>

@@ -103,7 +103,7 @@ export default function ItemRow({
       // Save the current item's text now — inputRef.current may be nullified by React
       // before onBlur fires when onFocusItem triggers a re-render that unmounts this input.
       const { stripped, newType, markDone, markUndone } = stripPrefix(before.trim())
-      if (stripped && stripped !== item.text) onEdit(item.id, stripped)
+      if (stripped !== item.text) onEdit(item.id, stripped)
       if (newType && newType !== item.type) onConvertType(item.id, newType)
       if (markDone && item.state !== 'done') onToggleDone(item.id)
       if (markUndone && item.state === 'done') onToggleDone(item.id)
