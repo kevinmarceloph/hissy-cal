@@ -236,6 +236,8 @@ Items in this section are ideas noted during development — not yet planned for
 
 15. **Date-picker on date click.** Clicking the date label in the header opens a compact calendar/date-picker so users can jump to any date without repeated prev/next clicks.
 
+16. **Beyond-midnight time entry UX.** Currently the only way to express times past midnight is the `25:00`-style notation. Think through alternatives: a toggle or suffix (e.g. `1:00+`, `1am+1`, `next-day`), a second-day indicator on the field, auto-promotion when time wraps past the day boundary, or a "next day" chip in `TimeField`. Goals: discoverable for users who don't know the `25:xx` syntax; unambiguous for graveyard-shift schedules; consistent with how `endTime > 24:00` is stored and displayed.
+
 ---
 
 ## Open Questions
