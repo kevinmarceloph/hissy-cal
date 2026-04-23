@@ -234,6 +234,8 @@ Items in this section are ideas noted during development — not yet planned for
 
 14. **Literal `#not-a-tag` / `[not-a-tag]` text.** Phase 8 auto-converts these patterns to tags. Decide: should there be an escape mechanism (e.g., `\#`, double-bracket) to type these literally? What happens when pasting a block of text that contains these patterns?
 
+15. **Date-picker on date click.** Clicking the date label in the header opens a compact calendar/date-picker so users can jump to any date without repeated prev/next clicks.
+
 ---
 
 ## Open Questions

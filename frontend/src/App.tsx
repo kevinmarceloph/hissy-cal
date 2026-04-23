@@ -48,6 +48,7 @@ export default function App() {
     navigatePrev,
     navigateNext,
     navigateToToday,
+    navigateToDate,
     addHoldingItem,
     addItemToDivision,
     exportToFile,
@@ -291,6 +292,13 @@ export default function App() {
               className="ml-1 text-xs px-2 py-0.5 rounded border border-slate-200 text-slate-400 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-default"
             >
               Today
+            </button>
+            <button
+              onClick={() => navigateToDate('2026-04-08')}
+              disabled={state.selectedDate === '2026-04-08'}
+              className="text-xs px-2 py-0.5 rounded border border-slate-200 text-slate-400 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-default"
+            >
+              Apr 8
             </button>
           </div>
         </div>

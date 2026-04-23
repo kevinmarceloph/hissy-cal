@@ -537,6 +537,10 @@ export function useCalendarStore() {
     setState(s => ({ ...s, selectedDate: localDateString() }))
   }, [])
 
+  const navigateToDate = useCallback((date: string) => {
+    setState(s => ({ ...s, selectedDate: date }))
+  }, [])
+
   // ── Persistence ─────────────────────────────────────────────────────────────
 
   const exportToFile = useCallback(() => {
@@ -585,6 +589,7 @@ export function useCalendarStore() {
     navigatePrev,
     navigateNext,
     navigateToToday,
+    navigateToDate,
     addHoldingItem,
     exportToFile,
     resetToSample,
