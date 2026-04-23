@@ -8,8 +8,9 @@ export function timeToMinutes(t: string): number {
 
 export function formatTime(t: string): string {
   const [h, m] = t.split(':').map(Number)
-  const ampm = h < 12 ? 'AM' : 'PM'
-  const displayH = h % 12 === 0 ? 12 : h % 12
+  const clockH = h % 24  // support extended hours (24:00 = next midnight, 30:00 = next 6am)
+  const ampm = clockH < 12 ? 'AM' : 'PM'
+  const displayH = clockH % 12 === 0 ? 12 : clockH % 12
   return m === 0 ? `${displayH} ${ampm}` : `${displayH}:${String(m).padStart(2, '0')}`
 }
 
@@ -39,8 +40,8 @@ export const DIVISIONS: DivisionConfig[] = [
   { id: 'afternoon', name: 'Afternoon', color: '#2563eb', bg: 'bg-blue-50',    startMinutes: 780,  endMinutes: 1020 }, // 1pm–5pm
   { id: 'twilight',  name: 'Twilight',  color: '#f97316', bg: 'bg-orange-50',  startMinutes: 1020, endMinutes: 1080 }, // 5pm–6pm
   { id: 'evening',   name: 'Evening',   color: '#7c3aed', bg: 'bg-violet-50',  startMinutes: 1080, endMinutes: 1440 }, // 6pm–midnight
-  { id: 'midnight',  name: 'Midnight',  color: '#64748b', bg: 'bg-slate-50',   startMinutes: 0,    endMinutes: 60   }, // midnight–1am
-  { id: 'graveyard', name: 'Graveyard', color: '#475569', bg: 'bg-slate-100',  startMinutes: 60,   endMinutes: 360  }, // 1am–6am
+  { id: 'midnight',  name: 'Midnight',  color: '#64748b', bg: 'bg-slate-50',   startMinutes: 1440, endMinutes: 1500 }, // 24:00–25:00 (next midnight–1am)
+  { id: 'graveyard', name: 'Graveyard', color: '#475569', bg: 'bg-slate-100',  startMinutes: 1500, endMinutes: 1800 }, // 25:00–30:00 (next 1am–6am)
 ]
 
 export function stripPrefix(text: string): { stripped: string; newType: ItemType | null; markDone?: true; markUndone?: true } {

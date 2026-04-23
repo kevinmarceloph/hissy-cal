@@ -32,7 +32,7 @@ export default function DayView({ dayItems, isToday, isPastDay }: Props) {
     return () => clearInterval(id)
   }, [isToday])
 
-  const todayMinutes = isToday ? nowMinutes : isPastDay ? 1440 : null
+  const todayMinutes = isToday ? nowMinutes : isPastDay ? 1800 : null
 
   const currentBlockId = isToday
     ? dayItems.find(item =>
