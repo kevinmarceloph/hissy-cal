@@ -1,16 +1,21 @@
+import { TIME_COL_WIDTH, ICON_AREA_W, ITEM_GAP } from './DurationLine'
+
 interface Props {
   onAdd: () => void
   color?: string
+  showTimeGutter?: boolean
 }
 
-export default function AddItemRow({ onAdd, color }: Props) {
+export default function AddItemRow({ onAdd, color, showTimeGutter = true }: Props) {
+  const leftOffset = showTimeGutter ? TIME_COL_WIDTH + ICON_AREA_W + ITEM_GAP : 0
   return (
     <div
       onClick={onAdd}
-      className="px-4 py-0.5 mb-1 text-xs opacity-0 hover:opacity-40 cursor-text transition-opacity select-none text-slate-400"
+      className="flex mb-1 text-xs opacity-0 hover:opacity-40 cursor-text transition-opacity select-none text-slate-400"
       style={color ? { color } : undefined}
     >
-      + add item
+      <div style={{ width: leftOffset, flexShrink: 0 }} />
+      <div className="py-0.5">+ add item</div>
     </div>
   )
 }

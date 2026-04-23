@@ -99,8 +99,9 @@ export default function App() {
   const [nestTargetId, setNestTargetId] = useState<string | null>(null)
   const [debugOverId, setDebugOverId] = useState<string | null>(null)
 
-  // Sidebar width state (resizable)
+  // Sidebar width state (resizable) + collapsed
   const [sidebarWidth, setSidebarWidth] = useState(500)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const sidebarResizeRef = useRef<{ startX: number; startWidth: number } | null>(null)
 
   const sensors = useSensors(
@@ -353,18 +354,31 @@ export default function App() {
 
             {/* Resizable Holding Area sidebar */}
             <aside
-              className="flex-shrink-0 border-l border-slate-200 bg-white flex flex-col overflow-hidden relative"
-              style={{ width: sidebarWidth }}
+              className="flex-shrink-0 border-l border-slate-200 bg-white flex flex-col overflow-hidden relative transition-[width] duration-150"
+              style={{ width: sidebarCollapsed ? 28 : sidebarWidth }}
             >
-              {/* Drag handle on left edge */}
-              <div
-                className="absolute left-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-indigo-300 transition-colors z-10"
-                onMouseDown={handleSidebarResizeStart}
-              />
-              <HoldingArea
-                items={state.holdingItems}
-                onAddItem={addHoldingItem}
-              />
+              {sidebarCollapsed ? (
+                <button
+                  onClick={() => setSidebarCollapsed(false)}
+                  className="flex-1 flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-50 transition-colors"
+                  title="Show Inbox"
+                >
+                  <span className="text-xs font-semibold tracking-wider uppercase" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>Inbox</span>
+                </button>
+              ) : (
+                <>
+                  {/* Drag handle on left edge */}
+                  <div
+                    className="absolute left-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-indigo-300 transition-colors z-10"
+                    onMouseDown={handleSidebarResizeStart}
+                  />
+                  <HoldingArea
+                    items={state.holdingItems}
+                    onAddItem={addHoldingItem}
+                    onCollapse={() => setSidebarCollapsed(true)}
+                  />
+                </>
+              )}
             </aside>
 
           </DndContext>

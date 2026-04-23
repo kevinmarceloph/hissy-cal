@@ -7,7 +7,7 @@ import CalendarItemComponent from './CalendarItem'
 import SplitDropZone from './SplitDropZone'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 import { timeToMinutes, minutesToTime, formatTime, PAST_STRIPES, stripPrefix, extractTimePrefixFromInput } from '../utils'
-import { LINE_WIDTH, BULLET_SIZE } from './DurationLine'
+import { LINE_WIDTH, BULLET_SIZE, TIME_COL_WIDTH, ICON_AREA_W, ITEM_GAP } from './DurationLine'
 import TimeField, { type TimeFieldHandle } from './TimeField'
 import ItemMenu from './ItemMenu'
 
@@ -167,7 +167,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
       <div
         className="absolute rounded-sm pointer-events-none"
         style={{
-          left: 56 + Math.floor(BULLET_SIZE / 2) - Math.floor(LINE_WIDTH / 2),
+          left: TIME_COL_WIDTH + ICON_AREA_W + ITEM_GAP + Math.floor(BULLET_SIZE / 2) - Math.floor(LINE_WIDTH / 2),
           top: 6,
           bottom: 6,
           width: LINE_WIDTH,
@@ -177,39 +177,14 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
 
       {/* Block header — layout mirrors ItemRow so text aligns with tasks */}
       <div className="group/row flex min-w-0">
-        <div className="flex-shrink-0 w-14 pt-1.5 overflow-visible flex items-center justify-end">
-          <div className="opacity-0 group-hover/row:opacity-100 transition-opacity flex items-center gap-0.5 flex-shrink-0 relative">
-            {!item.startTime && (
-              <button
-                onPointerDown={e => e.stopPropagation()}
-                onClick={e => { e.stopPropagation(); setWantsToEditTime(true) }}
-                className="text-slate-400 hover:text-slate-600 rounded p-0.5 leading-none"
-                title="Set time"
-              >
-                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                  <circle cx="8" cy="8" r="6.25" />
-                  <path d="M8 5v3.5l2 2" />
-                </svg>
-              </button>
-            )}
-            <button
-              onPointerDown={e => e.stopPropagation()}
-              onClick={e => { e.stopPropagation(); setMenuOpen(v => !v) }}
-              className="text-slate-400 hover:text-slate-600 rounded p-0.5 leading-none"
-              title="More options"
-            >
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
-                <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
-              </svg>
-            </button>
-            {menuOpen && <ItemMenu item={item} onClose={() => setMenuOpen(false)} />}
-          </div>
+        {/* Timeline column — fixed 72px, mirrors ItemRow */}
+        <div className="flex-shrink-0 flex items-center justify-end" style={{ width: TIME_COL_WIDTH }}>
           {item.startTime ? (
             <TimeField
               ref={timeFieldRef}
               startTime={item.startTime}
               endTime={item.endTime}
-              showEndTime={true}
+              showEndTime={false}
               dimmed={isPast || isDone}
               onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
               onNavigateRight={() => inputRef.current?.focus()}
@@ -224,7 +199,19 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
               onNavigateRight={() => { setWantsToEditTime(false); inputRef.current?.focus() }}
               onEditingChange={editing => { if (!editing) setWantsToEditTime(false) }}
             />
-          ) : null}
+          ) : (
+            <button
+              onPointerDown={e => e.stopPropagation()}
+              onClick={e => { e.stopPropagation(); setWantsToEditTime(true) }}
+              className="text-slate-400 hover:text-slate-600 rounded p-0.5 opacity-0 group-hover/row:opacity-100 transition-opacity"
+              title="Set time"
+            >
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                <circle cx="8" cy="8" r="6.25" />
+                <path d="M8 5v3.5l2 2" />
+              </svg>
+            </button>
+          )}
         </div>
 
         {/* Drag handle */}
@@ -233,10 +220,32 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
           {...attributes}
           className="flex flex-1 items-start gap-2 min-w-0 pr-3 py-1.5 cursor-grab active:cursor-grabbing"
         >
+          {/* Hover icons: menu only (blocks don't collapse) */}
+          <div
+            className="flex-shrink-0 flex items-center gap-0.5 opacity-0 group-hover/row:opacity-100 transition-opacity"
+            style={{ width: 28, height: 20 }}
+          >
+            <div style={{ width: 13 }} />
+            <div className="relative" style={{ flexShrink: 0, width: 13 }}>
+              <button
+                onPointerDown={e => e.stopPropagation()}
+                onClick={e => { e.stopPropagation(); setMenuOpen(v => !v) }}
+                className="flex items-center justify-center text-slate-400 hover:text-slate-600 rounded"
+                style={{ width: 13, height: 13 }}
+                title="More options"
+              >
+                <svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor">
+                  <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
+                </svg>
+              </button>
+              {menuOpen && <ItemMenu item={item} onClose={() => setMenuOpen(false)} />}
+            </div>
+          </div>
+
           {/* Spacer — same width as bullet so text aligns with task text */}
           <div className="flex-shrink-0" style={{ width: BULLET_SIZE, height: 20 }} />
 
-          {/* Title + time range + now indicator */}
+          {/* Title + now indicator */}
           <div className="flex flex-1 items-baseline gap-2 min-w-0 flex-wrap">
             <div
               className="flex-1 min-w-0 min-h-5 cursor-text"

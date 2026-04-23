@@ -2,10 +2,12 @@ import { useDraggable } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { CalendarItem as CalendarItemType } from '../types'
-import { BULLET_SIZE } from './DurationLine'
+import { BULLET_SIZE, LINE_WIDTH, TIME_COL_WIDTH, ICON_AREA_W, ITEM_GAP } from './DurationLine'
 import ItemRow from './ItemRow'
 import BlockItem from './BlockItem'
+import AddItemRow from './AddItemRow'
 import { useItemCallbacks } from '../context/ItemCallbacks'
+import { timeToMinutes } from '../utils'
 interface Props {
   item: CalendarItemType
   containerColor?: string    // accent color inherited from parent block; default slate
@@ -30,7 +32,7 @@ export default function CalendarItemComponent({
   area,
 }: Props) {
   const itemArea: 'day' | 'holding' = area ?? (containerId === 'holding' ? 'holding' : 'day')
-  const { activeDragId, focusedItemId, onFocusItem } = useItemCallbacks()
+  const { activeDragId, focusedItemId, onFocusItem, onCreateAfter } = useItemCallbacks()
   const isEditing = focusedItemId === item.id
 
   const isSortable = !!parentId || !!containerId
@@ -80,15 +82,39 @@ export default function CalendarItemComponent({
   }
 
   // Bullet center x from the left edge of this component:
-  // time label (56px) + depth indent + half bullet size
-  const bulletCenterX = 56 + depth * 20 + Math.floor(BULLET_SIZE / 2)
+  // time col (or 0 if hidden) + depth indent + icon area + gap + half bullet
+  const effectiveTimeColWidth = showTimeGutter !== false ? TIME_COL_WIDTH : 0
+  const bulletCenterX = effectiveTimeColWidth + depth * 28 + ICON_AREA_W + ITEM_GAP + Math.floor(BULLET_SIZE / 2)
+
+  const durationMinutes = item.startTime && item.endTime
+    ? timeToMinutes(item.endTime) - timeToMinutes(item.startTime)
+    : 0
+  const isLongDuration = durationMinutes > 60
+
+  function addChild() {
+    const lastChild = item.children[item.children.length - 1]
+    const newId = onCreateAfter(lastChild?.id ?? item.id, item.id, '', item.type)
+    onFocusItem(newId)
+  }
 
   return (
     <div ref={setNodeRef} style={style}>
-      <div className="relative">
+      <div className="relative" style={{ minHeight: isLongDuration && !hasExpandedChildren ? 64 : undefined }}>
 
-        {/* Connector line for expanded items with children — runs from bullet down through children */}
-        {hasExpandedChildren && (
+        {/* Duration line — thick for timed items, thin connector for children-only */}
+        {isLongDuration ? (
+          <div
+            className="absolute pointer-events-none rounded-full"
+            style={{
+              left: bulletCenterX - Math.floor(LINE_WIDTH / 2),
+              top: 19,
+              bottom: 4,
+              width: LINE_WIDTH,
+              backgroundColor: lineColor,
+              opacity: isDone ? 0.25 : 0.5,
+            }}
+          />
+        ) : hasExpandedChildren ? (
           <div
             className="absolute pointer-events-none"
             style={{
@@ -100,7 +126,7 @@ export default function CalendarItemComponent({
               opacity: 0.3,
             }}
           />
-        )}
+        ) : null}
 
         <ItemRow
           item={item}
@@ -131,6 +157,15 @@ export default function CalendarItemComponent({
               />
             ))}
           </SortableContext>
+        )}
+
+        {/* Add-child row for long-duration items */}
+        {isLongDuration && (
+          <AddItemRow
+            onAdd={addChild}
+            color={lineColor}
+            showTimeGutter={showTimeGutter !== false}
+          />
         )}
       </div>
     </div>

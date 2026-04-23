@@ -13,9 +13,10 @@ import SplitDropZone from './SplitDropZone'
 interface Props {
   items: CalendarItem[]
   onAddItem: (text: string) => void
+  onCollapse?: () => void
 }
 
-export default function HoldingArea({ items, onAddItem }: Props) {
+export default function HoldingArea({ items, onAddItem, onCollapse }: Props) {
   const { activeDragId, overItemId } = useItemCallbacks()
   const { isOver, setNodeRef } = useDroppable({
     id: 'holding',
@@ -46,13 +47,26 @@ export default function HoldingArea({ items, onAddItem }: Props) {
     <div className="flex flex-col h-full">
       <div className="px-3 py-2 border-b border-slate-200 bg-slate-50 flex-shrink-0 flex items-center justify-between">
         <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Inbox</h2>
-        <button
-          onClick={() => setIsAdding(true)}
-          className="text-slate-400 hover:text-slate-600 text-lg leading-none"
-          title="New item"
-        >
-          +
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setIsAdding(true)}
+            className="text-slate-400 hover:text-slate-600 text-lg leading-none"
+            title="New item"
+          >
+            +
+          </button>
+          {onCollapse && (
+            <button
+              onClick={onCollapse}
+              className="text-slate-400 hover:text-slate-600"
+              title="Hide Inbox"
+            >
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                <path d="M10 3l5 5-5 5M1 8h14" />
+              </svg>
+            </button>
+          )}
+        </div>
       </div>
 
       <div

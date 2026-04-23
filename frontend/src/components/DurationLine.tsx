@@ -7,6 +7,9 @@ export const BULLET_SIZE = 12  // bullet diameter (double the original radius)
 export const LINE_GAP = 5
 export const LINE_STRIDE = LINE_WIDTH + LINE_GAP   // 11 px per offset level
 export const GUTTER_WIDTH = 52
+export const TIME_COL_WIDTH = 88   // fixed left timeline column width
+export const ICON_AREA_W = 28      // expand + menu icon area (2×13px + 2px gap)
+export const ITEM_GAP = 8          // gap-2 between icon area, bullet, and text
 
 interface Props {
   color: string
