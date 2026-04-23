@@ -63,7 +63,7 @@ export default function DayView({ dayItems, isToday, isPastDay }: Props) {
   const unplacedItems = dayItems.filter(i => !i.division)
 
   return (
-    <div ref={containerRef} className="flex-1 overflow-y-auto">
+    <div ref={containerRef} className="flex-1 overflow-y-auto pl-6">
       {DIVISIONS.map((div: DivisionConfig) => (
         <DivisionComp
           key={div.id}

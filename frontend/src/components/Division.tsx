@@ -1,8 +1,7 @@
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { CalendarItem } from '../types'
-import { PAST_STRIPES, timeToMinutes, type DivisionConfig } from '../utils'
-import { TIME_COL_WIDTH } from './DurationLine'
+import { PAST_STRIPES, formatTime, minutesToTime, type DivisionConfig } from '../utils'
 import CalendarItemComponent from './CalendarItem'
 import AddItemRow from './AddItemRow'
 import { useItemCallbacks } from '../context/ItemCallbacks'
@@ -26,13 +25,6 @@ export default function Division({ config, items, todayMinutes }: Props) {
     && todayMinutes >= config.startMinutes && todayMinutes < config.endMinutes
   const isPastDivision = todayMinutes !== null && config.endMinutes <= todayMinutes
 
-  // Index after which to insert the now-line (0 = before all items)
-  const nowLineAfterIndex = isCurrentDivision
-    ? items.reduce((idx, item, i) =>
-        item.startTime && timeToMinutes(item.startTime) <= todayMinutes! ? i + 1 : idx
-      , 0)
-    : -1
-
   function handleAddClick() {
     const newId = onAddItemToDivision(config.id)
     onFocusItem(newId)
@@ -55,21 +47,22 @@ export default function Division({ config, items, todayMinutes }: Props) {
           {config.name}
         </span>
         <div className="division-sep flex-1 h-px opacity-20" style={{ backgroundColor: config.color }} />
+        {isCurrentDivision && todayMinutes !== null && (
+          <span className="text-xs tabular-nums font-bold text-red-400 flex-shrink-0">
+            {formatTime(minutesToTime(todayMinutes % 1440))}
+          </span>
+        )}
       </div>
-
-      {/* Now-line at top of division (before any items) */}
-      {nowLineAfterIndex === 0 && <NowLine timeColWidth={TIME_COL_WIDTH} />}
 
       {items.length > 0 && (
         <SortableContext items={items.map(i => i.id)} strategy={verticalListSortingStrategy}>
-          {items.map((item, i) => (
+          {items.map((item) => (
             <div key={item.id}>
               <CalendarItemComponent
                 item={item}
                 containerId={config.id}
                 todayMinutes={todayMinutes}
               />
-              {nowLineAfterIndex === i + 1 && <NowLine timeColWidth={TIME_COL_WIDTH} />}
             </div>
           ))}
         </SortableContext>
@@ -82,15 +75,6 @@ export default function Division({ config, items, todayMinutes }: Props) {
       {!isDragActive && (
         <AddItemRow onAdd={handleAddClick} color={config.color} />
       )}
-    </div>
-  )
-}
-
-function NowLine({ timeColWidth }: { timeColWidth: number }) {
-  return (
-    <div className="flex items-center pointer-events-none" style={{ paddingLeft: timeColWidth }}>
-      <div className="w-1.5 h-1.5 rounded-full bg-red-400 flex-shrink-0 -mr-0.5" />
-      <div className="flex-1 h-px bg-red-400 opacity-70" />
     </div>
   )
 }

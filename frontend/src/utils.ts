@@ -11,7 +11,7 @@ export function formatTime(t: string): string {
   const clockH = h % 24  // support extended hours (24:00 = next midnight, 30:00 = next 6am)
   const ampm = clockH < 12 ? 'AM' : 'PM'
   const displayH = clockH % 12 === 0 ? 12 : clockH % 12
-  return m === 0 ? `${displayH} ${ampm}` : `${displayH}:${String(m).padStart(2, '0')}`
+  return m === 0 ? `${displayH} ${ampm}` : `${displayH}:${String(m).padStart(2, '0')} ${ampm}`
 }
 
 export function minutesToTime(minutes: number): string {
@@ -121,7 +121,7 @@ export function parseTimeString(s: string): number | null {
 // Formats "HH:MM" as a compact lowercase string: "15:00" → "3pm", "15:30" → "3:30pm"
 export function formatTimeCompact(hhmm: string): string {
   const [h, m] = hhmm.split(':').map(Number)
-  const suffix = h < 12 ? 'am' : 'pm'
+  const suffix = h < 12 ? 'AM' : 'PM'
   const displayH = h % 12 === 0 ? 12 : h % 12
   return m === 0 ? `${displayH}${suffix}` : `${displayH}:${String(m).padStart(2, '0')}${suffix}`
 }

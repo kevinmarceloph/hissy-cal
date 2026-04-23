@@ -6,7 +6,7 @@ import type { CalendarItem } from '../types'
 import CalendarItemComponent from './CalendarItem'
 import SplitDropZone from './SplitDropZone'
 import { useItemCallbacks } from '../context/ItemCallbacks'
-import { timeToMinutes, minutesToTime, formatTime, PAST_STRIPES, stripPrefix, extractTimePrefixFromInput } from '../utils'
+import { timeToMinutes, minutesToTime, PAST_STRIPES, stripPrefix, extractTimePrefixFromInput } from '../utils'
 import { LINE_WIDTH, BULLET_SIZE, TIME_COL_WIDTH, ICON_AREA_W, ITEM_GAP } from './DurationLine'
 import TimeField, { type TimeFieldHandle } from './TimeField'
 import ItemMenu from './ItemMenu'
@@ -48,9 +48,6 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
     && todayMinutes >= blockStart && todayMinutes < blockEnd
   const isPast = todayMinutes !== null && blockEnd !== null && blockEnd <= todayMinutes
 
-  const nowStr = isCurrent && todayMinutes !== null
-    ? formatTime(minutesToTime(todayMinutes))
-    : null
 
   const { isOver: isBlockOver, setNodeRef: setBlockRef } = useDroppable({
     id: `block-${item.id}`,
@@ -245,7 +242,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
           {/* Spacer — same width as bullet so text aligns with task text */}
           <div className="flex-shrink-0" style={{ width: BULLET_SIZE, height: 20 }} />
 
-          {/* Title + now indicator */}
+          {/* Title */}
           <div className="flex flex-1 items-baseline gap-2 min-w-0 flex-wrap">
             <div
               className="flex-1 min-w-0 min-h-5 cursor-text"
@@ -283,9 +280,6 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
                 </span>
               )}
             </div>
-            {nowStr && (
-              <span className="text-xs tabular-nums font-bold text-red-400 flex-shrink-0">{nowStr}</span>
-            )}
           </div>
         </div>
       </div>
