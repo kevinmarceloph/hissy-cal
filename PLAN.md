@@ -236,7 +236,20 @@ Items in this section are ideas noted during development — not yet planned for
 
 15. **Date-picker on date click.** Clicking the date label in the header opens a compact calendar/date-picker so users can jump to any date without repeated prev/next clicks.
 
-16. **Beyond-midnight time entry UX.** Currently the only way to express times past midnight is the `25:00`-style notation. Think through alternatives: a toggle or suffix (e.g. `1:00+`, `1am+1`, `next-day`), a second-day indicator on the field, auto-promotion when time wraps past the day boundary, or a "next day" chip in `TimeField`. Goals: discoverable for users who don't know the `25:xx` syntax; unambiguous for graveyard-shift schedules; consistent with how `endTime > 24:00` is stored and displayed.
+17. **Item lock — "can't be moved" appointments.** A `locked` boolean on `CalendarItem` marking actual appointments that are fixed in time (e.g. a doctor's visit, a flight). Design questions to resolve before implementing:
+    - *Strictness:* Does a lock hard-block drag-and-drop (drop is rejected), or just warn the user?
+    - *Unlock flow:* Should moving a locked item require (a) explicitly removing the lock first, (b) a temporary "unlock to move" toggle that auto-relocks on drop, or (c) a hold/long-press gesture that bypasses the lock for a single move?
+    - *Visual:* Padlock icon in the bullet area? Distinct border or background tint?
+    - *Keyboard:* Lock should be settable/clearable via a keyboard shortcut or prefix syntax (e.g. `🔒 ` or a menu action) to stay consistent with the keyboard-first philosophy.
+    - *Interaction with conflict detection:* A locked item that conflicts with a block's time range should probably take priority over the block rather than be flagged as an error.
+
+18. **Keyboard "zero" actions — clear or reset field values.** Quick shortcuts to reset a field to its zero/empty state without reaching for the mouse:
+    - Clear `startTime`/`endTime` from the keyboard (e.g. Delete/Backspace while in `TimeField`, or a dedicated shortcut).
+    - Zero priority back to 0 (e.g. `0 ` prefix, or a shortcut while focused on the item).
+    - Possibly a general pattern: any prefix shortcut that *sets* a value (e.g. `! ` for priority) could have a "zero" twin (e.g. `0! ` or `! ` when priority is already set toggles it off).
+    - Consider a unified "clear field" menu item in `ItemMenu` as a fallback for discoverability.
+
+19. **Beyond-midnight time entry UX.** Currently the only way to express times past midnight is the `25:00`-style notation. Think through alternatives: a toggle or suffix (e.g. `1:00+`, `1am+1`, `next-day`), a second-day indicator on the field, auto-promotion when time wraps past the day boundary, or a "next day" chip in `TimeField`. Goals: discoverable for users who don't know the `25:xx` syntax; unambiguous for graveyard-shift schedules; consistent with how `endTime > 24:00` is stored and displayed.
 
 ---
 
