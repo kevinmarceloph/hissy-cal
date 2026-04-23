@@ -1,5 +1,5 @@
 import type React from 'react'
-import type { CalendarItem, ItemType } from './types'
+import type { CalendarItem, ItemType, Priority } from './types'
 
 export function timeToMinutes(t: string): number {
   const [h, m] = t.split(':').map(Number)
@@ -43,6 +43,13 @@ export const DIVISIONS: DivisionConfig[] = [
   { id: 'midnight',  name: 'Midnight',  color: '#64748b', bg: 'bg-slate-50',   startMinutes: 1440, endMinutes: 1500 }, // 24:00–25:00 (next midnight–1am)
   { id: 'graveyard', name: 'Graveyard', color: '#475569', bg: 'bg-slate-100',  startMinutes: 1500, endMinutes: 1800 }, // 25:00–30:00 (next 1am–6am)
 ]
+
+export function extractPriorityPrefix(value: string): { priority: Priority; rest: string } | null {
+  if (value.startsWith('!!! ')) return { priority: 3, rest: value.slice(4) }
+  if (value.startsWith('!! '))  return { priority: 2, rest: value.slice(3) }
+  if (value.startsWith('! '))   return { priority: 1, rest: value.slice(2) }
+  return null
+}
 
 export function stripPrefix(text: string): { stripped: string; newType: ItemType | null; markDone?: true; markUndone?: true } {
   if (text.startsWith('# ')) return { stripped: text.slice(2), newType: 'block' }

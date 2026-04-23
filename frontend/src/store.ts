@@ -515,6 +515,10 @@ export function useCalendarStore() {
     setState(s => updateAnywhere(s, itemId, item => ({ ...item, type })))
   }, [])
 
+  const setPriority = useCallback((itemId: string, priority: CalendarItem['priority']) => {
+    setState(s => updateAnywhere(s, itemId, item => ({ ...item, priority })))
+  }, [])
+
   // ── Navigation ──────────────────────────────────────────────────────────────
 
   const navigatePrev = useCallback(() => {
@@ -586,6 +590,7 @@ export function useCalendarStore() {
     dedentItem,
     moveItemSibling,
     convertItemType,
+    setPriority,
     navigatePrev,
     navigateNext,
     navigateToToday,

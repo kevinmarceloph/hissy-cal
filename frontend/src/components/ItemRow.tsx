@@ -3,11 +3,12 @@ import { useDraggable } from '@dnd-kit/core'
 import type { CalendarItem } from '../types'
 import { BULLET_SIZE, TIME_COL_WIDTH, ICON_AREA_W, DEPTH_INDENT } from './DurationLine'
 import { useItemCallbacks } from '../context/ItemCallbacks'
-import { stripPrefix, extractTimePrefixFromInput } from '../utils'
+import { stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix } from '../utils'
 import TimeField, { type TimeFieldHandle } from './TimeField'
 import ItemMenu from './ItemMenu'
 
-const priorityLabel: Record<number, string> = { 0: '', 1: '!', 2: '!!' }
+const priorityLabel: Record<number, string> = { 0: '', 1: '!', 2: '!!', 3: '!!!' }
+const priorityColor: Record<number, string> = { 1: '#f97316', 2: '#ef4444', 3: '#dc2626' }
 
 type DragHandle = ReturnType<typeof useDraggable>
 
@@ -43,7 +44,7 @@ export default function ItemRow({
   isCurrent = false,
 }: Props) {
   const {
-    onToggleDone, onToggleExpanded, onEdit, onConvertType,
+    onToggleDone, onToggleExpanded, onEdit, onConvertType, onSetPriority,
     onFocusItem, focusedItemIdRef, focusCursorAtRef, onCreateAfter, onDeleteItem, onIndentItem, onDedentItem,
     onMoveItemSibling, onSetItemTime, onMergeWithPrev,
     flatDayOrder, flatHoldingOrder,
@@ -367,7 +368,7 @@ export default function ItemRow({
             {item.priority > 0 && (
               <span
                 className="flex-shrink-0 text-xs font-bold leading-none"
-                style={{ color: item.priority === 2 ? '#ef4444' : '#f97316' }}
+                style={{ color: priorityColor[item.priority] }}
               >
                 {priorityLabel[item.priority]}
               </span>
@@ -388,6 +389,11 @@ export default function ItemRow({
                     // (e.g. task→block), losing unsaved input text before onBlur fires.
                     if (stripped !== item.text) onEdit(item.id, stripped)
                     e.target.value = stripped
+                  }
+                  const pp = extractPriorityPrefix(e.target.value)
+                  if (pp) {
+                    onSetPriority(item.id, pp.priority)
+                    e.target.value = pp.rest
                   }
                   const tp = extractTimePrefixFromInput(e.target.value)
                   if (tp) {

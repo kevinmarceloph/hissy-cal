@@ -6,6 +6,7 @@ import {
   formatTimeCompact,
   parseTimeString,
   extractTimePrefixFromInput,
+  extractPriorityPrefix,
   stripPrefix,
   flatDayOrder,
   flatHoldingOrder,
@@ -161,6 +162,29 @@ describe('stripPrefix', () => {
   })
   it('[x] bare strips to empty string with markDone', () => {
     expect(stripPrefix('[x] ')).toMatchObject({ stripped: '', newType: 'task', markDone: true })
+  })
+})
+
+// ── extractPriorityPrefix ─────────────────────────────────────────────────────
+
+describe('extractPriorityPrefix', () => {
+  it('detects ! prefix → priority 1', () => {
+    expect(extractPriorityPrefix('! foo')).toEqual({ priority: 1, rest: 'foo' })
+  })
+  it('detects !! prefix → priority 2', () => {
+    expect(extractPriorityPrefix('!! foo')).toEqual({ priority: 2, rest: 'foo' })
+  })
+  it('detects !!! prefix → priority 3', () => {
+    expect(extractPriorityPrefix('!!! foo')).toEqual({ priority: 3, rest: 'foo' })
+  })
+  it('requires space after !', () => {
+    expect(extractPriorityPrefix('!foo')).toBeNull()
+  })
+  it('returns null for plain text', () => {
+    expect(extractPriorityPrefix('hello')).toBeNull()
+  })
+  it('strips only prefix, leaves rest intact', () => {
+    expect(extractPriorityPrefix('! buy milk')).toEqual({ priority: 1, rest: 'buy milk' })
   })
 })
 
