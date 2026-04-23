@@ -18,6 +18,8 @@ import { flatDayOrder, flatHoldingOrder, DIVISIONS } from './utils'
 const DIVISION_IDS = new Set([...DIVISIONS.map(d => d.id), 'anytime'])
 import DayView from './components/DayView'
 import HoldingArea from './components/HoldingArea'
+import ThemePicker from './components/ThemePicker'
+import { useTheme } from './hooks/useTheme'
 
 function formatDate(iso: string) {
   const d = new Date(iso + 'T00:00:00')
@@ -57,6 +59,8 @@ export default function App() {
     isNestedInHolding,
   } = useCalendarStore()
 
+
+  const { theme, setTheme } = useTheme()
 
   const [focusedItemId, setFocusedItemId] = useState<string | null>(null)
   const focusedItemIdRef = useRef<string | null>(null)
@@ -302,7 +306,8 @@ export default function App() {
             </button>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
+          <ThemePicker theme={theme} onChange={setTheme} />
           <button
             onClick={saveAsDemo}
             className="text-xs px-3 py-1.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-50"

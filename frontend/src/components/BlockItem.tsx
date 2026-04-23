@@ -160,7 +160,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
       data-blockid={item.id}
     >
       {isPast && (
-        <div className="absolute inset-0 pointer-events-none" style={PAST_STRIPES} />
+        <div className="past-stripes absolute inset-0 pointer-events-none" style={PAST_STRIPES} />
       )}
 
       {/* Vertical line at bullet x position, spanning full block height */}
