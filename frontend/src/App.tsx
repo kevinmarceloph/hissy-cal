@@ -102,7 +102,7 @@ export default function App() {
 
   // Sidebar width state (resizable) + collapsed
   const [sidebarWidth, setSidebarWidth] = useState(500)
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true)
   const sidebarResizeRef = useRef<{ startX: number; startWidth: number } | null>(null)
 
   const sensors = useSensors(
