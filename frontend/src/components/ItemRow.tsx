@@ -24,6 +24,7 @@ interface Props {
   depth?: number
   showTimeGutter?: boolean
   hasConflict?: boolean
+  isCurrent?: boolean
 }
 
 export default function ItemRow({
@@ -39,6 +40,7 @@ export default function ItemRow({
   depth = 0,
   showTimeGutter = true,
   hasConflict = false,
+  isCurrent = false,
 }: Props) {
   const {
     onToggleDone, onToggleExpanded, onEdit, onConvertType,
@@ -203,7 +205,10 @@ export default function ItemRow({
   }
 
   return (
-    <div className="group/row flex min-w-0">
+    <div
+      className="group/row flex min-w-0"
+      style={isCurrent ? { backgroundColor: `${lineColor}22` } : undefined}
+    >
       {/* Timeline column — fixed 72px, always at far left outside indentation hierarchy */}
       {showTimeGutter && (
         <div

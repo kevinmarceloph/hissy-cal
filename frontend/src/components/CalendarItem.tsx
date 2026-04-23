@@ -91,6 +91,10 @@ export default function CalendarItemComponent({
     : 0
   const isLongDuration = durationMinutes > 60
 
+  const isCurrentItem = !isDone && todayMinutes !== null && item.startTime && item.endTime
+    ? timeToMinutes(item.startTime) <= todayMinutes && todayMinutes < timeToMinutes(item.endTime)
+    : false
+
   function addChild() {
     const lastChild = item.children[item.children.length - 1]
     const newId = onCreateAfter(lastChild?.id ?? item.id, item.id, '', item.type)
@@ -141,6 +145,7 @@ export default function CalendarItemComponent({
           depth={depth}
           showTimeGutter={showTimeGutter}
           hasConflict={hasConflict}
+          isCurrent={isCurrentItem}
         />
 
         {/* Children — sortable within their parent */}

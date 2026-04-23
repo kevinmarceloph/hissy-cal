@@ -176,7 +176,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
       />
 
       {/* Block header — layout mirrors ItemRow so text aligns with tasks */}
-      <div className="group/row flex min-w-0">
+      <div className="group/row flex min-w-0" style={isCurrent ? { backgroundColor: `${color}30` } : undefined}>
         {/* Timeline column — fixed 72px, mirrors ItemRow */}
         <div className="flex-shrink-0 flex items-center justify-end" style={{ width: TIME_COL_WIDTH }}>
           {item.startTime ? (

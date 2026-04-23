@@ -1,7 +1,7 @@
 import type { AppState } from './types'
 
 export const sampleData: AppState = {
-  selectedDate: '2026-04-08',
+  selectedDate: '2026-04-23',
 
   holdingItems: [
     {
@@ -309,7 +309,7 @@ export const sampleData: AppState = {
       ],
     },
 
-    '2026-04-08': {
+    '2026-04-23': {
       items: [
         {
           id: 'today-sleep',
