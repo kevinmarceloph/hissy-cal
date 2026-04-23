@@ -43,6 +43,7 @@ export default function App() {
     moveItemSibling,
     convertItemType,
     setPriority,
+    clearItemTime,
     nestItemInto,
     unnestItem,
     reorderChildren,
@@ -340,6 +341,7 @@ export default function App() {
           onMoveItemSibling: moveItemSibling,
           onConvertType: convertItemType,
           onSetPriority: setPriority,
+          onClearItemTime: clearItemTime,
           flatDayOrder: dayFlatOrder,
           flatHoldingOrder: holdingFlatOrder,
         }}>

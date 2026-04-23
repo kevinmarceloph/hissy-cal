@@ -48,6 +48,7 @@ export function extractPriorityPrefix(value: string): { priority: Priority; rest
   if (value.startsWith('!!! ')) return { priority: 3, rest: value.slice(4) }
   if (value.startsWith('!! '))  return { priority: 2, rest: value.slice(3) }
   if (value.startsWith('! '))   return { priority: 1, rest: value.slice(2) }
+  if (value.startsWith('0! '))  return { priority: 0, rest: value.slice(3) }
   return null
 }
 

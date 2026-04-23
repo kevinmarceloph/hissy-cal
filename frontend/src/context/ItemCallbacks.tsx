@@ -25,6 +25,7 @@ export interface ItemCallbacksContextValue {
   onMoveItemSibling: (id: string, direction: 'up' | 'down') => void
   onConvertType: (id: string, type: ItemType) => void
   onSetPriority: (id: string, priority: Priority) => void
+  onClearItemTime: (id: string) => void
   flatDayOrder: string[]
   flatHoldingOrder: string[]
 }

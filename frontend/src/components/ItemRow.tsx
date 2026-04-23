@@ -44,7 +44,7 @@ export default function ItemRow({
   isCurrent = false,
 }: Props) {
   const {
-    onToggleDone, onToggleExpanded, onEdit, onConvertType, onSetPriority,
+    onToggleDone, onToggleExpanded, onEdit, onConvertType, onSetPriority, onClearItemTime,
     onFocusItem, focusedItemIdRef, focusCursorAtRef, onCreateAfter, onDeleteItem, onIndentItem, onDedentItem,
     onMoveItemSibling, onSetItemTime, onMergeWithPrev,
     flatDayOrder, flatHoldingOrder,
@@ -229,6 +229,7 @@ export default function ItemRow({
                   showEndTime={false}
                   dimmed={isDone}
                   onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
+                  onClear={() => onClearItemTime(item.id)}
                   onNavigateRight={returnFocusToText}
                 />
               </>

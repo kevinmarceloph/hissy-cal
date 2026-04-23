@@ -519,6 +519,15 @@ export function useCalendarStore() {
     setState(s => updateAnywhere(s, itemId, item => ({ ...item, priority })))
   }, [])
 
+  const clearItemTime = useCallback((itemId: string) => {
+    setState(s => updateAnywhere(s, itemId, item => {
+      const next = { ...item }
+      delete next.startTime
+      delete next.endTime
+      return next
+    }))
+  }, [])
+
   // ── Navigation ──────────────────────────────────────────────────────────────
 
   const navigatePrev = useCallback(() => {
@@ -591,6 +600,7 @@ export function useCalendarStore() {
     moveItemSibling,
     convertItemType,
     setPriority,
+    clearItemTime,
     navigatePrev,
     navigateNext,
     navigateToToday,

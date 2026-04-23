@@ -180,6 +180,9 @@ describe('extractPriorityPrefix', () => {
   it('requires space after !', () => {
     expect(extractPriorityPrefix('!foo')).toBeNull()
   })
+  it('detects 0! prefix → priority 0 (clear)', () => {
+    expect(extractPriorityPrefix('0! foo')).toEqual({ priority: 0, rest: 'foo' })
+  })
   it('returns null for plain text', () => {
     expect(extractPriorityPrefix('hello')).toBeNull()
   })

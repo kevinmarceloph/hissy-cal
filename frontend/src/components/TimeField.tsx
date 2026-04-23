@@ -10,6 +10,7 @@ interface Props {
   endTime?: string
   showEndTime: boolean
   onCommit: (opts: { start?: string; end?: string }) => void
+  onClear?: () => void
   onNavigateRight: () => void
   onEditingChange?: (editing: boolean) => void
   initiallyEditing?: boolean
@@ -17,7 +18,7 @@ interface Props {
 }
 
 const TimeField = forwardRef<TimeFieldHandle, Props>(function TimeField(
-  { startTime, endTime, showEndTime, onCommit, onNavigateRight, onEditingChange, initiallyEditing, dimmed },
+  { startTime, endTime, showEndTime, onCommit, onClear, onNavigateRight, onEditingChange, initiallyEditing, dimmed },
   ref
 ) {
   const [isEditing, setIsEditing] = useState(initiallyEditing ?? false)
@@ -47,6 +48,11 @@ const TimeField = forwardRef<TimeFieldHandle, Props>(function TimeField(
 
   function commit() {
     const val = inputRef.current?.value.trim() ?? ''
+    if (val === '') {
+      onClear?.()
+      exitEditing()
+      return
+    }
     const dashIdx = val.search(/\s*[-–]\s*/)
     if (dashIdx > 0) {
       const parts = val.split(/\s*[-–]\s*/)

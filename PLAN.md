@@ -30,6 +30,9 @@ Process NOTES and FEEDBACK files alongside ongoing doc maintenance. Keep SPEC.md
 - Process FEEDBACK file: extract behavioral rules into CLAUDE.md or memory, close out resolved items
 - Ensure all four core docs reflect current codebase state
 - Audit codebase against SPEC.md to verify all stated invariants and behaviors are actually implemented
+- Review git commits since last doc update and fold recent Phase 6 work (themes, layout polish, keyboard fixes) into the Completed Phases summary table; retire the Phase 6 section body
+- Update SPEC.md: document all keyboard actions (Enter, Tab, Backspace, ↑↓, Cmd+Enter, ←→ time nav, prefix shorthands); document their intended parity with the Item Menu so the two stay in sync
+- Update TESTING.md: add/update use cases for keyboard actions (priority prefix, `0!` clear, TimeField clear, merge-with-prev, sibling move, indent/dedent); audit existing use cases against current behavior; align test suite (store.test.ts, utils.test.ts) with any gaps
 
 ---
 
@@ -243,11 +246,7 @@ Items in this section are ideas noted during development — not yet planned for
     - *Keyboard:* Lock should be settable/clearable via a keyboard shortcut or prefix syntax (e.g. `🔒 ` or a menu action) to stay consistent with the keyboard-first philosophy.
     - *Interaction with conflict detection:* A locked item that conflicts with a block's time range should probably take priority over the block rather than be flagged as an error.
 
-18. **Keyboard "zero" actions — clear or reset field values.** Quick shortcuts to reset a field to its zero/empty state without reaching for the mouse:
-    - Clear `startTime`/`endTime` from the keyboard (e.g. Delete/Backspace while in `TimeField`, or a dedicated shortcut).
-    - Zero priority back to 0 (e.g. `0 ` prefix, or a shortcut while focused on the item).
-    - Possibly a general pattern: any prefix shortcut that *sets* a value (e.g. `! ` for priority) could have a "zero" twin (e.g. `0! ` or `! ` when priority is already set toggles it off).
-    - Consider a unified "clear field" menu item in `ItemMenu` as a fallback for discoverability.
+18. **Full Item Menu — all actions keyboard-accessible via context menu.** `ItemMenu` currently only shows type conversion. It should eventually list every action that's available via keyboard shortcut so users don't need to memorise them. Planned entries: set/clear priority, clear time, add child item, add item after, add item before, move up, move down, indent, dedent (disabled when not applicable). This turns `ItemMenu` into a discoverable command palette for a single item.
 
 19. **Beyond-midnight time entry UX.** Currently the only way to express times past midnight is the `25:00`-style notation. Think through alternatives: a toggle or suffix (e.g. `1:00+`, `1am+1`, `next-day`), a second-day indicator on the field, auto-promotion when time wraps past the day boundary, or a "next day" chip in `TimeField`. Goals: discoverable for users who don't know the `25:xx` syntax; unambiguous for graveyard-shift schedules; consistent with how `endTime > 24:00` is stored and displayed.
 
