@@ -1,0 +1,92 @@
+/* HissyCal Theme System
+   Applied via data-theme attribute on <html>.
+   Uses !important to override Tailwind utility classes.
+   Tailwind class overrides target the exact classes used in the component tree.
+*/
+
+/* ── Base ──────────────────────────────────────────────────────────────────── */
+:root {
+  color-scheme: light;
+}
+
+/* ── Dark Theme ────────────────────────────────────────────────────────────── */
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* App root background */
+[data-theme="dark"] .bg-slate-100 { background-color: #0d1117 !important; }
+
+/* Main surfaces — header, sidebar */
+[data-theme="dark"] .bg-white { background-color: #161b22 !important; }
+
+/* Secondary surface — HoldingArea header, slight lift */
+[data-theme="dark"] .bg-slate-50 { background-color: #1c2230 !important; }
+
+/* Division band backgrounds — deep, saturated darks */
+[data-theme="dark"] .bg-emerald-50 { background-color: #0a2318 !important; }
+[data-theme="dark"] .bg-amber-50   { background-color: #231a07 !important; }
+[data-theme="dark"] .bg-blue-50    { background-color: #0a1828 !important; }
+[data-theme="dark"] .bg-orange-50  { background-color: #231007 !important; }
+[data-theme="dark"] .bg-violet-50  { background-color: #190a2e !important; }
+/* Midnight (bg-slate-50) and Graveyard (bg-slate-100) already handled above */
+
+/* Borders */
+[data-theme="dark"] .border-slate-200    { border-color: #21262d !important; }
+[data-theme="dark"] .border-indigo-400   { border-color: #6e7bcf !important; }
+
+/* Text */
+[data-theme="dark"] .text-slate-800 { color: #c9d1d9 !important; }
+[data-theme="dark"] .text-slate-600 { color: #8b949e !important; }
+[data-theme="dark"] .text-slate-500 { color: #8b949e !important; }
+[data-theme="dark"] .text-slate-400 { color: #6e7681 !important; }
+
+/* Hover states */
+[data-theme="dark"] .hover\:bg-slate-100:hover   { background-color: #21262d !important; }
+[data-theme="dark"] .hover\:bg-slate-50:hover    { background-color: #1c2230 !important; }
+[data-theme="dark"] .hover\:text-slate-600:hover { color: #c9d1d9 !important; }
+[data-theme="dark"] .hover\:text-slate-800:hover { color: #e6edf3 !important; }
+
+/* Disabled opacity stays — no override needed */
+
+/* Shadow */
+[data-theme="dark"] .shadow-sm {
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6) !important;
+}
+
+/* ── Soft Theme ────────────────────────────────────────────────────────────── */
+[data-theme="soft"] {
+  color-scheme: light;
+}
+
+/* App root — warm parchment */
+[data-theme="soft"] .bg-slate-100 { background-color: #faf7f2 !important; }
+
+/* Main surfaces */
+[data-theme="soft"] .bg-white { background-color: #fdfaf6 !important; }
+
+/* Secondary surface */
+[data-theme="soft"] .bg-slate-50 { background-color: #f5f0e8 !important; }
+
+/* Division band backgrounds — warm, muted pastels */
+[data-theme="soft"] .bg-emerald-50 { background-color: #edf8f3 !important; }
+[data-theme="soft"] .bg-amber-50   { background-color: #fdf7e8 !important; }
+[data-theme="soft"] .bg-blue-50    { background-color: #edf2fb !important; }
+[data-theme="soft"] .bg-orange-50  { background-color: #fdf2e9 !important; }
+[data-theme="soft"] .bg-violet-50  { background-color: #f4eef9 !important; }
+/* Midnight (bg-slate-50) and Graveyard (bg-slate-100) already handled above */
+
+/* Borders — warm ecru */
+[data-theme="soft"] .border-slate-200 { border-color: #e6ddd2 !important; }
+
+/* Text — warm browns */
+[data-theme="soft"] .text-slate-800 { color: #3d342e !important; }
+[data-theme="soft"] .text-slate-600 { color: #6b5f58 !important; }
+[data-theme="soft"] .text-slate-500 { color: #8a7b74 !important; }
+[data-theme="soft"] .text-slate-400 { color: #a99890 !important; }
+
+/* Hover states */
+[data-theme="soft"] .hover\:bg-slate-100:hover   { background-color: #ede8e0 !important; }
+[data-theme="soft"] .hover\:bg-slate-50:hover    { background-color: #f0ebe2 !important; }
+[data-theme="soft"] .hover\:text-slate-600:hover { color: #4a3f38 !important; }
+[data-theme="soft"] .hover\:text-slate-800:hover { color: #2a221d !important; }

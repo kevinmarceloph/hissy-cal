@@ -18,6 +18,7 @@ import { flatDayOrder, flatHoldingOrder, DIVISIONS } from './utils'
 const DIVISION_IDS = new Set([...DIVISIONS.map(d => d.id), 'anytime'])
 import DayView from './components/DayView'
 import HoldingArea from './components/HoldingArea'
+import ThemePicker from './components/ThemePicker'
 
 function formatDate(iso: string) {
   const d = new Date(iso + 'T00:00:00')
@@ -302,22 +303,24 @@ export default function App() {
             </button>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
+          <ThemePicker />
+          <div className="w-px h-4 bg-slate-200 flex-shrink-0" />
           <button
             onClick={saveAsDemo}
-            className="text-xs px-3 py-1.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-50"
+            className="text-xs px-2 py-1 rounded border border-slate-200 text-slate-500 hover:bg-slate-50 whitespace-nowrap"
           >
-            Save as demo
+            Save demo
           </button>
           <button
             onClick={resetToSample}
-            className="text-xs px-3 py-1.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-50"
+            className="text-xs px-2 py-1 rounded border border-slate-200 text-slate-500 hover:bg-slate-50 whitespace-nowrap"
           >
-            Reset demo
+            Reset
           </button>
           <button
             onClick={exportToFile}
-            className="text-xs px-3 py-1.5 rounded bg-indigo-500 text-white hover:bg-indigo-600"
+            className="text-xs px-2 py-1 rounded bg-indigo-500 text-white hover:bg-indigo-600 whitespace-nowrap"
           >
             Save JSON
           </button>
