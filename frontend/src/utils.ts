@@ -19,7 +19,7 @@ export function minutesToTime(minutes: number): string {
 }
 
 export const PAST_STRIPES: React.CSSProperties = {
-  background: 'repeating-linear-gradient(-45deg, transparent, transparent 5px, rgba(100,116,139,0.09) 5px, rgba(100,116,139,0.09) 10px)',
+  background: 'var(--past-stripes)',
   backgroundAttachment: 'fixed',
 }
 

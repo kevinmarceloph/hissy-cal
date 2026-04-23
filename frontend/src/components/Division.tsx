@@ -41,20 +41,20 @@ export default function Division({ config, items, todayMinutes }: Props) {
   return (
     <div
       ref={setNodeRef}
-      className={`${config.bg} border-b border-slate-200/60 relative transition-colors ${isOver ? 'bg-indigo-50/30' : ''}`}
+      className={`${config.bg} border-b border-slate-200/60 relative transition-colors ${isOver ? 'bg-indigo-50/30' : ''} ${isPastDivision ? 'past-division' : ''}`}
     >
       {isPastDivision && (
-        <div className="absolute inset-0 pointer-events-none" style={PAST_STRIPES} />
+        <div className="past-stripes absolute inset-0 pointer-events-none" style={PAST_STRIPES} />
       )}
 
       <div className="flex items-center gap-2 px-3 pt-1 pb-0.5 select-none">
         <span
-          className="text-xs font-bold tracking-widest uppercase opacity-50"
+          className="division-label text-xs font-bold tracking-widest uppercase opacity-50"
           style={{ color: config.color }}
         >
           {config.name}
         </span>
-        <div className="flex-1 h-px opacity-20" style={{ backgroundColor: config.color }} />
+        <div className="division-sep flex-1 h-px opacity-20" style={{ backgroundColor: config.color }} />
       </div>
 
       {/* Now-line at top of division (before any items) */}

@@ -1,0 +1,104 @@
+/* ─── CSS custom properties ─────────────────────────────────────────────── */
+
+:root {
+  --past-stripes: repeating-linear-gradient(-45deg, transparent, transparent 5px, rgba(100,116,139,0.09) 5px, rgba(100,116,139,0.09) 10px);
+  --bg-app:     #f1f5f9;
+  --bg-surface: #ffffff;
+  --bg-raised:  #f8fafc;
+  --border:     #e2e8f0;
+  --text-1:     #1e293b;
+  --text-2:     #475569;
+  --text-3:     #64748b;
+  --text-4:     #94a3b8;
+  --hover:      rgba(0,0,0,0.04);
+}
+
+[data-theme="dark"] {
+  --past-stripes: repeating-linear-gradient(-45deg, transparent, transparent 5px, rgba(255,255,255,0.06) 5px, rgba(255,255,255,0.06) 10px);
+  --bg-app:     #0f172a;
+  --bg-surface: #1e293b;
+  --bg-raised:  #243348;
+  --border:     #2d3f57;
+  --text-1:     #e2e8f0;
+  --text-2:     #94a3b8;
+  --text-3:     #64748b;
+  --text-4:     #475569;
+  --hover:      rgba(255,255,255,0.06);
+  color-scheme: dark;
+}
+
+[data-theme="soft"] {
+  --past-stripes: repeating-linear-gradient(-45deg, transparent, transparent 16px, rgba(100,116,139,0.06) 16px, rgba(100,116,139,0.06) 32px);
+  --bg-app:     #ede8df;
+  --bg-surface: #fdf8f2;
+  --bg-raised:  #f7f1e8;
+  --border:     #ddd0be;
+  --text-1:     #3d3028;
+  --text-2:     #6b5c50;
+  --text-3:     #8c7b6e;
+  --text-4:     #b0a090;
+  --hover:      rgba(100,60,20,0.06);
+}
+
+/* ─── Body + structural backgrounds ────────────────────────────────────── */
+
+body { background: var(--bg-app); }
+
+[data-theme] .bg-white     { background-color: var(--bg-surface) !important; }
+[data-theme] .bg-slate-50  { background-color: var(--bg-raised)  !important; }
+[data-theme] .bg-slate-100 { background-color: var(--bg-app)     !important; }
+
+/* ─── Borders ───────────────────────────────────────────────────────────── */
+
+[data-theme] .border-slate-200 { border-color: var(--border) !important; }
+[data-theme="dark"] .border-slate-200\/60 { border-color: rgba(45,63,87,0.6)     !important; }
+[data-theme="soft"] .border-slate-200\/60 { border-color: rgba(221,208,190,0.6)  !important; }
+
+/* ─── Text ──────────────────────────────────────────────────────────────── */
+
+[data-theme] .text-slate-800 { color: var(--text-1) !important; }
+[data-theme] .text-slate-700 { color: var(--text-1) !important; }
+[data-theme] .text-slate-600 { color: var(--text-2) !important; }
+[data-theme] .text-slate-500 { color: var(--text-3) !important; }
+[data-theme] .text-slate-400 { color: var(--text-4) !important; }
+
+/* ─── Hover states ──────────────────────────────────────────────────────── */
+
+[data-theme] .hover\:bg-slate-50:hover  { background-color: var(--hover) !important; }
+[data-theme] .hover\:bg-slate-100:hover { background-color: var(--hover) !important; }
+[data-theme] .hover\:text-slate-600:hover { color: var(--text-2) !important; }
+
+/* ─── Division band backgrounds ─────────────────────────────────────────── */
+
+/* Dark: brighter, more saturated neon tints using actual division hues */
+[data-theme="dark"] .bg-emerald-50 { background-color: rgba(16,185,129,0.14)  !important; }
+[data-theme="dark"] .bg-amber-50   { background-color: rgba(245,158,11,0.13)  !important; }
+[data-theme="dark"] .bg-blue-50    { background-color: rgba(59,130,246,0.13)  !important; }
+[data-theme="dark"] .bg-orange-50  { background-color: rgba(249,115,22,0.13)  !important; }
+[data-theme="dark"] .bg-violet-50  { background-color: rgba(139,92,246,0.16)  !important; }
+
+[data-theme="soft"] .bg-emerald-50 { background-color: #f0faf5 !important; }
+[data-theme="soft"] .bg-amber-50   { background-color: #fef9e5 !important; }
+[data-theme="soft"] .bg-blue-50    { background-color: #eef5ff !important; }
+[data-theme="soft"] .bg-orange-50  { background-color: #fff4e5 !important; }
+[data-theme="soft"] .bg-violet-50  { background-color: #f4f0ff !important; }
+
+/* ─── Block item backgrounds (dark only — default 9% alpha too faint) ───── */
+
+[data-theme="dark"] [data-blockid] { background-color: rgba(255,255,255,0.04) !important; }
+
+/* ─── Dark: neon division labels ────────────────────────────────────────── */
+
+[data-theme="dark"] .division-label {
+  filter: brightness(1.6) saturate(1.4);
+  text-shadow: 0 0 10px currentColor;
+  opacity: 0.9 !important;
+}
+[data-theme="dark"] .division-sep {
+  opacity: 0.35 !important;
+  filter: brightness(1.4);
+}
+
+/* ─── Soft: desaturate past divisions + wide soft stripes ───────────────── */
+
+[data-theme="soft"] .past-division { filter: saturate(0.2) brightness(0.97); }
