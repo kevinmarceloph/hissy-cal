@@ -4,10 +4,13 @@ interface Props {
   onAdd: () => void
   color?: string
   showTimeGutter?: boolean
+  depth?: number
 }
 
-export default function AddItemRow({ onAdd, color, showTimeGutter = true }: Props) {
-  const leftOffset = showTimeGutter ? TIME_COL_WIDTH + ICON_AREA_W + ITEM_GAP : 0
+export default function AddItemRow({ onAdd, color, showTimeGutter = true, depth = 0 }: Props) {
+  const leftOffset = (showTimeGutter ? TIME_COL_WIDTH : 0)
+    + depth * 28
+    + ICON_AREA_W + ITEM_GAP
   return (
     <div
       onClick={onAdd}

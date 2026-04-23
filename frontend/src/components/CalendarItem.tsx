@@ -165,6 +165,7 @@ export default function CalendarItemComponent({
             onAdd={addChild}
             color={lineColor}
             showTimeGutter={showTimeGutter !== false}
+            depth={depth + 1}
           />
         )}
       </div>
