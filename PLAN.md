@@ -142,7 +142,9 @@ Config + day-start-hour are stored as **global preferences** (`hissycal-prefs-v1
 - **7-C — Orphaned-division-on-delete handling** ✅
   - `clearDivisionEverywhere(id)` store action strips a division id from all day + holding items (recursively); DayView treats unknown division ids as unplaced (Anytime) as a safety net.
   - *Verify:* `clearDivisionEverywhere` clears nested + holding matches and leaves other divisions intact (`store.test.ts`).
-- **7-D — Extended-hour time parsing (`parseDivisionTime`)** ⬜
+- **7-D — Extended-hour time parsing (`parseDivisionTime`)** ✅
+  - `parseDivisionTime` accepts 24-hour `HH:MM` (HH 00–30) → minutes, incl. extended `24:00`→1440 / `30:00`→1800; kept strict and separate from `parseTimeString`.
+  - *Verify:* parses 06:00/24:00/30:00/bare-hour, round-trips with `minutesToTime`, rejects >1800, am/pm, and bad minutes (`utils.test.ts`).
 - **7-E — Settings panel UI + gear button + day-start scroll** ⬜
 
 ---

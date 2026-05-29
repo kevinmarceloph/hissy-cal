@@ -5,6 +5,7 @@ import {
   formatTime,
   formatTimeCompact,
   parseTimeString,
+  parseDivisionTime,
   extractTimePrefixFromInput,
   extractPriorityPrefix,
   stripPrefix,
@@ -69,6 +70,24 @@ describe('formatTimeCompact', () => {
   it('formats 1:30pm', () => expect(formatTimeCompact('13:30')).toBe('1:30pm'))
   it('formats midnight as 12am', () => expect(formatTimeCompact('00:00')).toBe('12am'))
   it('formats noon as 12pm', () => expect(formatTimeCompact('12:00')).toBe('12pm'))
+})
+
+// ── parseDivisionTime ─────────────────────────────────────────────────────────
+
+describe('parseDivisionTime', () => {
+  it('parses a morning time', () => expect(parseDivisionTime('06:00')).toBe(360))
+  it('parses bare hour', () => expect(parseDivisionTime('9')).toBe(540))
+  it('parses midnight boundary 24:00', () => expect(parseDivisionTime('24:00')).toBe(1440))
+  it('parses extended hour 30:00', () => expect(parseDivisionTime('30:00')).toBe(1800))
+  it('round-trips with minutesToTime', () => {
+    expect(parseDivisionTime(minutesToTime(1800))).toBe(1800)
+    expect(parseDivisionTime(minutesToTime(1440))).toBe(1440)
+  })
+  it('rejects beyond 30:00', () => expect(parseDivisionTime('31:00')).toBeNull())
+  it('rejects 30:01 (over 1800)', () => expect(parseDivisionTime('30:01')).toBeNull())
+  it('rejects am/pm (24h only)', () => expect(parseDivisionTime('6am')).toBeNull())
+  it('rejects bad minutes', () => expect(parseDivisionTime('10:99')).toBeNull())
+  it('rejects empty', () => expect(parseDivisionTime('')).toBeNull())
 })
 
 // ── parseTimeString ───────────────────────────────────────────────────────────

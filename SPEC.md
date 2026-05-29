@@ -69,7 +69,7 @@ The day is organized into **named divisions** that render as background bands pr
 | `midnight` | Midnight | Slate |
 | `graveyard` | Graveyard | Slate (darker) |
 
-Each division has an optional **start/end time** used for two visual indicators:
+Each division has a **start/end time** (stored as minutes since midnight, extended to 1800 = "30:00" for past-midnight bands). The settings editor parses these via `parseDivisionTime` (24-hour `HH:MM`, hours 00–30) — kept strict and separate from item time entry (`parseTimeString`, which stays am/pm-explicit). The window drives two visual indicators:
 - **Now line** — a red line inserted inline when the current clock time falls within a division's window.
 - **Past stripe** — a diagonal stripe background applied to divisions whose end time has passed for today.
 

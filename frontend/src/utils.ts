@@ -132,6 +132,20 @@ export function parseTimeString(s: string): number | null {
   return null
 }
 
+// Parses a division-window time as minutes since midnight. Accepts 24-hour `HH:MM`
+// (or bare `HH`) where HH is 00–30, supporting extended hours past midnight
+// ("24:00" → 1440, "30:00" → 1800). Strict and separate from parseTimeString (which
+// must stay am/pm-explicit for item time entry). Returns null if out of range/malformed.
+export function parseDivisionTime(s: string): number | null {
+  const m = s.trim().match(/^(\d{1,2})(?::(\d{2}))?$/)
+  if (!m) return null
+  const h = parseInt(m[1], 10)
+  const min = m[2] ? parseInt(m[2], 10) : 0
+  if (h < 0 || h > 30 || min < 0 || min > 59) return null
+  const total = h * 60 + min
+  return total > 1800 ? null : total
+}
+
 // Formats "HH:MM" as a compact lowercase string: "15:00" → "3pm", "15:30" → "3:30pm"
 export function formatTimeCompact(hhmm: string): string {
   const [h, m] = hhmm.split(':').map(Number)
