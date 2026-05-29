@@ -135,7 +135,10 @@ Config + day-start-hour are stored as **global preferences** (`hissycal-prefs-v1
   - Renamed `DIVISIONS` → `DEFAULT_DIVISIONS` (fallback + test fixture); `flatDayOrder(items, divisions?)` now takes the active list.
   - `useSettings` exposes `{ divisions, dayStartHour, setDivisions, setDayStartHour }`, read/merged into the shared prefs blob; defaults `DEFAULT_DIVISIONS` + `dayStartHour: 6`.
   - *Verify:* `useSettings` round-trips divisions/dayStartHour, coexists with a persisted `theme`, falls back on malformed data; `flatDayOrder` follows a passed custom order. (`useSettings.test.ts`, `utils.test.ts`.)
-- **7-B — Runtime divisions into store/App/rendering** ⬜
+- **7-B — Runtime divisions into store/App/rendering** ✅
+  - Store reads active divisions via `useSettings` + a ref; `BAND_ORDER` derived at call time inside `moveItemSibling`. App derives `DIVISION_IDS` (useMemo) and passes `divisions` to `flatDayOrder`/`DayView`/`Division`.
+  - Band backgrounds switched to color-derived inline `color-mix` (`divisionBg`) scaled by `--division-bg-alpha` (default 0.08 / dark 0.14 / soft 0.05); removed per-color theme rules and the `bg` config field.
+  - *Verify:* cross-band keyboard move follows a custom division order and the default order (`store.test.ts`); browser-confirmed band tints render in default (0.08) and dark (0.14) themes.
 - **7-C — Orphaned-division-on-delete handling** ⬜
 - **7-D — Extended-hour time parsing (`parseDivisionTime`)** ⬜
 - **7-E — Settings panel UI + gear button + day-start scroll** ⬜

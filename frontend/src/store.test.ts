@@ -117,6 +117,36 @@ describe('moveItemToDivision', () => {
   })
 })
 
+// ── moveItemSibling cross-band (runtime BAND_ORDER from useSettings) ───────────
+
+function seedPrefs(prefs: Record<string, unknown>) {
+  localStorage.setItem('hissycal-prefs-v1', JSON.stringify(prefs))
+}
+
+describe('moveItemSibling cross-band', () => {
+  it('moves an item to the next band using a custom division order', () => {
+    seedPrefs({ divisions: [
+      { id: 'a', name: 'A', color: '#000', startMinutes: 0, endMinutes: 60 },
+      { id: 'b', name: 'B', color: '#000', startMinutes: 60, endMinutes: 120 },
+    ] })
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('x', { division: 'a' })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.moveItemSibling('x', 'down'))
+    expect(result.current.state.days[TODAY].items[0].division).toBe('b')
+  })
+
+  it('falls back to default order (morning → noon) when no custom config', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('x', { division: 'morning' })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.moveItemSibling('x', 'down'))
+    expect(result.current.state.days[TODAY].items[0].division).toBe('noon')
+  })
+})
+
 // ── toggleDone ────────────────────────────────────────────────────────────────
 
 describe('toggleDone', () => {

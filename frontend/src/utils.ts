@@ -26,8 +26,7 @@ export const PAST_STRIPES: React.CSSProperties = {
 export interface DivisionConfig {
   id: string
   name: string
-  color: string
-  bg: string
+  color: string         // accent hex; band background is derived from it at render time
   startMinutes: number  // inclusive
   endMinutes: number    // exclusive
 }
@@ -35,14 +34,21 @@ export interface DivisionConfig {
 // Default division set. User config (in the prefs store) overrides this; it is also
 // the fallback when no config is persisted, and the fixture used by tests.
 export const DEFAULT_DIVISIONS: DivisionConfig[] = [
-  { id: 'morning',   name: 'Morning',   color: '#059669', bg: 'bg-emerald-50', startMinutes: 360,  endMinutes: 720  }, // 6am–noon
-  { id: 'noon',      name: 'Noon',      color: '#d97706', bg: 'bg-amber-50',   startMinutes: 720,  endMinutes: 780  }, // noon–1pm
-  { id: 'afternoon', name: 'Afternoon', color: '#2563eb', bg: 'bg-blue-50',    startMinutes: 780,  endMinutes: 1020 }, // 1pm–5pm
-  { id: 'twilight',  name: 'Twilight',  color: '#f97316', bg: 'bg-orange-50',  startMinutes: 1020, endMinutes: 1080 }, // 5pm–6pm
-  { id: 'evening',   name: 'Evening',   color: '#7c3aed', bg: 'bg-violet-50',  startMinutes: 1080, endMinutes: 1440 }, // 6pm–midnight
-  { id: 'midnight',  name: 'Midnight',  color: '#64748b', bg: 'bg-slate-50',   startMinutes: 1440, endMinutes: 1500 }, // 24:00–25:00 (next midnight–1am)
-  { id: 'graveyard', name: 'Graveyard', color: '#475569', bg: 'bg-slate-100',  startMinutes: 1500, endMinutes: 1800 }, // 25:00–30:00 (next 1am–6am)
+  { id: 'morning',   name: 'Morning',   color: '#059669', startMinutes: 360,  endMinutes: 720  }, // 6am–noon
+  { id: 'noon',      name: 'Noon',      color: '#d97706', startMinutes: 720,  endMinutes: 780  }, // noon–1pm
+  { id: 'afternoon', name: 'Afternoon', color: '#2563eb', startMinutes: 780,  endMinutes: 1020 }, // 1pm–5pm
+  { id: 'twilight',  name: 'Twilight',  color: '#f97316', startMinutes: 1020, endMinutes: 1080 }, // 5pm–6pm
+  { id: 'evening',   name: 'Evening',   color: '#7c3aed', startMinutes: 1080, endMinutes: 1440 }, // 6pm–midnight
+  { id: 'midnight',  name: 'Midnight',  color: '#64748b', startMinutes: 1440, endMinutes: 1500 }, // 24:00–25:00 (next midnight–1am)
+  { id: 'graveyard', name: 'Graveyard', color: '#475569', startMinutes: 1500, endMinutes: 1800 }, // 25:00–30:00 (next 1am–6am)
 ]
+
+// Band background derived from a division's accent color. The per-theme
+// --division-bg-alpha var (themes.css) controls tint strength so arbitrary
+// user colors work without per-color CSS rules.
+export function divisionBg(color: string): string {
+  return `color-mix(in srgb, ${color} calc(var(--division-bg-alpha) * 100%), transparent)`
+}
 
 export function extractPriorityPrefix(value: string): { priority: Priority; rest: string } | null {
   if (value.startsWith('!!! ')) return { priority: 3, rest: value.slice(4) }

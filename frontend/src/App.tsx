@@ -13,13 +13,12 @@ import {
 import type { Division } from './types'
 import { useCalendarStore } from './store'
 import { ItemCallbacksContext } from './context/ItemCallbacks'
-import { flatDayOrder, flatHoldingOrder, DEFAULT_DIVISIONS } from './utils'
-
-const DIVISION_IDS = new Set([...DEFAULT_DIVISIONS.map(d => d.id), 'anytime'])
+import { flatDayOrder, flatHoldingOrder } from './utils'
 import DayView from './components/DayView'
 import HoldingArea from './components/HoldingArea'
 import ThemePicker from './components/ThemePicker'
 import { useTheme } from './hooks/useTheme'
+import { useSettings } from './hooks/useSettings'
 
 function formatDate(iso: string) {
   const d = new Date(iso + 'T00:00:00')
@@ -62,6 +61,8 @@ export default function App() {
 
 
   const { theme, setTheme } = useTheme()
+  const { divisions } = useSettings()
+  const DIVISION_IDS = useMemo(() => new Set([...divisions.map(d => d.id), 'anytime']), [divisions])
 
   const [focusedItemId, setFocusedItemId] = useState<string | null>(null)
   const focusedItemIdRef = useRef<string | null>(null)
@@ -72,7 +73,7 @@ export default function App() {
     setFocusedItemId(id)
   }, [])
 
-  const dayFlatOrder = useMemo(() => flatDayOrder(selectedDayItems), [selectedDayItems])
+  const dayFlatOrder = useMemo(() => flatDayOrder(selectedDayItems, divisions), [selectedDayItems, divisions])
   const holdingFlatOrder = useMemo(() => flatHoldingOrder(state.holdingItems), [state.holdingItems])
 
   const onMergeWithPrev = useCallback((itemId: string, currentText: string): { prevId: string; cursorPos: number } | null => {
@@ -350,6 +351,7 @@ export default function App() {
             <main className="flex-1 overflow-hidden flex flex-col min-w-0">
               <DayView
                 dayItems={selectedDayItems}
+                divisions={divisions}
                 isToday={isToday}
                 isPastDay={isPastDay}
               />

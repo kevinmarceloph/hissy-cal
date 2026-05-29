@@ -1,7 +1,7 @@
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { CalendarItem } from '../types'
-import { PAST_STRIPES, formatTime, minutesToTime, type DivisionConfig } from '../utils'
+import { PAST_STRIPES, formatTime, minutesToTime, divisionBg, type DivisionConfig } from '../utils'
 import CalendarItemComponent from './CalendarItem'
 import AddItemRow from './AddItemRow'
 import { useItemCallbacks } from '../context/ItemCallbacks'
@@ -33,7 +33,8 @@ export default function Division({ config, items, todayMinutes }: Props) {
   return (
     <div
       ref={setNodeRef}
-      className={`${config.bg} border-b border-slate-200/60 relative transition-colors ${isOver ? 'bg-indigo-50/30' : ''} ${isPastDivision ? 'past-division' : ''}`}
+      className={`border-b border-slate-200/60 relative transition-colors ${isPastDivision ? 'past-division' : ''}`}
+      style={{ backgroundColor: isOver ? 'rgba(99,102,241,0.12)' : divisionBg(config.color) }}
     >
       {isPastDivision && (
         <div className="past-stripes absolute inset-0 pointer-events-none" style={PAST_STRIPES} />

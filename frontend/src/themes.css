@@ -2,6 +2,7 @@
 
 :root {
   --past-stripes: repeating-linear-gradient(-45deg, transparent, transparent 5px, rgba(100,116,139,0.09) 5px, rgba(100,116,139,0.09) 10px);
+  --division-bg-alpha: 0.08;
   --bg-app:     #f1f5f9;
   --bg-surface: #ffffff;
   --bg-raised:  #f8fafc;
@@ -15,6 +16,7 @@
 
 [data-theme="dark"] {
   --past-stripes: repeating-linear-gradient(-45deg, transparent, transparent 5px, rgba(255,255,255,0.06) 5px, rgba(255,255,255,0.06) 10px);
+  --division-bg-alpha: 0.14;
   --bg-app:     #0f172a;
   --bg-surface: #1e293b;
   --bg-raised:  #243348;
@@ -29,6 +31,7 @@
 
 [data-theme="soft"] {
   --past-stripes: repeating-linear-gradient(-45deg, transparent, transparent 16px, rgba(100,116,139,0.06) 16px, rgba(100,116,139,0.06) 32px);
+  --division-bg-alpha: 0.05;
   --bg-app:     #ede8df;
   --bg-surface: #fdf8f2;
   --bg-raised:  #f7f1e8;
@@ -68,20 +71,9 @@ body { background: var(--bg-app); }
 [data-theme] .hover\:bg-slate-100:hover { background-color: var(--hover) !important; }
 [data-theme] .hover\:text-slate-600:hover { color: var(--text-2) !important; }
 
-/* ─── Division band backgrounds ─────────────────────────────────────────── */
-
-/* Dark: brighter, more saturated neon tints using actual division hues */
-[data-theme="dark"] .bg-emerald-50 { background-color: rgba(16,185,129,0.14)  !important; }
-[data-theme="dark"] .bg-amber-50   { background-color: rgba(245,158,11,0.13)  !important; }
-[data-theme="dark"] .bg-blue-50    { background-color: rgba(59,130,246,0.13)  !important; }
-[data-theme="dark"] .bg-orange-50  { background-color: rgba(249,115,22,0.13)  !important; }
-[data-theme="dark"] .bg-violet-50  { background-color: rgba(139,92,246,0.16)  !important; }
-
-[data-theme="soft"] .bg-emerald-50 { background-color: #f0faf5 !important; }
-[data-theme="soft"] .bg-amber-50   { background-color: #fef9e5 !important; }
-[data-theme="soft"] .bg-blue-50    { background-color: #eef5ff !important; }
-[data-theme="soft"] .bg-orange-50  { background-color: #fff4e5 !important; }
-[data-theme="soft"] .bg-violet-50  { background-color: #f4f0ff !important; }
+/* Division band backgrounds are now color-derived inline styles (divisionBg in
+   utils.ts) scaled by --division-bg-alpha above, so arbitrary user colors work
+   without per-color rules. */
 
 /* ─── Block item backgrounds (dark only — default 9% alpha too faint) ───── */
 

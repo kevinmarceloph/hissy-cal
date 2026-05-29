@@ -2,7 +2,7 @@ import { useRef, useState, useEffect } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { CalendarItem } from '../types'
-import { timeToMinutes, DEFAULT_DIVISIONS } from '../utils'
+import { timeToMinutes } from '../utils'
 import type { DivisionConfig } from '../utils'
 import CalendarItemComponent from './CalendarItem'
 import DivisionComp from './Division'
@@ -12,11 +12,12 @@ import { useItemCallbacks } from '../context/ItemCallbacks'
 
 interface Props {
   dayItems: CalendarItem[]
+  divisions: DivisionConfig[]
   isToday: boolean
   isPastDay?: boolean
 }
 
-export default function DayView({ dayItems, isToday, isPastDay }: Props) {
+export default function DayView({ dayItems, divisions, isToday, isPastDay }: Props) {
   const { activeDragId, onAddItemToDivision, onFocusItem } = useItemCallbacks()
 
   const [nowMinutes, setNowMinutes] = useState(() => {
@@ -64,7 +65,7 @@ export default function DayView({ dayItems, isToday, isPastDay }: Props) {
 
   return (
     <div ref={containerRef} className="flex-1 overflow-y-auto">
-      {DEFAULT_DIVISIONS.map((div: DivisionConfig) => (
+      {divisions.map((div: DivisionConfig) => (
         <DivisionComp
           key={div.id}
           config={div}

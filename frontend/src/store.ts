@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import type { AppState, CalendarItem, Division, DayData, ItemType } from './types'
-import { DEFAULT_DIVISIONS } from './utils'
 import { sampleData } from './sampleData'
+import { useSettings } from './hooks/useSettings'
 
 const STORAGE_KEY = 'hissycal-state-v8'
 const DEMO_KEY = 'hissycal-demo-v8'
@@ -124,13 +124,16 @@ function extractFromAnywhere(
   return [state, null]
 }
 
-const BAND_ORDER: (Division | undefined)[] = [...DEFAULT_DIVISIONS.map(d => d.id), undefined]
-
-
 // ── Store hook ────────────────────────────────────────────────────────────────
 
 export function useCalendarStore() {
   const [state, setState] = useState<AppState>(loadState)
+
+  // Active division list drives cross-band keyboard moves; read via a ref so the
+  // (empty-dep) useCallback actions always see the current config without re-creating.
+  const { divisions } = useSettings()
+  const divisionsRef = useRef(divisions)
+  divisionsRef.current = divisions
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
@@ -465,6 +468,7 @@ export function useCalendarStore() {
       }
 
       // At band edge — move to adjacent band
+      const BAND_ORDER: (Division | undefined)[] = [...divisionsRef.current.map(d => d.id), undefined]
       const bandOrderIdx = BAND_ORDER.indexOf(itemBand)
       const targetBandIdx = direction === 'up' ? bandOrderIdx - 1 : bandOrderIdx + 1
       if (targetBandIdx < 0 || targetBandIdx >= BAND_ORDER.length) return s
