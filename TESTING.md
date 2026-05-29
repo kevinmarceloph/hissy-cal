@@ -104,7 +104,21 @@ Typing `3pm `, `3pm-9pm `, or `- 9pm ` at the start of an item's text field auto
 - Ambiguous times like bare `3:00` are rejected (no AM/PM suffix)
 - **Test type:** Unit test for `parseTimeString`, `extractTimePrefixFromInput`; Component test for ItemRow time-prefix behavior
 
-### UC-12: Backfill / akrasic bankruptcy (future)
+### UC-12: User-specified divisions (Phase 7)
+The division bands (name, color, order, start/end window) and a global day-start hour are user-configurable via the ⚙ settings panel; config persists in the `hissycal-prefs-v1` prefs blob.
+
+**Acceptance criteria:**
+- Adding a division shows a new band immediately, tinted from its color
+- Renaming/recoloring a division updates the band label, separator, and background live
+- Reordering divisions updates both the DayView band order and `Cmd+Shift+↑/↓` cross-band move order
+- Editing a start/end window (including extended `30:00`) updates the now-line/past-stripe
+- Deleting a division moves its items to Anytime (`clearDivisionEverywhere`); a stale/unknown division id also renders under Anytime
+- Setting day-start hour and opening a non-today day scrolls to the division containing that hour
+- Divisions + day-start hour persist across reload; theme is unaffected
+- Arbitrary hex colors tint correctly in all three themes (color-mix + `--division-bg-alpha`, no per-color CSS)
+- **Test type:** Unit — `useSettings` (round-trip/coexist with theme), `flatDayOrder` custom order, `parseDivisionTime`, `clearDivisionEverywhere`, `moveItemSibling` cross-band; Component — `SettingsPanel`; manual E2E for scroll + color rendering
+
+### UC-13: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.
 
 ---

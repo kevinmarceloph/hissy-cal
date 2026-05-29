@@ -79,7 +79,7 @@ Each division stores a single accent `color` (hex). The band **background** is d
 
 The division list is ordered. `Cmd+Shift+↑/↓` moves items across division boundaries in this order. Items with no `division` fall into an "Anytime" band beneath all named divisions. **Deleting a division moves its items to Anytime:** the delete action runs `clearDivisionEverywhere`, stripping that division id from every item (day + holding, including nested children); as a safety net, DayView also renders any item whose `division` references an unknown id (e.g. stale imported data) in Anytime.
 
-**Future (Phase 7):** User-editable division config (add/remove/reorder/rename/recolor divisions, set start/end times, configure day-start hour). Use case: a graveyard-shift worker might want Afternoon first, define a "Work" block spanning 9 PM–6 AM (30:00), and set their day to start at 2 PM.
+**Editing (Phase 7, shipped):** The ⚙ header button opens a settings panel to add/remove/reorder/rename/recolor divisions, edit each start/end window, and set the global day-start hour (where the view scrolls open on a non-today day). All edits apply live and persist to `hissycal-prefs-v1`. Use case: a graveyard-shift worker can put Afternoon first, set their day to start at 2 PM, and define past-midnight windows up to `30:00`.
 
 ### Loose Placement
 

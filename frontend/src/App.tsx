@@ -17,6 +17,7 @@ import { flatDayOrder, flatHoldingOrder } from './utils'
 import DayView from './components/DayView'
 import HoldingArea from './components/HoldingArea'
 import ThemePicker from './components/ThemePicker'
+import SettingsPanel from './components/SettingsPanel'
 import { useTheme } from './hooks/useTheme'
 import { useSettings } from './hooks/useSettings'
 
@@ -57,12 +58,19 @@ export default function App() {
     resetToSample,
     saveAsDemo,
     isNestedInHolding,
+    clearDivisionEverywhere,
   } = useCalendarStore()
 
 
   const { theme, setTheme } = useTheme()
-  const { divisions } = useSettings()
+  const { divisions, dayStartHour, setDivisions, setDayStartHour } = useSettings()
   const DIVISION_IDS = useMemo(() => new Set([...divisions.map(d => d.id), 'anytime']), [divisions])
+  const [settingsOpen, setSettingsOpen] = useState(false)
+
+  const handleDeleteDivision = useCallback((id: string) => {
+    setDivisions(divisions.filter(d => d.id !== id))
+    clearDivisionEverywhere(id)
+  }, [divisions, setDivisions, clearDivisionEverywhere])
 
   const [focusedItemId, setFocusedItemId] = useState<string | null>(null)
   const focusedItemIdRef = useRef<string | null>(null)
@@ -304,6 +312,14 @@ export default function App() {
         <div className="flex items-center gap-2">
           <ThemePicker theme={theme} onChange={setTheme} />
           <button
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Settings"
+            title="Day divisions & settings"
+            className="w-7 h-7 flex items-center justify-center rounded border border-slate-200 text-slate-400 hover:bg-slate-50 hover:text-slate-600 text-sm leading-none"
+          >
+            ⚙
+          </button>
+          <button
             onClick={saveAsDemo}
             className="text-xs px-3 py-1.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-50"
           >
@@ -352,6 +368,7 @@ export default function App() {
               <DayView
                 dayItems={selectedDayItems}
                 divisions={divisions}
+                dayStartHour={dayStartHour}
                 isToday={isToday}
                 isPastDay={isPastDay}
               />
@@ -400,6 +417,17 @@ export default function App() {
           </div>
         )}
       </div>
+
+      {settingsOpen && (
+        <SettingsPanel
+          divisions={divisions}
+          dayStartHour={dayStartHour}
+          onChangeDivisions={setDivisions}
+          onChangeDayStartHour={setDayStartHour}
+          onDeleteDivision={handleDeleteDivision}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
     </div>
   )
 }

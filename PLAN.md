@@ -17,6 +17,7 @@
 | Phase 5 | 2026-04-18 | Time entry: inline prefix parsing (`3pm `, `3pm-9pm `), combined TimeField, Left/Right nav |
 | Phase 2c | 2026-04-20 | Test suite: Vitest infra, utils/store/ItemRow tests, 84 passing |
 | Phase 2d | 2026-04-20 | `durationMinutes` abolished: `endTime` shared by all types, dead resize code removed, storage key v8 |
+| Phase 7 | 2026-05-30 | User-specified divisions: `useSettings` prefs store, runtime division list, color-derived band backgrounds, `parseDivisionTime`, `clearDivisionEverywhere`, settings panel + day-start hour |
 
 ---
 
@@ -145,7 +146,12 @@ Config + day-start-hour are stored as **global preferences** (`hissycal-prefs-v1
 - **7-D — Extended-hour time parsing (`parseDivisionTime`)** ✅
   - `parseDivisionTime` accepts 24-hour `HH:MM` (HH 00–30) → minutes, incl. extended `24:00`→1440 / `30:00`→1800; kept strict and separate from `parseTimeString`.
   - *Verify:* parses 06:00/24:00/30:00/bare-hour, round-trips with `minutesToTime`, rejects >1800, am/pm, and bad minutes (`utils.test.ts`).
-- **7-E — Settings panel UI + gear button + day-start scroll** ⬜
+- **7-E — Settings panel UI + gear button + day-start scroll** ✅
+  - `SettingsPanel.tsx` (modal): per-division reorder arrows, color, name, start/end time fields (revert on invalid), delete, "Add division", and a day-start-hour select. Opened from a ⚙ header button. Deleting a division wires `setDivisions` + `clearDivisionEverywhere`.
+  - DayView's mount scroll: today's current block first, else the division containing `dayStartHour` (fallback first division); `data-divid` added to each band.
+  - *Verify:* `SettingsPanel.test.tsx` (render/reorder/rename/recolor/time-commit+revert/add/delete/day-start/backdrop); browser-confirmed live rename, persistence, and clean reload.
+
+Phase 7 complete — see [Completed Phases](#completed-phases) and TESTING.md UC-12.
 
 ---
 

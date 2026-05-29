@@ -19,15 +19,19 @@ Always work inside `frontend/`. Run type checks with `npx tsc --noEmit` and buil
 ```
 src/
   types.ts              ← CalendarItem, DayData, AppState, Division
-  utils.ts              ← timeToMinutes, formatTime, parseTimeString, DIVISIONS, flatDayOrder
+  utils.ts              ← time math, parseTimeString/parseDivisionTime, DEFAULT_DIVISIONS, divisionBg, flatDayOrder
   sampleData.ts         ← demo state
   store.ts              ← useCalendarStore: all state + all actions
+  hooks/
+    useTheme.ts         ← theme pref (default/dark/soft); shared hissycal-prefs-v1 blob
+    useSettings.ts      ← user division config + day-start hour; same prefs blob
   context/
     ItemCallbacks.tsx   ← React context: callbacks + drag state (avoids prop drilling)
   App.tsx               ← DndContext, drag handlers, ItemCallbacks provider, layout shell, sidebar resize
   components/
-    DayView.tsx         ← division grouping, scroll-to-now, now-zone detection
-    Division.tsx        ← band wrapper (morning…graveyard), always visible, loose items + drop target
+    DayView.tsx         ← division grouping, scroll-to-now / day-start scroll, now-zone detection
+    Division.tsx        ← band wrapper (user-configured), color-derived bg, always visible, drop target
+    SettingsPanel.tsx   ← ⚙ modal: edit divisions (add/remove/reorder/rename/recolor/times) + day-start hour
     BlockItem.tsx       ← block header, drop lines, now indicator, children list
     CalendarItem.tsx    ← drag shell; dispatches to BlockItem (block) or ItemRow+loop (task/note)
     ItemRow.tsx         ← header row: bullet, time gutter, text/inline-edit, priority badge, expand toggle

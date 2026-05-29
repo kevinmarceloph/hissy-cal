@@ -33,6 +33,7 @@ export default function Division({ config, items, todayMinutes }: Props) {
   return (
     <div
       ref={setNodeRef}
+      data-divid={config.id}
       className={`border-b border-slate-200/60 relative transition-colors ${isPastDivision ? 'past-division' : ''}`}
       style={{ backgroundColor: isOver ? 'rgba(99,102,241,0.12)' : divisionBg(config.color) }}
     >

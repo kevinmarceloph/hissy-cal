@@ -13,11 +13,12 @@ import { useItemCallbacks } from '../context/ItemCallbacks'
 interface Props {
   dayItems: CalendarItem[]
   divisions: DivisionConfig[]
+  dayStartHour: number
   isToday: boolean
   isPastDay?: boolean
 }
 
-export default function DayView({ dayItems, divisions, isToday, isPastDay }: Props) {
+export default function DayView({ dayItems, divisions, dayStartHour, isToday, isPastDay }: Props) {
   const { activeDragId, onAddItemToDivision, onFocusItem } = useItemCallbacks()
 
   const [nowMinutes, setNowMinutes] = useState(() => {
@@ -45,9 +46,17 @@ export default function DayView({ dayItems, divisions, isToday, isPastDay }: Pro
 
   const containerRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (!isToday || !currentBlockId) return
     requestAnimationFrame(() => {
-      const el = containerRef.current?.querySelector(`[data-blockid="${currentBlockId}"]`)
+      // Prefer scrolling to today's current block; otherwise open at the day-start hour's division.
+      if (isToday && currentBlockId) {
+        const el = containerRef.current?.querySelector(`[data-blockid="${currentBlockId}"]`)
+        el?.scrollIntoView({ block: 'start', behavior: 'instant' })
+        return
+      }
+      const startMin = dayStartHour * 60
+      const startDiv = divisions.find(d => startMin >= d.startMinutes && startMin < d.endMinutes) ?? divisions[0]
+      if (!startDiv) return
+      const el = containerRef.current?.querySelector(`[data-divid="${startDiv.id}"]`)
       el?.scrollIntoView({ block: 'start', behavior: 'instant' })
     })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
