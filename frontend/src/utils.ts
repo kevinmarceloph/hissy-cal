@@ -32,9 +32,9 @@ export interface DivisionConfig {
   endMinutes: number    // exclusive
 }
 
-// Ordered list of divisions; drives DayView layout and sibling-move band traversal.
-// Future: load from user settings instead of this constant.
-export const DIVISIONS: DivisionConfig[] = [
+// Default division set. User config (in the prefs store) overrides this; it is also
+// the fallback when no config is persisted, and the fixture used by tests.
+export const DEFAULT_DIVISIONS: DivisionConfig[] = [
   { id: 'morning',   name: 'Morning',   color: '#059669', bg: 'bg-emerald-50', startMinutes: 360,  endMinutes: 720  }, // 6am–noon
   { id: 'noon',      name: 'Noon',      color: '#d97706', bg: 'bg-amber-50',   startMinutes: 720,  endMinutes: 780  }, // noon–1pm
   { id: 'afternoon', name: 'Afternoon', color: '#2563eb', bg: 'bg-blue-50',    startMinutes: 780,  endMinutes: 1020 }, // 1pm–5pm
@@ -78,14 +78,14 @@ function flattenItem(item: CalendarItem, result: string[]) {
 }
 
 // Ordered list of navigable item IDs as they appear top-to-bottom in DayView.
-export function flatDayOrder(dayItems: CalendarItem[]): string[] {
+export function flatDayOrder(dayItems: CalendarItem[], divisions: DivisionConfig[] = DEFAULT_DIVISIONS): string[] {
   const result: string[] = []
   const byDiv: Record<string, CalendarItem[]> = {}
   for (const item of dayItems) {
     const key = item.division ?? 'anytime'
     ;(byDiv[key] ??= []).push(item)
   }
-  for (const div of DIVISIONS) {
+  for (const div of divisions) {
     for (const item of byDiv[div.id] ?? []) flattenItem(item, result)
   }
   for (const item of byDiv.anytime ?? []) flattenItem(item, result)

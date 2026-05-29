@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import type { AppState, CalendarItem, Division, DayData, ItemType } from './types'
-import { DIVISIONS } from './utils'
+import { DEFAULT_DIVISIONS } from './utils'
 import { sampleData } from './sampleData'
 
 const STORAGE_KEY = 'hissycal-state-v8'
@@ -124,7 +124,7 @@ function extractFromAnywhere(
   return [state, null]
 }
 
-const BAND_ORDER: (Division | undefined)[] = [...DIVISIONS.map(d => d.id), undefined]
+const BAND_ORDER: (Division | undefined)[] = [...DEFAULT_DIVISIONS.map(d => d.id), undefined]
 
 
 // ── Store hook ────────────────────────────────────────────────────────────────

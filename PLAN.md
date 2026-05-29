@@ -127,6 +127,19 @@ A user who wakes up at 2 PM might configure:
 ### Day-start-hour setting
 A global setting for what time the day "begins" for scrolling and display purposes. Doesn't affect data — items at any time are still visible.
 
+### Implementation progress *(active)*
+
+Config + day-start-hour are stored as **global preferences** (`hissycal-prefs-v1`, alongside theme) via a new `useSettings` hook — not in day data (per-day versioning deferred, see Future #9).
+
+- **7-A — Settings data model + `useSettings` hook** ✅
+  - Renamed `DIVISIONS` → `DEFAULT_DIVISIONS` (fallback + test fixture); `flatDayOrder(items, divisions?)` now takes the active list.
+  - `useSettings` exposes `{ divisions, dayStartHour, setDivisions, setDayStartHour }`, read/merged into the shared prefs blob; defaults `DEFAULT_DIVISIONS` + `dayStartHour: 6`.
+  - *Verify:* `useSettings` round-trips divisions/dayStartHour, coexists with a persisted `theme`, falls back on malformed data; `flatDayOrder` follows a passed custom order. (`useSettings.test.ts`, `utils.test.ts`.)
+- **7-B — Runtime divisions into store/App/rendering** ⬜
+- **7-C — Orphaned-division-on-delete handling** ⬜
+- **7-D — Extended-hour time parsing (`parseDivisionTime`)** ⬜
+- **7-E — Settings panel UI + gear button + day-start scroll** ⬜
+
 ---
 
 ## Phase 8 — Tags

@@ -13,9 +13,9 @@ import {
 import type { Division } from './types'
 import { useCalendarStore } from './store'
 import { ItemCallbacksContext } from './context/ItemCallbacks'
-import { flatDayOrder, flatHoldingOrder, DIVISIONS } from './utils'
+import { flatDayOrder, flatHoldingOrder, DEFAULT_DIVISIONS } from './utils'
 
-const DIVISION_IDS = new Set([...DIVISIONS.map(d => d.id), 'anytime'])
+const DIVISION_IDS = new Set([...DEFAULT_DIVISIONS.map(d => d.id), 'anytime'])
 import DayView from './components/DayView'
 import HoldingArea from './components/HoldingArea'
 import ThemePicker from './components/ThemePicker'

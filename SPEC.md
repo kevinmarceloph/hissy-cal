@@ -57,7 +57,7 @@ Currently: items show a bullet dot on the left. Blocks show a vertical accent ba
 
 The day is organized into **named divisions** that render as background bands providing visual rhythm. Divisions are always visible and always act as drop targets.
 
-**Divisions are 100% user-specified** — name, color, ordering, and start/end times are all configurable. The default set is:
+**Divisions are 100% user-specified** — name, color, ordering, and start/end times are all configurable. The division config and a global day-start hour are stored as **global preferences** in `localStorage['hissycal-prefs-v1']` (alongside the theme), via the `useSettings` hook — not in day data, so config is shared across all days (per-day versioning is deferred). When no config is persisted, the app falls back to `DEFAULT_DIVISIONS` (in `utils.ts`). The default set is:
 
 | Division ID | Name | Color |
 |---|---|---|

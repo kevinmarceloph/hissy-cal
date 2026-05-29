@@ -11,7 +11,7 @@ import {
   flatDayOrder,
   flatHoldingOrder,
   findItemById,
-  DIVISIONS,
+  DEFAULT_DIVISIONS,
 } from './utils'
 import type { CalendarItem } from './types'
 
@@ -225,10 +225,22 @@ describe('flatDayOrder', () => {
     expect(flatDayOrder([anyItem, divItem])).toEqual(['div', 'any'])
   })
 
-  it('follows DIVISIONS order', () => {
-    const ids = DIVISIONS.map(d => d.id)
+  it('follows DEFAULT_DIVISIONS order', () => {
+    const ids = DEFAULT_DIVISIONS.map(d => d.id)
     const items = [...ids].reverse().map(id => makeItem({ id, division: id }))
     expect(flatDayOrder(items)).toEqual(ids)
+  })
+
+  it('follows a custom divisions order when one is passed', () => {
+    const custom = [
+      { id: 'evening', name: 'Evening', color: '#000', startMinutes: 0, endMinutes: 60 },
+      { id: 'morning', name: 'Morning', color: '#000', startMinutes: 60, endMinutes: 120 },
+    ]
+    const items = [
+      makeItem({ id: 'm', division: 'morning' }),
+      makeItem({ id: 'e', division: 'evening' }),
+    ]
+    expect(flatDayOrder(items, custom)).toEqual(['e', 'm'])
   })
 })
 
