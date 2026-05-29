@@ -427,6 +427,32 @@ describe('reorderHolding', () => {
   })
 })
 
+// ── clearDivisionEverywhere ───────────────────────────────────────────────────
+
+describe('clearDivisionEverywhere', () => {
+  it('clears the division on matching day items (including nested) and holding, leaving others', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [
+        makeItem('a', { division: 'gone' }),
+        makeItem('keep', { division: 'morning' }),
+        makeItem('p', { division: 'morning', children: [makeItem('c', { division: 'gone' })] }),
+      ] } },
+      holdingItems: [makeItem('h', { division: 'gone' })],
+    }))
+    const { result } = renderStore()
+    act(() => result.current.clearDivisionEverywhere('gone'))
+
+    const items = result.current.state.days[TODAY].items
+    expect(items.find(i => i.id === 'a')!.division).toBeUndefined()
+    expect(items.find(i => i.id === 'keep')!.division).toBe('morning')
+    const parent = items.find(i => i.id === 'p')!
+    expect(parent.division).toBe('morning')
+    expect(parent.children[0].division).toBeUndefined()
+    // holding items don't carry a division normally, but stale ones are cleared too
+    expect(result.current.state.holdingItems[0].division).toBeUndefined()
+  })
+})
+
 // ── Tree integrity invariants ─────────────────────────────────────────────────
 
 describe('tree integrity', () => {

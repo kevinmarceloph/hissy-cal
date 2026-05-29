@@ -77,7 +77,7 @@ These division times do **not** imply anything about items placed in them. An it
 
 Each division stores a single accent `color` (hex). The band **background** is derived from that color at render time (`divisionBg()` in `utils.ts`: `color-mix` scaled by the per-theme `--division-bg-alpha` CSS var), so arbitrary user colors tint correctly in every theme — there are no per-color Tailwind/CSS rules. (Division config no longer carries a `bg` class field; this is distinct from `CalendarItem.blockBgClass`, which still styles blocks.)
 
-The division list is ordered. `Cmd+Shift+↑/↓` moves items across division boundaries in this order. Items with no `division` fall into an "Anytime" band beneath all named divisions.
+The division list is ordered. `Cmd+Shift+↑/↓` moves items across division boundaries in this order. Items with no `division` fall into an "Anytime" band beneath all named divisions. **Deleting a division moves its items to Anytime:** the delete action runs `clearDivisionEverywhere`, stripping that division id from every item (day + holding, including nested children); as a safety net, DayView also renders any item whose `division` references an unknown id (e.g. stale imported data) in Anytime.
 
 **Future (Phase 7):** User-editable division config (add/remove/reorder/rename/recolor divisions, set start/end times, configure day-start hour). Use case: a graveyard-shift worker might want Afternoon first, define a "Work" block spanning 9 PM–6 AM (30:00), and set their day to start at 2 PM.
 

@@ -61,7 +61,10 @@ export default function DayView({ dayItems, divisions, isToday, isPastDay }: Pro
     return dayItems.filter(i => i.division === divId)
   }
 
-  const unplacedItems = dayItems.filter(i => !i.division)
+  // Items with no division — or a division id that no longer exists (e.g. deleted
+  // in settings, or stale from imported data) — fall into the Anytime band.
+  const knownDivisionIds = new Set(divisions.map(d => d.id))
+  const unplacedItems = dayItems.filter(i => !i.division || !knownDivisionIds.has(i.division))
 
   return (
     <div ref={containerRef} className="flex-1 overflow-y-auto">

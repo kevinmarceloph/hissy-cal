@@ -139,7 +139,9 @@ Config + day-start-hour are stored as **global preferences** (`hissycal-prefs-v1
   - Store reads active divisions via `useSettings` + a ref; `BAND_ORDER` derived at call time inside `moveItemSibling`. App derives `DIVISION_IDS` (useMemo) and passes `divisions` to `flatDayOrder`/`DayView`/`Division`.
   - Band backgrounds switched to color-derived inline `color-mix` (`divisionBg`) scaled by `--division-bg-alpha` (default 0.08 / dark 0.14 / soft 0.05); removed per-color theme rules and the `bg` config field.
   - *Verify:* cross-band keyboard move follows a custom division order and the default order (`store.test.ts`); browser-confirmed band tints render in default (0.08) and dark (0.14) themes.
-- **7-C — Orphaned-division-on-delete handling** ⬜
+- **7-C — Orphaned-division-on-delete handling** ✅
+  - `clearDivisionEverywhere(id)` store action strips a division id from all day + holding items (recursively); DayView treats unknown division ids as unplaced (Anytime) as a safety net.
+  - *Verify:* `clearDivisionEverywhere` clears nested + holding matches and leaves other divisions intact (`store.test.ts`).
 - **7-D — Extended-hour time parsing (`parseDivisionTime`)** ⬜
 - **7-E — Settings panel UI + gear button + day-start scroll** ⬜
 

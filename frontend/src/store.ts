@@ -76,6 +76,24 @@ function extractItemFromTree(
   return [next, extracted]
 }
 
+// Recursively clear `division` on every item (and descendant) matching divisionId.
+function clearDivisionInTree(items: CalendarItem[], divisionId: string): CalendarItem[] {
+  let changed = false
+  const next = items.map(item => {
+    const nextChildren = clearDivisionInTree(item.children, divisionId)
+    const childrenChanged = nextChildren !== item.children
+    if (item.division === divisionId) {
+      changed = true
+      const cleared = { ...item, children: nextChildren }
+      delete cleared.division
+      return cleared
+    }
+    if (childrenChanged) { changed = true; return { ...item, children: nextChildren } }
+    return item
+  })
+  return changed ? next : items
+}
+
 function hasItem(items: CalendarItem[], id: string): boolean {
   return items.some(i => i.id === id || hasItem(i.children, id))
 }
@@ -523,6 +541,23 @@ export function useCalendarStore() {
     setState(s => updateAnywhere(s, itemId, item => ({ ...item, priority })))
   }, [])
 
+  // Strip a division id from all items everywhere (called when a division is deleted
+  // in settings) so orphaned items fall back into the "Anytime" band.
+  const clearDivisionEverywhere = useCallback((divisionId: string) => {
+    setState(s => {
+      const holding = clearDivisionInTree(s.holdingItems, divisionId)
+      const days: Record<string, DayData> = {}
+      let daysChanged = false
+      for (const [date, dayData] of Object.entries(s.days)) {
+        const items = clearDivisionInTree(dayData.items, divisionId)
+        if (items !== dayData.items) { daysChanged = true; days[date] = { ...dayData, items } }
+        else days[date] = dayData
+      }
+      if (holding === s.holdingItems && !daysChanged) return s
+      return { ...s, holdingItems: holding, days }
+    })
+  }, [])
+
   const clearItemTime = useCallback((itemId: string) => {
     setState(s => updateAnywhere(s, itemId, item => {
       const next = { ...item }
@@ -605,6 +640,7 @@ export function useCalendarStore() {
     convertItemType,
     setPriority,
     clearItemTime,
+    clearDivisionEverywhere,
     navigatePrev,
     navigateNext,
     navigateToToday,
