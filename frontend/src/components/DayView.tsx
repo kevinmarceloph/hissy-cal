@@ -16,9 +16,16 @@ interface Props {
   dayStartHour: number
   isToday: boolean
   isPastDay?: boolean
+  onRefresh?: () => void
+  refreshing?: boolean
 }
 
-export default function DayView({ dayItems, divisions, dayStartHour, isToday, isPastDay }: Props) {
+// Pull-to-refresh: drag distance (px) past which release triggers a refresh, and the
+// max travel of the (damped) indicator.
+const PULL_TRIGGER = 60
+const PULL_MAX = 110
+
+export default function DayView({ dayItems, divisions, dayStartHour, isToday, isPastDay, onRefresh, refreshing }: Props) {
   const { activeDragId, onAddItemToDivision, onFocusItem } = useItemCallbacks()
 
   const [nowMinutes, setNowMinutes] = useState(() => {
@@ -61,6 +68,45 @@ export default function DayView({ dayItems, divisions, dayStartHour, isToday, is
     })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Pull-to-refresh. Native (non-passive) touch listeners so we can preventDefault the
+  // rubber-band only while actually pulling down from the top. Skipped during a drag so it
+  // never competes with dnd-kit.
+  const [pull, setPull] = useState(0)
+  const pullRef = useRef(0)
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el || !onRefresh) return
+    let startY = 0
+    let pulling = false
+    const setPullDistance = (v: number) => { pullRef.current = v; setPull(v) }
+
+    function onTouchStart(e: TouchEvent) {
+      pulling = !activeDragId && el!.scrollTop <= 0 && e.touches.length === 1
+      if (pulling) startY = e.touches[0].clientY
+    }
+    function onTouchMove(e: TouchEvent) {
+      if (!pulling) return
+      const dy = e.touches[0].clientY - startY
+      if (dy <= 0 || el!.scrollTop > 0) { pulling = false; setPullDistance(0); return }
+      e.preventDefault()  // lead with our indicator instead of the rubber-band
+      setPullDistance(Math.min(dy * 0.5, PULL_MAX))
+    }
+    function onTouchEnd() {
+      if (!pulling) return
+      pulling = false
+      if (pullRef.current >= PULL_TRIGGER) onRefresh!()
+      setPullDistance(0)
+    }
+    el.addEventListener('touchstart', onTouchStart, { passive: true })
+    el.addEventListener('touchmove', onTouchMove, { passive: false })
+    el.addEventListener('touchend', onTouchEnd)
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart)
+      el.removeEventListener('touchmove', onTouchMove)
+      el.removeEventListener('touchend', onTouchEnd)
+    }
+  }, [activeDragId, onRefresh])
+
   const { isOver: anytimeIsOver, setNodeRef: anytimeRef } = useDroppable({
     id: 'division-anytime',
     data: { type: 'division', division: null },
@@ -77,6 +123,18 @@ export default function DayView({ dayItems, divisions, dayStartHour, isToday, is
 
   return (
     <div ref={containerRef} className="flex-1 overflow-y-auto">
+      {(pull > 0 || refreshing) && (
+        <div
+          className="flex items-center justify-center overflow-hidden text-slate-400 text-xs select-none"
+          style={{ height: refreshing ? 44 : pull }}
+        >
+          {refreshing ? (
+            <div className="w-5 h-5 rounded-full border-2 border-slate-300 border-t-slate-500 animate-spin" />
+          ) : (
+            <span>{pull >= PULL_TRIGGER ? 'Release to refresh' : 'Pull to refresh'}</span>
+          )}
+        </div>
+      )}
       {divisions.map((div: DivisionConfig) => (
         <DivisionComp
           key={div.id}

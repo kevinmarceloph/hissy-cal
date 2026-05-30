@@ -151,6 +151,10 @@ function extractFromAnywhere(
 export function useCalendarStore() {
   const [state, setState] = useState<AppState>(loadState)
 
+  // Current state, readable from empty-dep callbacks (e.g. refresh) without re-creating them.
+  const stateRef = useRef(state)
+  stateRef.current = state
+
   // Active division list drives cross-band keyboard moves; read via a ref so the
   // (empty-dep) useCallback actions always see the current config without re-creating.
   const { divisions } = useSettings()
@@ -165,26 +169,33 @@ export function useCalendarStore() {
   // Seed it from the initial state so a view-only change before any real edit is a no-op.
   const lastSyncedRef = useRef<string>('')
   if (!lastSyncedRef.current) lastSyncedRef.current = JSON.stringify(stripViewState(state))
+
+  // Merge server content into local state. Server payloads are content-only (no expanded),
+  // so we re-apply this device's expand state and keep the currently-viewed date. Shared by
+  // the initial mount hydrate and the manual/auto refresh.
+  const applyServerData = useCallback((data: AppState) => {
+    setState(prev => {
+      const expanded = collectExpanded(prev)
+      const days: Record<string, DayData> = {}
+      for (const [date, d] of Object.entries(data.days)) days[date] = { ...d, items: applyExpanded(d.items, expanded) }
+      const hydrated = { days, holdingItems: applyExpanded(data.holdingItems, expanded), selectedDate: prev.selectedDate }
+      lastSyncedRef.current = JSON.stringify(stripViewState(hydrated))  // suppress an echo PUT
+      return hydrated
+    })
+  }, [])
+
   useEffect(() => {
     if (!isBackendEnabled()) return
     let cancelled = false
     fetchState()
       .then(({ data }) => {
         if (cancelled || !data) return  // null = clean server: keep current (empty) state; never seed sampleData.
-        // Server data is content-only (no expanded); re-apply this device's expand state.
-        setState(prev => {
-          const expanded = collectExpanded(prev)
-          const days: Record<string, DayData> = {}
-          for (const [date, d] of Object.entries(data.days)) days[date] = { ...d, items: applyExpanded(d.items, expanded) }
-          const hydrated = { days, holdingItems: applyExpanded(data.holdingItems, expanded), selectedDate: TODAY }
-          lastSyncedRef.current = JSON.stringify(stripViewState(hydrated))  // suppress an echo PUT
-          return hydrated
-        })
+        applyServerData(data)
       })
       .catch(() => { /* offline: keep the localStorage cache */ })
       .finally(() => { hydratedRef.current = true })
     return () => { cancelled = true }
-  }, [])
+  }, [applyServerData])
 
   // Always cache the full state (incl. expanded) to localStorage. Once hydrated, debounce
   // a PUT of the content-only payload — but skip it when only view-state changed, so a
@@ -200,6 +211,36 @@ export function useCalendarStore() {
     if (putTimer.current) clearTimeout(putTimer.current)
     putTimer.current = setTimeout(() => { saveState(payload).catch(() => {}) }, 800)
   }, [state])
+
+  // Re-fetch the latest server state. Used by pull-to-refresh and the foreground listener
+  // below — iOS standalone PWAs have no browser chrome, so neither the native pull-to-refresh
+  // nor an address-bar reload is available.
+  const [refreshing, setRefreshing] = useState(false)
+  const refresh = useCallback(async () => {
+    if (!isBackendEnabled()) return
+    setRefreshing(true)
+    try {
+      // Flush a pending debounced PUT first so we don't pull stale server data over newer
+      // local edits. lastSyncedRef already holds this payload, so the auto-save won't re-fire.
+      if (putTimer.current) {
+        clearTimeout(putTimer.current)
+        putTimer.current = null
+        await saveState(stripViewState(stateRef.current)).catch(() => {})
+      }
+      const { data } = await fetchState()
+      if (data) applyServerData(data)
+    } catch { /* offline: keep current state */ }
+    finally { setRefreshing(false) }
+  }, [applyServerData])
+
+  // Re-fetch whenever the app returns to the foreground (PWA reopen, tab switch), so a
+  // re-opened standalone app shows current data without a manual gesture.
+  useEffect(() => {
+    if (!isBackendEnabled()) return
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [refresh])
 
   const selectedDay: DayData = state.days[state.selectedDate] ?? { items: [] }
   const selectedDayItems = selectedDay.items
@@ -718,5 +759,7 @@ export function useCalendarStore() {
     resetToSample,
     saveAsDemo,
     isNestedInHolding,
+    refresh,
+    refreshing,
   }
 }

@@ -582,6 +582,53 @@ describe('backend sync', () => {
     await flush()
     expect(result.current.state.days[TODAY].items[0].expanded).toBe(true)
   })
+
+  it('refresh re-fetches and applies server state, preserving the viewed date', async () => {
+    apiMock.fetchState.mockResolvedValueOnce({ data: null, updated_at: null })
+    const { result } = renderStore()
+    await flush()
+    await act(async () => { result.current.navigateToDate('2030-06-15') })
+
+    apiMock.fetchState.mockResolvedValueOnce({
+      data: { days: { '2030-06-15': { items: [makeItem('fresh')] } }, holdingItems: [], selectedDate: '2020-01-01' },
+      updated_at: 't2',
+    })
+    await act(async () => { await result.current.refresh() })
+
+    expect(result.current.state.days['2030-06-15'].items[0].id).toBe('fresh')
+    expect(result.current.state.selectedDate).toBe('2030-06-15')  // viewed date kept, not server's
+  })
+
+  it('refresh flushes a pending PUT before fetching (no stale clobber of local edits)', async () => {
+    apiMock.fetchState.mockResolvedValue({ data: null, updated_at: null })
+    const { result } = renderStore()
+    await flush()
+    // Make a content change so a debounced PUT is scheduled, then refresh before it fires.
+    await act(async () => { result.current.addHoldingItem('local-edit') })
+    await act(async () => { await result.current.refresh() })
+    expect(apiMock.saveState).toHaveBeenCalled()  // pending edit pushed, not dropped
+  })
+
+  it('refresh is a no-op when the backend is disabled', async () => {
+    apiMock.isBackendEnabled.mockReturnValue(false)
+    apiMock.fetchState.mockReset()
+    const { result } = renderStore()
+    await act(async () => { await result.current.refresh() })
+    expect(apiMock.fetchState).not.toHaveBeenCalled()
+  })
+
+  it('re-fetches when the app returns to the foreground (visibilitychange)', async () => {
+    apiMock.fetchState.mockResolvedValue({ data: null, updated_at: null })
+    renderStore()
+    await flush()
+    apiMock.fetchState.mockClear()
+    await act(async () => {
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await flush()
+    expect(apiMock.fetchState).toHaveBeenCalled()
+  })
 })
 
 // ── Tree integrity invariants ─────────────────────────────────────────────────

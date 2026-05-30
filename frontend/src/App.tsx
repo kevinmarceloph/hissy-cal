@@ -61,6 +61,8 @@ export default function App() {
     clearDivisionEverywhere,
     exportDay,
     importDayItems,
+    refresh,
+    refreshing,
   } = useCalendarStore()
 
 
@@ -408,6 +410,8 @@ export default function App() {
                 dayStartHour={dayStartHour}
                 isToday={isToday}
                 isPastDay={isPastDay}
+                onRefresh={refresh}
+                refreshing={refreshing}
               />
             </main>
 
