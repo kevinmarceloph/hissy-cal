@@ -231,7 +231,10 @@ Stand up a backend and deploy online so HissyCal can be dogfooded for real (data
 - **9-A — `cloneItemsWithNewIds` helper** ✅ — deep-clone + regenerate every id (incl. children) as `import-<uuid>`; pure, no mutation. (`utils.ts`)
 - **9-B — Day export/import** ✅ — `DayTemplate` type; `parseDayTemplate` validator; `exportDay` / `importDayItems` store actions (append into current day, ids regenerated); header **Export day** / **Import day** buttons + hidden file input.
   - *Verify:* `cloneItemsWithNewIds` (unique ids at depth, fields preserved, no mutation), `parseDayTemplate` (accept/reject shapes), `importDayItems` (append, create-day, no id collision) — all in `utils.test.ts`/`store.test.ts`; browser-confirmed an imported file renders + persists with a regenerated id.
-- **9-C — Django + DRF backend scaffold** ⬜
+- **9-C — Django + DRF backend scaffold** ✅
+  - `backend/` Django project (`config/`) + `state` app: `CalendarState` (key/data/updated_at) singleton; `StateView` GET/PUT `/api/state`; `SharedTokenAuthentication` (env `API_TOKEN`, `Authorization: Token`/`X-API-Key`, `hmac.compare_digest`) + `IsAuthenticated`; env-driven settings (dj-database-url → Postgres prod/sqlite dev, WhiteNoise, dist→static/template when built); SPA catch-all.
+  - Runs on Python 3.14 / Django 5.2 locally (venv); root `.gitignore` updated.
+  - *Verify:* 6 `state` tests (no/wrong token→401, empty→nulls, PUT→GET round-trip, LWW, `X-API-Key`) pass; live `runserver` smoke: 401 without token, PUT returns `updated_at`, GET round-trips the blob.
 - **9-D — Frontend sync wiring (feature-flagged)** ⬜
 - **9-E — Render single-service deploy** ⬜
 

@@ -134,3 +134,13 @@ A day's items can be exported to a date-decoupled file and imported into any day
 - **Export** (`exportDay` in `store.ts`) — downloads the selected day's `items` as `hissycal-day-<date>.json`.
 - **Import** (`importDayItems` in `store.ts`) — **appends** the file's items to the *currently-selected* day (creating it if absent). Every id is regenerated via `cloneItemsWithNewIds` (`utils.ts`, `import-<uuid>` ids) so imports never collide with existing items. `parseDayTemplate` (`utils.ts`) validates the file shape before import; invalid files are rejected with an alert.
 - Imported items carry their original `division`/`startTime`; a `division` id unknown on the target device falls into the Anytime band (existing safety net).
+
+## Backend (Phase 9)
+
+A Django + DRF backend (`backend/`) persists state server-side so the app can be dogfooded online.
+
+- **State-document model** — one `CalendarState` row holds the whole `AppState` as a `JSONField` (`data`), keyed by a constant `"default"` (the `key` column is kept so multi-user can later derive it from the token owner). No table normalization of the item tree; the server mirrors the localStorage blob.
+- **API** — `GET /api/state` → `{ data, updated_at }`; `PUT /api/state` with `{ data }` upserts the row (last-write-wins, single user). No CSRF (token auth, no `SessionAuthentication`).
+- **Auth** — a single shared secret in the `API_TOKEN` env var; the client sends `Authorization: Token <secret>` (or `X-API-Key`). No DB users/login. The token is entered once in the UI and stored in `localStorage['hissycal-api-token']`, never baked into the JS bundle.
+- **Hosting** — Render single service: Django serves the built SPA (WhiteNoise, `/static/`) and the API on one origin + managed Postgres.
+- Device-local prefs (`hissycal-prefs-v1`: theme, divisions, day-start hour) are **not** synced — they stay per-device.
