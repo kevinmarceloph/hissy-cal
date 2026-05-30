@@ -18,8 +18,7 @@ The Django backend lives in `backend/` (Phase 9). It's optional for frontend wor
 
 Deployed live at **https://hissycal.onrender.com** — Render single service (Django serves the built SPA + `/api` + Postgres), service `srv-d8d3edcm0tmc73dgj37g`, **auto-deploys on push to `main`**. Config in [`render.yaml`](render.yaml); full guide in [DEPLOY.md](DEPLOY.md).
 
-- Manage via [`scripts/render.sh`](scripts/render.sh): `status` / `deploy` / `logs` / `token` / `url` / `env`. Needs `RENDER_API_KEY` in the env.
-- `RENDER_API_KEY` lives in `~/.zshrc`, which a **non-interactive** shell doesn't auto-load — prefix Render/`scripts/render.sh` commands with `source ~/.zshrc 2>/dev/null &&` (or it may be moved to `~/.zshenv`).
+- Manage via [`scripts/render.sh`](scripts/render.sh): `status` / `deploy` / `logs` / `token` / `url` / `env`. `RENDER_API_KEY` is in `~/.zshenv`, so it's already in the env (no sourcing needed).
 - The render build uses `npm install` (not `npm ci`) to tolerate transitive optional-dep lock drift.
 
 ## Architecture
