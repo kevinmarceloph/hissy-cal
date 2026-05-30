@@ -12,6 +12,8 @@ import {
   flatDayOrder,
   flatHoldingOrder,
   findItemById,
+  cloneItemsWithNewIds,
+  parseDayTemplate,
   DEFAULT_DIVISIONS,
 } from './utils'
 import type { CalendarItem } from './types'
@@ -260,6 +262,83 @@ describe('flatDayOrder', () => {
       makeItem({ id: 'e', division: 'evening' }),
     ]
     expect(flatDayOrder(items, custom)).toEqual(['e', 'm'])
+  })
+})
+
+// ── cloneItemsWithNewIds ──────────────────────────────────────────────────────
+
+describe('cloneItemsWithNewIds', () => {
+  function allIds(items: ReturnType<typeof makeItem>[]): string[] {
+    return items.flatMap(i => [i.id, ...allIds(i.children)])
+  }
+
+  it('regenerates every id including nested children', () => {
+    const tree = [
+      makeItem({ id: 'a', children: [makeItem({ id: 'b', children: [makeItem({ id: 'c' })] })] }),
+      makeItem({ id: 'd' }),
+    ]
+    const cloned = cloneItemsWithNewIds(tree)
+    const oldIds = new Set(allIds(tree))
+    for (const id of allIds(cloned)) expect(oldIds.has(id)).toBe(false)
+  })
+
+  it('produces globally unique ids (incl. siblings created together)', () => {
+    const tree = [makeItem({ id: 'a' }), makeItem({ id: 'b' }), makeItem({ id: 'c' })]
+    const ids = allIds(cloneItemsWithNewIds(tree))
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('preserves all non-id fields at every depth', () => {
+    const tree = [
+      makeItem({ id: 'a', text: 'parent', type: 'block', priority: 2, division: 'morning', startTime: '09:00',
+        children: [makeItem({ id: 'b', text: 'child', state: 'done', expanded: true })] }),
+    ]
+    const cloned = cloneItemsWithNewIds(tree)
+    expect(cloned[0]).toMatchObject({ text: 'parent', type: 'block', priority: 2, division: 'morning', startTime: '09:00' })
+    expect(cloned[0].children[0]).toMatchObject({ text: 'child', state: 'done', expanded: true })
+  })
+
+  it('does not mutate the input', () => {
+    const tree = [makeItem({ id: 'a', children: [makeItem({ id: 'b' })] })]
+    cloneItemsWithNewIds(tree)
+    expect(tree[0].id).toBe('a')
+    expect(tree[0].children[0].id).toBe('b')
+  })
+})
+
+// ── parseDayTemplate ──────────────────────────────────────────────────────────
+
+describe('parseDayTemplate', () => {
+  const validItem = { id: 'a', text: 'x', type: 'task', children: [] }
+
+  it('accepts a valid template and returns its items', () => {
+    const items = parseDayTemplate({ hissycalDayTemplate: 1, items: [validItem] })
+    expect(items).toHaveLength(1)
+    expect(items![0].id).toBe('a')
+  })
+
+  it('accepts nested children', () => {
+    const nested = { id: 'p', text: 'p', type: 'block', children: [validItem] }
+    expect(parseDayTemplate({ hissycalDayTemplate: 1, items: [nested] })).not.toBeNull()
+  })
+
+  it('rejects a missing/wrong marker', () => {
+    expect(parseDayTemplate({ items: [validItem] })).toBeNull()
+    expect(parseDayTemplate({ hissycalDayTemplate: 2, items: [validItem] })).toBeNull()
+  })
+
+  it('rejects when items is not an array', () => {
+    expect(parseDayTemplate({ hissycalDayTemplate: 1, items: {} })).toBeNull()
+  })
+
+  it('rejects items with a bad shape', () => {
+    expect(parseDayTemplate({ hissycalDayTemplate: 1, items: [{ id: 'a', type: 'task' }] })).toBeNull()
+    expect(parseDayTemplate({ hissycalDayTemplate: 1, items: [{ id: 'a', text: 'x', type: 'bogus', children: [] }] })).toBeNull()
+  })
+
+  it('rejects non-objects', () => {
+    expect(parseDayTemplate(null)).toBeNull()
+    expect(parseDayTemplate('hello')).toBeNull()
   })
 })
 

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import type { AppState, CalendarItem, Division, DayData, ItemType } from './types'
+import type { AppState, CalendarItem, Division, DayData, ItemType, DayTemplate } from './types'
+import { cloneItemsWithNewIds } from './utils'
 import { sampleData } from './sampleData'
 import { useSettings } from './hooks/useSettings'
 
@@ -605,6 +606,28 @@ export function useCalendarStore() {
     URL.revokeObjectURL(url)
   }, [state])
 
+  // Export the selected day's items as a date-decoupled DayTemplate file (holding excluded).
+  const exportDay = useCallback(() => {
+    const items = state.days[state.selectedDate]?.items ?? []
+    const template: DayTemplate = { hissycalDayTemplate: 1, items }
+    const blob = new Blob([JSON.stringify(template, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `hissycal-day-${state.selectedDate}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  }, [state])
+
+  // Append imported items (with fresh ids) into the currently-selected day.
+  const importDayItems = useCallback((items: CalendarItem[]) => {
+    setState(s => {
+      const cloned = cloneItemsWithNewIds(items)
+      const dayData = s.days[s.selectedDate] ?? { items: [] }
+      return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: [...dayData.items, ...cloned] } } }
+    })
+  }, [])
+
   const resetToSample = useCallback(() => setState(loadDemo()), [])
 
   const saveAsDemo = useCallback(() => {
@@ -647,6 +670,8 @@ export function useCalendarStore() {
     navigateToDate,
     addHoldingItem,
     exportToFile,
+    exportDay,
+    importDayItems,
     resetToSample,
     saveAsDemo,
     isNestedInHolding,

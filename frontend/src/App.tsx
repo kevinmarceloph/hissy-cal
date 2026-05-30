@@ -13,7 +13,7 @@ import {
 import type { Division } from './types'
 import { useCalendarStore } from './store'
 import { ItemCallbacksContext } from './context/ItemCallbacks'
-import { flatDayOrder, flatHoldingOrder } from './utils'
+import { flatDayOrder, flatHoldingOrder, parseDayTemplate } from './utils'
 import DayView from './components/DayView'
 import HoldingArea from './components/HoldingArea'
 import ThemePicker from './components/ThemePicker'
@@ -59,6 +59,8 @@ export default function App() {
     saveAsDemo,
     isNestedInHolding,
     clearDivisionEverywhere,
+    exportDay,
+    importDayItems,
   } = useCalendarStore()
 
 
@@ -71,6 +73,20 @@ export default function App() {
     setDivisions(divisions.filter(d => d.id !== id))
     clearDivisionEverywhere(id)
   }, [divisions, setDivisions, clearDivisionEverywhere])
+
+  const importInputRef = useRef<HTMLInputElement>(null)
+  const handleImportFile = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = '' // allow re-importing the same file
+    if (!file) return
+    try {
+      const items = parseDayTemplate(JSON.parse(await file.text()))
+      if (!items) { window.alert('Not a valid HissyCal day file.'); return }
+      importDayItems(items)
+    } catch {
+      window.alert('Could not read that file.')
+    }
+  }, [importDayItems])
 
   const [focusedItemId, setFocusedItemId] = useState<string | null>(null)
   const focusedItemIdRef = useRef<string | null>(null)
@@ -319,6 +335,27 @@ export default function App() {
           >
             ⚙
           </button>
+          <button
+            onClick={exportDay}
+            title="Download this day's items as a reusable file"
+            className="text-xs px-3 py-1.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-50"
+          >
+            Export day
+          </button>
+          <button
+            onClick={() => importInputRef.current?.click()}
+            title="Import a day file into the current day"
+            className="text-xs px-3 py-1.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-50"
+          >
+            Import day
+          </button>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept="application/json,.json"
+            onChange={handleImportFile}
+            className="hidden"
+          />
           <button
             onClick={saveAsDemo}
             className="text-xs px-3 py-1.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-50"

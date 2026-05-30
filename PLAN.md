@@ -215,6 +215,28 @@ Add `segments: Segment[]` to `CalendarItem`. Keep `text: string` in sync (plain 
 
 ---
 
+## Phase 9 — Backend, Online Deploy & Day Export/Import *(active)*
+
+### Goal
+Stand up a backend and deploy online so HissyCal can be dogfooded for real (data persists server-side, reachable anywhere), and add a day export/import feature to migrate real data into the deployed app — weaning off `sampleData.ts`.
+
+### Decisions
+- **Django + DRF**; new `backend/` at repo root. **State-document** model: one row holding the whole `AppState` JSON (`JSONField`) — mirrors the localStorage blob, no table normalization.
+- **Auth:** single shared token in an env var; frontend sends `Authorization: Token <secret>`. Token entered once in the UI → `localStorage['hissycal-api-token']` (NOT baked into the bundle).
+- **Hosting:** Render, single service — Django serves the built SPA (WhiteNoise) + `/api/...` on one origin + managed Postgres.
+- **Import:** append imported items (fresh ids) into the currently-selected day.
+
+### Implementation progress
+
+- **9-A — `cloneItemsWithNewIds` helper** ✅ — deep-clone + regenerate every id (incl. children) as `import-<uuid>`; pure, no mutation. (`utils.ts`)
+- **9-B — Day export/import** ✅ — `DayTemplate` type; `parseDayTemplate` validator; `exportDay` / `importDayItems` store actions (append into current day, ids regenerated); header **Export day** / **Import day** buttons + hidden file input.
+  - *Verify:* `cloneItemsWithNewIds` (unique ids at depth, fields preserved, no mutation), `parseDayTemplate` (accept/reject shapes), `importDayItems` (append, create-day, no id collision) — all in `utils.test.ts`/`store.test.ts`; browser-confirmed an imported file renders + persists with a regenerated id.
+- **9-C — Django + DRF backend scaffold** ⬜
+- **9-D — Frontend sync wiring (feature-flagged)** ⬜
+- **9-E — Render single-service deploy** ⬜
+
+---
+
 ## Long-term Product Milestones
 
 | Milestone | Summary |

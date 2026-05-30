@@ -1,6 +1,8 @@
 import type React from 'react'
 import type { CalendarItem, ItemType, Priority } from './types'
 
+const VALID_ITEM_TYPES: ItemType[] = ['task', 'note', 'block']
+
 export function timeToMinutes(t: string): number {
   const [h, m] = t.split(':').map(Number)
   return h * 60 + m
@@ -65,6 +67,36 @@ export function stripPrefix(text: string): { stripped: string; newType: ItemType
   if (text.startsWith('[x] ')) return { stripped: text.slice(4), newType: 'task', markDone: true }
   if (text.startsWith('[ ] ')) return { stripped: text.slice(4), newType: 'task', markUndone: true }
   return { stripped: text, newType: null }
+}
+
+// Deep-clones an item tree, regenerating every id (including nested children) so the
+// result can be appended anywhere without colliding with existing ids. Used by day
+// import. crypto.randomUUID is collision-free even within a single millisecond (unlike
+// the `${prefix}-${Date.now()}` scheme used for interactive creation).
+export function cloneItemsWithNewIds(items: CalendarItem[]): CalendarItem[] {
+  return items.map(item => ({
+    ...item,
+    id: `import-${crypto.randomUUID()}`,
+    children: cloneItemsWithNewIds(item.children),
+  }))
+}
+
+// Validates a parsed JSON value as a DayTemplate and returns its items, or null if the
+// shape is wrong. Lightweight structural check — enough to reject foreign/corrupt files.
+export function parseDayTemplate(raw: unknown): CalendarItem[] | null {
+  if (!raw || typeof raw !== 'object') return null
+  const obj = raw as Record<string, unknown>
+  if (obj.hissycalDayTemplate !== 1 || !Array.isArray(obj.items)) return null
+  function isItem(v: unknown): boolean {
+    if (!v || typeof v !== 'object') return false
+    const i = v as Record<string, unknown>
+    return typeof i.id === 'string'
+      && typeof i.text === 'string'
+      && VALID_ITEM_TYPES.includes(i.type as ItemType)
+      && Array.isArray(i.children)
+      && (i.children as unknown[]).every(isItem)
+  }
+  return obj.items.every(isItem) ? (obj.items as CalendarItem[]) : null
 }
 
 export function findItemById(items: CalendarItem[], id: string): CalendarItem | null {

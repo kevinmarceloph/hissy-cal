@@ -125,3 +125,12 @@ Nesting depth is **infinite** (Workflowy model). A note sub-item inside a task p
 - **SplitDropZone** shared between `BlockItem` and `HoldingArea` — "beside" = place after; "inside" = nest into item.
 - **No `Zone` type** — the old `Zone` interface is gone; any `CalendarItem` with `type:'block'` acts as a container.
 - **`localStorage` key versioning** — current key: `hissycal-state-v8`. Bump the key on any breaking schema change.
+
+## Day Export / Import (Phase 9)
+
+A day's items can be exported to a date-decoupled file and imported into any day on any instance (the migration path off `sampleData.ts`, and the way to move local data into the deployed app).
+
+- **Format** — `DayTemplate` (`types.ts`): `{ hissycalDayTemplate: 1, items: CalendarItem[] }`. Version-stamped marker; holding items are not included (holding is not date-scoped).
+- **Export** (`exportDay` in `store.ts`) — downloads the selected day's `items` as `hissycal-day-<date>.json`.
+- **Import** (`importDayItems` in `store.ts`) — **appends** the file's items to the *currently-selected* day (creating it if absent). Every id is regenerated via `cloneItemsWithNewIds` (`utils.ts`, `import-<uuid>` ids) so imports never collide with existing items. `parseDayTemplate` (`utils.ts`) validates the file shape before import; invalid files are rejected with an alert.
+- Imported items carry their original `division`/`startTime`; a `division` id unknown on the target device falls into the Anytime band (existing safety net).

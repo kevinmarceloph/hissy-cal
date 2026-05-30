@@ -29,3 +29,10 @@ export interface AppState {
   holdingItems: CalendarItem[]
   selectedDate: string
 }
+
+// A single day's items, decoupled from its source date, for export/import between
+// instances (e.g. local → prod). The marker version-stamps the file format.
+export interface DayTemplate {
+  hissycalDayTemplate: 1
+  items: CalendarItem[]
+}

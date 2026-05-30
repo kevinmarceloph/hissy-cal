@@ -453,6 +453,43 @@ describe('clearDivisionEverywhere', () => {
   })
 })
 
+// ── importDayItems ────────────────────────────────────────────────────────────
+
+describe('importDayItems', () => {
+  it('appends imported items with fresh ids, leaving existing items untouched', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('existing')] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.importDayItems([makeItem('a', { text: 'imported' })]))
+
+    const items = result.current.state.days[TODAY].items
+    expect(items).toHaveLength(2)
+    expect(items[0].id).toBe('existing')
+    expect(items[1].id).not.toBe('a')          // regenerated
+    expect(items[1].text).toBe('imported')
+  })
+
+  it('creates the day when it does not exist yet', () => {
+    seedLocalStorage(initialState({ days: {} }))
+    const { result } = renderStore()
+    act(() => result.current.importDayItems([makeItem('a')]))
+    expect(result.current.state.days[TODAY].items).toHaveLength(1)
+  })
+
+  it('regenerates ids so an imported id matching an existing one does not collide', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a')] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.importDayItems([makeItem('a', { children: [makeItem('a')] })]))
+
+    const items = result.current.state.days[TODAY].items
+    const allIds = [items[0].id, items[1].id, items[1].children[0].id]
+    expect(new Set(allIds).size).toBe(3)
+  })
+})
+
 // ── Tree integrity invariants ─────────────────────────────────────────────────
 
 describe('tree integrity', () => {
