@@ -14,9 +14,13 @@ import {
   findItemById,
   cloneItemsWithNewIds,
   parseDayTemplate,
+  newId,
+  stripViewState,
+  collectExpanded,
+  applyExpanded,
   DEFAULT_DIVISIONS,
 } from './utils'
-import type { CalendarItem } from './types'
+import type { AppState, CalendarItem } from './types'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -303,6 +307,64 @@ describe('cloneItemsWithNewIds', () => {
     cloneItemsWithNewIds(tree)
     expect(tree[0].id).toBe('a')
     expect(tree[0].children[0].id).toBe('b')
+  })
+})
+
+// ── newId ─────────────────────────────────────────────────────────────────────
+
+describe('newId', () => {
+  it('uses the given prefix and is unique across calls', () => {
+    const a = newId('item')
+    const b = newId('item')
+    expect(a.startsWith('item-')).toBe(true)
+    expect(a).not.toBe(b)
+  })
+  it('defaults to the item prefix', () => {
+    expect(newId().startsWith('item-')).toBe(true)
+  })
+})
+
+// ── view-state eviction (stripViewState / collectExpanded / applyExpanded) ─────
+
+describe('view-state eviction', () => {
+  function state(): AppState {
+    return {
+      days: { '2026-05-30': { items: [
+        makeItem({ id: 'a', expanded: true, children: [makeItem({ id: 'b', expanded: false })] }),
+      ] } },
+      holdingItems: [makeItem({ id: 'h', expanded: true })],
+      selectedDate: '2026-05-30',
+    }
+  }
+
+  it('stripViewState removes expanded everywhere and drops selectedDate', () => {
+    const stripped = stripViewState(state())
+    expect('selectedDate' in stripped).toBe(false)
+    const a = stripped.days['2026-05-30'].items[0]
+    expect('expanded' in a).toBe(false)
+    expect('expanded' in a.children[0]).toBe(false)
+    expect('expanded' in stripped.holdingItems[0]).toBe(false)
+  })
+
+  it('stripViewState does not mutate the input', () => {
+    const s = state()
+    stripViewState(s)
+    expect(s.days['2026-05-30'].items[0].expanded).toBe(true)
+  })
+
+  it('collectExpanded + applyExpanded round-trips expand state by id', () => {
+    const map = collectExpanded(state())
+    expect(map).toMatchObject({ a: true, b: false, h: true })
+    // Simulate server items (content-only) and re-apply the device-local map.
+    const serverItems = [makeItem({ id: 'a', expanded: false, children: [makeItem({ id: 'b', expanded: false })] })]
+    const restored = applyExpanded(serverItems, map)
+    expect(restored[0].expanded).toBe(true)
+    expect(restored[0].children[0].expanded).toBe(false)
+  })
+
+  it('applyExpanded defaults unknown ids to false', () => {
+    const restored = applyExpanded([makeItem({ id: 'new' })], {})
+    expect(restored[0].expanded).toBe(false)
   })
 })
 

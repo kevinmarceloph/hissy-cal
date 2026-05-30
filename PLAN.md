@@ -238,6 +238,11 @@ Stand up a backend and deploy online so HissyCal can be dogfooded for real (data
 - **9-D — Frontend sync wiring (feature-flagged)** ✅
   - `api/state.ts` (`isBackendEnabled`/`fetchState`/`saveState`/`getApiToken`/`setApiToken`, env read at call time) + `vite-env.d.ts`. Store hydrates from GET on mount (keeps cache on failure/null, never seeds sampleData when backend-enabled) and debounce-PUTs changes once a `hydratedRef` gate clears. Token-entry field added to SettingsPanel (backend-only).
   - *Verify:* 5 mocked-fetch tests (GET hydrates w/ today reset; null→empty no-sampleData; debounced PUT + localStorage write; no PUT before GET resolves; GET-reject→cache) — full suite 155 green; `vite build` clean; preview confirms local-only mode unaffected. Live backend round-trip is exercised by the 9-E single-service smoke test.
+- **9-F — Forward-compat for collaboration (cheap moves)** ✅
+  - Globally-unique UUID ids: `newId(prefix)` in `utils.ts`; `createItem`/`addItemToDivision`/`addHoldingItem`/`cloneItemsWithNewIds` all use it (no more `Date.now()`).
+  - View-state evicted from the synced doc: `stripViewState` (drops `expanded` + `selectedDate`) makes the PUT payload content-only; PUTs are skipped on view-only changes; `collectExpanded`/`applyExpanded` re-apply device-local expand state on hydrate.
+  - *Verify:* `newId` (prefix + uniqueness), `stripViewState`/`collectExpanded`/`applyExpanded` (utils.test), and store tests (toggling expanded does NOT PUT; hydrate re-applies local expanded) — 163 green.
+  - *Rationale & roadmap:* see [Collaboration & sync evolution](#collaboration--sync-evolution) below.
 - **9-E — Render single-service deploy** ⬜
 
 ---
@@ -250,6 +255,15 @@ Stand up a backend and deploy online so HissyCal can be dogfooded for real (data
 | Tags & Search | Inline tag system, cross-day filter view, GTD context lists |
 | Backend & Sync | User accounts, cloud sync, REST/tRPC API, multi-device |
 | Social Layer | Shared calendars, appointment booking, shared mode visibility |
+
+### Collaboration & sync evolution
+
+HissyCal's data is a **movable nested tree** (`children[]`, with reorder + re-parent). Trees with concurrent moves are the hard case for every sync strategy, so the path is staged. Phase 9 ships the simplest thing (blob + last-write-wins) but bakes in the cheap forward-compat moves (9-F) so later stages aren't a rewrite.
+
+- **Stage 0 (Phase 9, shipped):** one-row `AppState` blob, LWW. Forward-compat already in place: UUID ids, view-state (`expanded`/`selectedDate`) kept device-local + stripped from the synced doc, `updated_at` returned.
+- **Stage 1 — me across devices (no CRDT):** normalize the tree into rows — `Item { id, calendar_id, parent_id (null=root), day (null=holding), position, …content…, updated_at, deleted (tombstone), last_writer }`. Concurrent edits to *different* items then merge automatically; same-item/same-field conflicts resolve by `updated_at` (row/field LWW). Ordering becomes a **fractional-index `position` string** (Figma-style), not an array index. Still plain Django/DRF.
+- **Stage 2 — team calendar (not a CRDT problem):** real `User`/`Calendar`/`Membership` models, per-calendar roles (owner/editor/viewer), authorship; retires the single shared token. Conflict *policy* (surface divergence, per HissyCal's "conflicts are surfaced, never auto-resolved" principle) matters more than mechanism here. Land before any CRDT work.
+- **Stage 3 — live co-editing (CRDT):** only when real-time multi-writer + offline-merge is wanted. Text fields → a text CRDT (`Y.Text`) is nice-to-have (whole-string LWW is fine for short titles); the **tree is the real reason and the trap** — naive CRDTs model a move as delete+insert and can duplicate nodes or create cycles. Use Kleppmann's "highly-available move operation for replicated trees" (HLC + cycle-safe moves) on top of Yjs/Automerge; the server becomes an op-log relay rather than source of truth. Stage 1's `parent_id`+`position`+timestamp+tombstones is exactly the substrate this upgrades into — nothing thrown away.
 
 ---
 

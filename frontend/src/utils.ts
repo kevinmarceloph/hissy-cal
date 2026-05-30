@@ -1,5 +1,5 @@
 import type React from 'react'
-import type { CalendarItem, ItemType, Priority } from './types'
+import type { AppState, CalendarItem, DayData, ItemType, Priority } from './types'
 
 const VALID_ITEM_TYPES: ItemType[] = ['task', 'note', 'block']
 
@@ -69,16 +69,52 @@ export function stripPrefix(text: string): { stripped: string; newType: ItemType
   return { stripped: text, newType: null }
 }
 
+// Globally-unique, merge-safe id. Used everywhere items are created. The `${prefix}-`
+// keeps ids human-readable; the UUID makes them collision-free even within one ms (a
+// `Date.now()` scheme is neither unique nor safe for future multi-device/CRDT sync).
+export function newId(prefix = 'item'): string {
+  return `${prefix}-${crypto.randomUUID()}`
+}
+
 // Deep-clones an item tree, regenerating every id (including nested children) so the
-// result can be appended anywhere without colliding with existing ids. Used by day
-// import. crypto.randomUUID is collision-free even within a single millisecond (unlike
-// the `${prefix}-${Date.now()}` scheme used for interactive creation).
+// result can be appended anywhere without colliding with existing ids. Used by day import.
 export function cloneItemsWithNewIds(items: CalendarItem[]): CalendarItem[] {
   return items.map(item => ({
     ...item,
-    id: `import-${crypto.randomUUID()}`,
+    id: newId('import'),
     children: cloneItemsWithNewIds(item.children),
   }))
+}
+
+// ── View-state eviction (forward-compat for multi-device sync) ─────────────────
+// `expanded` (and `selectedDate`) are per-device view state, not shared content. They
+// are kept device-local (localStorage cache) and stripped from the synced document so
+// toggling a bullet on one device never appears as — or clobbers — content on another.
+
+// Returns the content-only payload for the server: every item's `expanded` removed and
+// `selectedDate` dropped. (Deep, immutable.)
+export function stripViewState(state: AppState): Omit<AppState, 'selectedDate'> {
+  const strip = (items: CalendarItem[]): CalendarItem[] =>
+    items.map(({ expanded: _drop, ...rest }) => ({ ...rest, children: strip(rest.children) }) as CalendarItem)
+  const days: Record<string, DayData> = {}
+  for (const [date, d] of Object.entries(state.days)) days[date] = { ...d, items: strip(d.items) }
+  return { days, holdingItems: strip(state.holdingItems) }
+}
+
+// Collects an id→expanded map across all days + holding (the device-local view state).
+export function collectExpanded(state: AppState): Record<string, boolean> {
+  const map: Record<string, boolean> = {}
+  const walk = (items: CalendarItem[]) => {
+    for (const i of items) { map[i.id] = i.expanded; walk(i.children) }
+  }
+  for (const d of Object.values(state.days)) walk(d.items)
+  walk(state.holdingItems)
+  return map
+}
+
+// Re-applies a device-local expanded map onto a (server-hydrated) item tree.
+export function applyExpanded(items: CalendarItem[], map: Record<string, boolean>): CalendarItem[] {
+  return items.map(i => ({ ...i, expanded: map[i.id] ?? i.expanded ?? false, children: applyExpanded(i.children, map) }))
 }
 
 // Validates a parsed JSON value as a DayTemplate and returns its items, or null if the

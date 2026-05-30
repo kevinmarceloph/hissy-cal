@@ -558,6 +558,30 @@ describe('backend sync', () => {
     await flush()
     expect(result.current.state.holdingItems[0].id).toBe('cached')
   })
+
+  it('does NOT PUT for a view-only change (toggling expanded)', async () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('p', { children: [makeItem('c')] })] } },
+    }))
+    apiMock.fetchState.mockResolvedValue({ data: null, updated_at: null })
+    const { result } = renderStore()
+    await flush()
+    await act(async () => { result.current.toggleExpanded('p') })
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })
+    expect(apiMock.saveState).not.toHaveBeenCalled()
+  })
+
+  it('re-applies local expanded state onto server-hydrated items', async () => {
+    // Local cache has p expanded; server returns content-only (no expanded).
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('p', { expanded: true, children: [makeItem('c')] })] } },
+    }))
+    const server: AppState = { days: { [TODAY]: { items: [makeItem('p', { children: [makeItem('c')] })] } }, holdingItems: [], selectedDate: TODAY }
+    apiMock.fetchState.mockResolvedValue({ data: server, updated_at: 't' })
+    const { result } = renderStore()
+    await flush()
+    expect(result.current.state.days[TODAY].items[0].expanded).toBe(true)
+  })
 })
 
 // ── Tree integrity invariants ─────────────────────────────────────────────────

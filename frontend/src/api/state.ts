@@ -32,11 +32,12 @@ export async function fetchState(): Promise<{ data: AppState | null; updated_at:
   return res.json()
 }
 
-export async function saveState(state: AppState): Promise<{ updated_at: string }> {
+// Accepts the content-only payload (view-state stripped); see stripViewState in utils.
+export async function saveState(data: Omit<AppState, 'selectedDate'>): Promise<{ updated_at: string }> {
   const res = await fetch(endpoint(), {
     method: 'PUT',
     headers: headers(),
-    body: JSON.stringify({ data: state }),
+    body: JSON.stringify({ data }),
   })
   if (!res.ok) throw new Error(`saveState failed: ${res.status}`)
   return res.json()

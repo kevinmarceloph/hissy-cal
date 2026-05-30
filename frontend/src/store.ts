@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import type { AppState, CalendarItem, Division, DayData, ItemType, DayTemplate } from './types'
-import { cloneItemsWithNewIds } from './utils'
+import { cloneItemsWithNewIds, newId, stripViewState, collectExpanded, applyExpanded } from './utils'
 import { sampleData } from './sampleData'
 import { useSettings } from './hooks/useSettings'
 import { isBackendEnabled, fetchState, saveState } from './api/state'
@@ -165,26 +165,44 @@ export function useCalendarStore() {
   // GET resolves — guards the auto-save effect from PUTting the empty default over real
   // server data before it loads.
   const hydratedRef = useRef(!isBackendEnabled())
+  // Serialized last-synced content payload; lets us skip PUTs for view-only changes.
+  // Seed it from the initial state so a view-only change before any real edit is a no-op.
+  const lastSyncedRef = useRef<string>('')
+  if (!lastSyncedRef.current) lastSyncedRef.current = JSON.stringify(stripViewState(state))
   useEffect(() => {
     if (!isBackendEnabled()) return
     let cancelled = false
     fetchState()
       .then(({ data }) => {
-        // null = clean server: keep current (empty) state; never seed sampleData.
-        if (!cancelled && data) setState({ ...data, selectedDate: TODAY })
+        if (cancelled || !data) return  // null = clean server: keep current (empty) state; never seed sampleData.
+        // Server data is content-only (no expanded); re-apply this device's expand state.
+        setState(prev => {
+          const expanded = collectExpanded(prev)
+          const days: Record<string, DayData> = {}
+          for (const [date, d] of Object.entries(data.days)) days[date] = { ...d, items: applyExpanded(d.items, expanded) }
+          const hydrated = { days, holdingItems: applyExpanded(data.holdingItems, expanded), selectedDate: TODAY }
+          lastSyncedRef.current = JSON.stringify(stripViewState(hydrated))  // suppress an echo PUT
+          return hydrated
+        })
       })
       .catch(() => { /* offline: keep the localStorage cache */ })
       .finally(() => { hydratedRef.current = true })
     return () => { cancelled = true }
   }, [])
 
-  // Always cache to localStorage; once hydrated and backend-enabled, debounce a PUT.
+  // Always cache the full state (incl. expanded) to localStorage. Once hydrated, debounce
+  // a PUT of the content-only payload — but skip it when only view-state changed, so a
+  // collapse/navigation on one device never syncs (or clobbers) another.
   const putTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
     if (!isBackendEnabled() || !hydratedRef.current) return
+    const payload = stripViewState(state)
+    const serialized = JSON.stringify(payload)
+    if (serialized === lastSyncedRef.current) return
+    lastSyncedRef.current = serialized
     if (putTimer.current) clearTimeout(putTimer.current)
-    putTimer.current = setTimeout(() => { saveState(state).catch(() => {}) }, 800)
+    putTimer.current = setTimeout(() => { saveState(payload).catch(() => {}) }, 800)
   }, [state])
 
   const selectedDay: DayData = state.days[state.selectedDate] ?? { items: [] }
@@ -330,8 +348,8 @@ export function useCalendarStore() {
   // Insert a new item after `afterId` (inside `parentId`'s children if given, else at top-level).
   // Returns the new item's ID so the caller can focus it.
   const createItem = useCallback((afterId: string, parentId: string | null, text = '', type?: ItemType): string => {
-    const newId = `item-${Date.now()}`
-    const newItem = makeNewItem(newId, { text, ...(type ? { type } : {}) })
+    const id = newId('item')
+    const newItem = makeNewItem(id, { text, ...(type ? { type } : {}) })
     function insertAfterInList(items: CalendarItem[]): CalendarItem[] | null {
       const idx = items.findIndex(i => i.id === afterId)
       if (idx === -1) return null
@@ -360,17 +378,17 @@ export function useCalendarStore() {
       }
       return s
     })
-    return newId
+    return id
   }, [])
 
   const addItemToDivision = useCallback((divisionId: string | null): string => {
-    const newId = `item-${Date.now()}`
-    const newItem = makeNewItem(newId, divisionId ? { division: divisionId } : {})
+    const id = newId('item')
+    const newItem = makeNewItem(id, divisionId ? { division: divisionId } : {})
     setState(s => {
       const dayData = s.days[s.selectedDate] ?? { items: [] }
       return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: [...dayData.items, newItem] } } }
     })
-    return newId
+    return id
   }, [])
 
   const deleteItem = useCallback((itemId: string) => {
@@ -546,7 +564,7 @@ export function useCalendarStore() {
 
   const addHoldingItem = useCallback((text: string) => {
     const newItem: CalendarItem = {
-      id: `hold-${Date.now()}`,
+      id: newId('hold'),
       type: 'task',
       text,
       children: [],
