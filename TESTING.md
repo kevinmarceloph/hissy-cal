@@ -83,8 +83,8 @@ Enter creates a new sibling below. Backspace on empty item deletes it. Backspace
 - Backspace on empty item: item removed, focus moves to previous item
 - Backspace at position 0 of non-empty item: current item's text appended to previous item, current item deleted, focus lands at the join point in the previous item
 - Backspace at position 0 is a no-op if there is no previous item (first item in list)
-- Cmd+Delete: always deletes regardless of content
-- **Test type:** Component test (ItemRow keyboard events); Store unit test (`editItem` + `deleteItem` for merge)
+- Cmd+Delete / Cmd+Backspace: always deletes regardless of content, focus moves to previous item
+- **Test type:** Store unit test (`editItem` + `deleteItem` for merge — see `merge-with-prev via editItem + deleteItem`); component test for the raw key handling is planned (no `ItemRow.test.tsx` yet)
 
 ### UC-10: Toggle done
 Cmd+Enter or click bullet marks item done. Click again resets to todo.
@@ -93,7 +93,7 @@ Cmd+Enter or click bullet marks item done. Click again resets to todo.
 - `state` cycles: `todo` → `done` (clicking done → `todo`)
 - Done items show strikethrough text and dimmed duration line
 - Block title struck through when done
-- **Test type:** Store unit test for `toggleDone`; Component test (Cmd+Enter in ItemRow)
+- **Test type:** Store unit test for `toggleDone`; component test for the `Cmd+Enter` key handling is planned (no `ItemRow.test.tsx` yet)
 
 ### UC-11: Time entry via prefix
 Typing `3pm `, `3pm-9pm `, or `- 9pm ` at the start of an item's text field auto-extracts the time.
@@ -102,7 +102,7 @@ Typing `3pm `, `3pm-9pm `, or `- 9pm ` at the start of an item's text field auto
 - After typing a valid time prefix followed by a space, `startTime` and/or `endTime` are set
 - Remaining text becomes the item's text
 - Ambiguous times like bare `3:00` are rejected (no AM/PM suffix)
-- **Test type:** Unit test for `parseTimeString`, `extractTimePrefixFromInput`; Component test for ItemRow time-prefix behavior
+- **Test type:** Unit test for `parseTimeString`, `extractTimePrefixFromInput`; component test for the live ItemRow time-prefix behavior is planned (no `ItemRow.test.tsx` yet)
 
 ### UC-12: User-specified divisions (Phase 7)
 The division bands (name, color, order, start/end window) and a global day-start hour are user-configurable via the ⚙ settings panel; config persists in the `hissycal-prefs-v1` prefs blob.
@@ -130,6 +130,33 @@ Optional server persistence (`VITE_API_URL`) + moving a day's items between inst
 - Single-service: `GET /` serves the SPA, hashed assets under `/static/`, all on one origin
 - **Test type:** Unit — `cloneItemsWithNewIds`/`parseDayTemplate`/`newId`/`stripViewState`/`collectExpanded`/`applyExpanded` (utils.test), `importDayItems` + backend-sync behaviors with mocked fetch (store.test); Django `APITestCase` (state/tests.py); manual — local single-service gunicorn smoke + Render deploy
 
+### UC-15: Set & clear priority via keyboard
+Typing `! `, `!! `, or `!!! ` at the start of an item sets priority 1/2/3; `0! ` clears it back to 0. The prefix is stripped from the text.
+
+**Acceptance criteria:**
+- `extractPriorityPrefix` returns `{ priority, rest }` for `! ` → 1, `!! ` → 2, `!!! ` → 3, `0! ` → 0; requires the trailing space; returns `null` for plain text or a prefix without a space
+- `setPriority` updates the item's `priority` (day, nested children, and holding), leaving all other fields intact
+- A priority badge (`!`/`!!`/`!!!`) renders for priority > 0
+- **Test type:** Unit — `extractPriorityPrefix` (utils.test); Store — `setPriority` (store.test)
+
+### UC-16: Clear an item's time
+Committing an empty value in the time field (e.g. `←` into the field, delete the text, Enter) clears the item's time.
+
+**Acceptance criteria:**
+- `clearItemTime` removes both `startTime` and `endTime`, leaving other fields (text, division, children) intact
+- Works on day items, nested children, and holding items
+- **Test type:** Store — `clearItemTime` (store.test); component test for the empty-commit path in `TimeField` is planned
+
+### UC-17: Move an item among siblings (keyboard)
+`Cmd+Shift+↑` / `Cmd+Shift+↓` reorders an item within its sibling list; at a day band edge it crosses into the adjacent division.
+
+**Acceptance criteria:**
+- Same-division day items swap order; `division`/`startTime` unchanged
+- Holding items swap order; children within one parent swap order
+- At a band edge, the item moves to the adjacent division in the configured order (cross-band — see also UC-12)
+- No-op at the first/last position with no adjacent band
+- **Test type:** Store — `moveItemSibling` same-band + holding + child swap (store.test); cross-band order covered under UC-12
+
 ### UC-14: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.
 
@@ -145,9 +172,12 @@ Mark a period as "lost" — collapses to a greyed-out bullet.
 - Target: fast, no I/O, no rendering required
 
 **Component tests (Vitest + @testing-library/react + @testing-library/user-event)**
-- `ItemRow.test.tsx` — keyboard behavior (Enter, Backspace, Tab, Cmd+Enter, ↑/↓)
-- `BlockItem.test.tsx` — time field editing, conflict detection
+- `SettingsPanel.test.tsx` — division add/reorder/rename/recolor, time commit/revert, day-start, backdrop (exists)
+- `useSettings.test.ts` — prefs round-trip, coexistence with theme, malformed-data fallback (exists; under `hooks/`)
+- `ItemRow.test.tsx` — keyboard behavior (Enter, Backspace, Tab, Cmd+Enter, ↑/↓, inline prefixes) — **planned, not yet written**
+- `BlockItem.test.tsx` — time field editing, conflict detection — **planned, not yet written**
 - Target: verify DOM updates and event-driven state changes
+- *Current coverage note:* until the ItemRow/BlockItem component tests exist, keyboard behavior is verified at two lower levels — the pure parsers (`stripPrefix`, `extractPriorityPrefix`, `extractTimePrefixFromInput`, `parseTimeString`) in `utils.test.ts`, and the store actions they drive (`setPriority`, `clearItemTime`, `setItemTime`, `createItem`, `deleteItem`, `indentItem`, `dedentItem`, `moveItemSibling`, merge via `editItem`+`deleteItem`) in `store.test.ts`.
 
 **E2E tests (Playwright — future phase)**
 - Drag-and-drop flows (UC-1 through UC-6)
@@ -158,11 +188,14 @@ Mark a period as "lost" — collapses to a greyed-out bullet.
 ### Test file locations
 ```
 frontend/src/
-  utils.test.ts
-  store.test.ts
+  utils.test.ts                  (exists)
+  store.test.ts                  (exists)
+  hooks/
+    useSettings.test.ts          (exists)
   components/
-    ItemRow.test.tsx
-    BlockItem.test.tsx
+    SettingsPanel.test.tsx       (exists)
+    ItemRow.test.tsx             (planned)
+    BlockItem.test.tsx           (planned)
 ```
 
 ### Setup

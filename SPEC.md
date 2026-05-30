@@ -1,6 +1,6 @@
 # HissyCal — Product Spec
 
-> Last updated: 2026-05-30 (Phase 0b doc consolidation: Visual Design Principles + UX Invariants relocated here from PLAN; now-indicator description corrected to current-division/block/item highlight)
+> Last updated: 2026-05-30 (Phase 0b doc consolidation: added a Keyboard Actions section documenting every shortcut, inline prefix, and Item-Menu parity; corrected the priority field to `0..3` incl. `!!!` / `0!`-clear; Visual Design Principles + UX Invariants relocated here from PLAN; now-indicator description corrected to current-division/block/item highlight)
 
 ## Core Principle: All Items Are Loose
 
@@ -26,7 +26,7 @@ The basic unit of HissyCal. An item is a **nestable bullet point** that can opti
 | `text` | `string` | Free-form content |
 | `children` | `CalendarItem[]` | Nested sub-items |
 | `state` | `'todo' \| 'doing' \| 'done'` | Completion state (all item types) |
-| `priority` | `0 \| 1 \| 2` | 0 = normal, 1 = `!`, 2 = `!!` |
+| `priority` | `0 \| 1 \| 2 \| 3` | 0 = normal, 1 = `!`, 2 = `!!`, 3 = `!!!` |
 | `expanded` | `boolean` | Whether children are visible |
 | `startTime` | `string?` | Start time (shared by tasks and blocks), e.g. `"09:00"` |
 | `endTime` | `string?` | End time (shared by tasks and blocks). Optional; displayed when set |
@@ -105,13 +105,61 @@ Every item has a **type** that determines its bullet marker and behavior:
 | `note` | Note | — dash | Free-form text. Has done state (strikethrough) |
 | `block` | Block | ▌ accent bar | Named context container with start/end time and children |
 
-A context menu appears on hover. The first item is a horizontal type-picker. Typing `- ` or `* ` or `[ ] ` at the start of an item's text auto-converts type on space/bracket. (`# ` is reserved for blocks — but see PLAN.md Future for tag syntax considerations.)
+A context menu appears on hover. The first item is a horizontal type-picker. Typing `- `, `* `, `[ ] `, or `[x] ` at the start of an item's text auto-converts type on space/bracket (`[x] ` also marks the task done, `[ ] ` marks it todo). (`# ` is reserved for blocks — but see PLAN.md Future for tag syntax considerations.) See [Keyboard Actions](#keyboard-actions) for the full prefix and shortcut set.
 
 **Enter key creates a sibling that inherits the current item's type.** Pressing Enter on a task creates a new task; pressing Enter on a note creates a new note. Exception: pressing Enter in a block header creates a task child (not a sibling), since blocks are containers rather than list items. When Enter splits an item mid-text, the new item's cursor lands at position 0 (start of its text) so that an accidental split can be undone immediately with Backspace. **Enter at the very start of a non-empty item inserts a new empty sibling _above_ it** (via `createBefore`), leaving the current item — including its children — fully intact and pushed down; focus moves to the new empty item. This is distinct from the mid-text split, which would otherwise move only the text after the cursor (here, all of it) and orphan the children.
 
 **Backspace at the start of a non-empty item merges it into the previous item.** The current item's text is appended to the previous item's text, the current item is deleted, and focus moves to the previous item with the cursor placed at the join point. This is the inverse of an Enter-split.
 
 Nesting depth is **infinite** (Workflowy model). A note sub-item inside a task parent does not inherit the task's checkable behavior.
+
+---
+
+## Keyboard Actions
+
+The keyboard is the primary editing surface (the app is a bullet-list editor first). All actions below are handled in `ItemRow.tsx` (tasks/notes) unless noted; block headers differ (see below). Focus order follows visual order (`flatDayOrder` / `flatHoldingOrder`).
+
+**Navigation & focus**
+- `↑` / `↓` — move focus to the previous / next item in visual order (commits the current edit first).
+- `←` at text position 0 — jump into the time field (enters edit mode if a time exists, else opens an empty time input).
+- `→` at the end of the time field — commit the time and return to the text (cursor at 0).
+
+**Creation & structure**
+- `Enter` — at end of text: insert a new empty sibling below; mid-text: split at the cursor (the suffix becomes the new sibling, cursor lands at position 0 so an accidental split undoes with Backspace). The new sibling inherits the current item's type. Enter at the very *start* of a non-empty item is a distinct case — see [Item Types](#item-types).
+- `Tab` / `Shift+Tab` — indent into the preceding sibling / dedent out to the parent's next sibling. At a day's top level, indent is **blocked across divisions** (the preceding sibling must share `division`). Commits the edit and keeps focus on the item.
+- `Cmd+Shift+↑` / `Cmd+Shift+↓` — move the item up / down among its siblings; at a band edge (day top level) it crosses into the adjacent division in division order (`moveItemSibling`).
+
+**Deletion & merge**
+- `Backspace` on an empty item — delete it; focus the previous item.
+- `Backspace` at position 0 of a non-empty item — **merge**: append this item's text to the previous item, delete this item, focus lands at the join point (`onMergeWithPrev` in `App.tsx`). No-op if there is no previous item.
+- `Cmd+Delete` / `Cmd+Backspace` — delete the item regardless of content; focus the previous item.
+
+**State & time**
+- `Cmd+Enter` — toggle done.
+- `Escape` — commit and blur the text editor (inside the time field, cancels the edit instead).
+
+**Inline prefix shorthands** — transformed live in `onChange` as you type, then stripped from the text:
+- *Type:* `# ` → block, `- ` → note, `* ` → task, `[ ] ` → task (marks todo), `[x] ` → task (marks done). (`stripPrefix`)
+- *Priority:* `! ` → 1, `!! ` → 2, `!!! ` → 3, `0! ` → clear to 0. (`extractPriorityPrefix`)
+- *Time:* `3pm `, `3pm-5pm `, `- 5pm ` → set `startTime` / `endTime`; ambiguous bare times like `3:00` (no am/pm) are rejected. (`extractTimePrefixFromInput`)
+
+**Time field** (`TimeField`) — `Enter` commits, `Escape` cancels, `→` at end commits and returns to the text; committing an **empty** value clears the item's time (`clearItemTime`).
+
+**Block header differences** (`BlockItem`) — `Enter` creates a task **child** (appended last, or first if the block is empty) rather than a sibling; there is no empty-Backspace delete and no merge-with-prev (only `Cmd+Delete` / `Cmd+Backspace` removes a block); the header recognizes type and time prefixes but **not** priority or `[x]`/`[ ]` done-marking.
+
+### Parity with the Item Menu
+
+The hover ⋯ menu (`ItemMenu`) is the discoverable, mouse-driven path to the same actions the keyboard exposes. Today they overlap only partially; keeping them in sync is the design intent. When an action is added to one surface, mirror it on the other (or note why it is deliberately single-surface).
+
+| Action | Keyboard | Item Menu |
+|---|---|---|
+| Change type (task / note / block) | `# ` / `- ` / `* ` / `[ ] ` / `[x] ` prefix | Type picker ✓ |
+| Toggle done | `Cmd+Enter` | Complete / Uncomplete ✓ (shows `⌘↩`) |
+| Set priority | `! ` / `!! ` / `!!! ` / `0! ` prefix | — (keyboard only) |
+| Set / clear time | `←` to time field, or time prefix | — (click the clock; keyboard only) |
+| Indent / dedent | `Tab` / `Shift+Tab` | — (drag only) |
+| Move among siblings | `Cmd+Shift+↑/↓` | — (drag only) |
+| Delete | `Cmd+Delete`, or `Backspace` on empty | — |
 
 ---
 
