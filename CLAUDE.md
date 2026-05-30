@@ -98,3 +98,11 @@ Any bug fix or new functionality must include:
 4. **Git commit and push** — commit both the code and the docs together, then push. Do not leave uncommitted or unpushed changes. This applies to every change, no matter how minor — including doc-only or Future-list additions.
 
 When the user mentions "in the future" or "eventually" or describes a feature not being built now, add it to the **Future** section at the end of `PLAN.md` — not inline in the current work. Do not implement it; just record it there for later review.
+
+## Concurrent sessions
+
+Multiple Claude Code sessions may be working in this repo at once, so **do not assume the working tree is clean or that you authored every uncommitted change.** Another session may have in-progress, possibly non-compiling, edits.
+
+- **Stage explicitly.** Commit only the files you changed: `git add <specific paths>`. Never `git add -A`, `git add .`, or `git commit -a` — they'd sweep up another session's work.
+- **Don't touch files you didn't edit.** No stashing, reverting, reformatting, or "fixing" them — even to make a build pass. If `npm run build` / `npm run test:run` fails in a file outside your change, it's almost certainly another session's WIP: report it and verify your own change in isolation (e.g. temporarily `git stash push -- <their-file>`, build, then `git stash pop`).
+- **Pushing `main` auto-deploys.** Before pushing, confirm the committed snapshot (HEAD + your staged files, excluding others' WIP) builds — not just your local working tree.
