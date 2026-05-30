@@ -10,7 +10,9 @@ HissyCal is a frontend-only calendar POC (React + TypeScript + Vite + Tailwind +
 
 ## Working Directory
 
-Always work inside `frontend/`. Run type checks with `npx tsc --noEmit` and builds with `npx vite build` from that directory.
+Frontend work lives in `frontend/`. Type-check + build with `npm run build` (`tsc -b && vite build`) — prefer this over `npx tsc --noEmit`, which uses the lenient root config and misses `noUnusedLocals` errors that fail the real build/deploy. Run tests with `npm run test:run`.
+
+The Django backend lives in `backend/` (Phase 9). It's optional for frontend work: the app is local-only (localStorage + `sampleData`) unless `VITE_API_URL` is set. Backend deps install into `backend/.venv` (Python 3.12+); run its tests with `python backend/manage.py test`. See [README.md](README.md) for running both together and the Render deploy.
 
 ## Architecture
 
@@ -18,10 +20,12 @@ Always work inside `frontend/`. Run type checks with `npx tsc --noEmit` and buil
 
 ```
 src/
-  types.ts              ← CalendarItem, DayData, AppState, Division
-  utils.ts              ← time math, parseTimeString/parseDivisionTime, DEFAULT_DIVISIONS, divisionBg, flatDayOrder
-  sampleData.ts         ← demo state
-  store.ts              ← useCalendarStore: all state + all actions
+  types.ts              ← CalendarItem, DayData, AppState, Division, DayTemplate
+  utils.ts              ← time math, parse*, DEFAULT_DIVISIONS, divisionBg, flatDayOrder, newId, clone/strip/view-state helpers
+  sampleData.ts         ← demo state (local-only fallback; not used when backend-enabled)
+  api/
+    state.ts            ← backend client: isBackendEnabled, fetchState/saveState, token (Phase 9)
+  store.ts              ← useCalendarStore: all state + all actions; backend hydrate + debounced PUT
   hooks/
     useTheme.ts         ← theme pref (default/dark/soft); shared hissycal-prefs-v1 blob
     useSettings.ts      ← user division config + day-start hour; same prefs blob
@@ -41,6 +45,16 @@ src/
     TimeField.tsx       ← combined time input (start-end or start-only); Left/Right nav
     ItemMenu.tsx        ← context menu (type picker, etc.)
     AddItemRow.tsx      ← "add item" row
+```
+
+Backend (Phase 9, `backend/`):
+
+```
+backend/
+  config/               ← settings.py (env-driven, WhiteNoise + SPA serving), urls.py (api + SPA catch-all), wsgi.py
+  state/                ← CalendarState model (JSON blob), StateView (GET/PUT /api/state), SharedTokenAuthentication
+  requirements.txt
+render.yaml             ← Render single-service blueprint (Django serves built SPA + API + Postgres)
 ```
 
 ### Key design rationales

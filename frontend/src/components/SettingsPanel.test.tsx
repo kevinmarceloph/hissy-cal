@@ -73,7 +73,7 @@ describe('SettingsPanel', () => {
   it('adding a division appends a new one', () => {
     const { onChangeDivisions } = setup()
     fireEvent.click(screen.getByText('+ Add division'))
-    const arg = onChangeDivisions.mock.calls[0][0] as DivisionConfig[]
+    const arg = vi.mocked(onChangeDivisions).mock.calls[0][0] as DivisionConfig[]
     expect(arg).toHaveLength(3)
     expect(arg[2].startMinutes).toBe(1080) // last division's endMinutes
   })

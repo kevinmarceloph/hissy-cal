@@ -102,10 +102,6 @@ function clearDivisionInTree(items: CalendarItem[], divisionId: string): Calenda
   return changed ? next : items
 }
 
-function hasItem(items: CalendarItem[], id: string): boolean {
-  return items.some(i => i.id === id || hasItem(i.children, id))
-}
-
 function isNestedIn(items: CalendarItem[], id: string): boolean {
   return items.some(item =>
     item.children.some(c => c.id === id) || isNestedIn(item.children, id)

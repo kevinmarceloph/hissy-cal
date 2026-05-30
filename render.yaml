@@ -1,0 +1,32 @@
+# Render blueprint: one web service (Django serves the built SPA + /api) + Postgres.
+# Single origin → no CORS. Build the frontend BEFORE collectstatic (it collects dist).
+databases:
+  - name: hissycal-db
+    plan: free
+
+services:
+  - type: web
+    name: hissycal
+    runtime: python
+    plan: free
+    buildCommand: >
+      cd frontend && npm ci && VITE_API_URL=/ npm run build && cd .. &&
+      pip install -r backend/requirements.txt &&
+      python backend/manage.py collectstatic --noinput &&
+      python backend/manage.py migrate
+    startCommand: gunicorn config.wsgi --chdir backend --bind 0.0.0.0:$PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: API_TOKEN
+        generateValue: true
+      - key: DEBUG
+        value: "false"
+      - key: ALLOWED_HOSTS
+        value: ".onrender.com"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: hissycal-db
+          property: connectionString

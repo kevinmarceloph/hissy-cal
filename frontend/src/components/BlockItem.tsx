@@ -6,7 +6,7 @@ import type { CalendarItem } from '../types'
 import CalendarItemComponent from './CalendarItem'
 import SplitDropZone from './SplitDropZone'
 import { useItemCallbacks } from '../context/ItemCallbacks'
-import { timeToMinutes, minutesToTime, PAST_STRIPES, stripPrefix, extractTimePrefixFromInput } from '../utils'
+import { timeToMinutes, PAST_STRIPES, stripPrefix, extractTimePrefixFromInput } from '../utils'
 import { LINE_WIDTH, BULLET_SIZE, TIME_COL_WIDTH, ICON_AREA_W, ITEM_GAP } from './DurationLine'
 import TimeField, { type TimeFieldHandle } from './TimeField'
 import ItemMenu from './ItemMenu'
@@ -20,7 +20,7 @@ interface Props {
 
 export default function BlockItem({ item, listeners, attributes, todayMinutes }: Props) {
   const {
-    activeDragId, overItemId,
+    overItemId,
     focusedItemId, focusedItemIdRef, onFocusItem, onEdit, onConvertType, onCreateAfter, onDeleteItem,
     onToggleDone, onIndentItem, onDedentItem, onMoveItemSibling, onSetItemTime,
     flatDayOrder,
@@ -39,7 +39,6 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
     if (isEditing) inputRef.current?.focus()
   }, [isEditing])
 
-  const isDragActive = activeDragId !== null
   const color = item.blockColor ?? '#94a3b8'
 
   const blockStart = item.startTime ? timeToMinutes(item.startTime) : null

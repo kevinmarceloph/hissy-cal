@@ -53,7 +53,6 @@ export default function App() {
     navigatePrev,
     navigateNext,
     navigateToToday,
-    navigateToDate,
     addHoldingItem,
     addItemToDivision,
     resetToSample,

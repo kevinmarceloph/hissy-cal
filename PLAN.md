@@ -18,6 +18,7 @@
 | Phase 2c | 2026-04-20 | Test suite: Vitest infra, utils/store/ItemRow tests, 84 passing |
 | Phase 2d | 2026-04-20 | `durationMinutes` abolished: `endTime` shared by all types, dead resize code removed, storage key v8 |
 | Phase 7 | 2026-05-30 | User-specified divisions: `useSettings` prefs store, runtime division list, color-derived band backgrounds, `parseDivisionTime`, `clearDivisionEverywhere`, settings panel + day-start hour |
+| Phase 9 | 2026-05-30 | Backend (Django/DRF state-document + shared-token auth), feature-flagged sync (content-only payload, UUID ids, view-state device-local), day export/import, Render single-service blueprint (awaiting apply) |
 
 ---
 
@@ -215,7 +216,7 @@ Add `segments: Segment[]` to `CalendarItem`. Keep `text: string` in sync (plain 
 
 ---
 
-## Phase 9 — Backend, Online Deploy & Day Export/Import *(active)*
+## Phase 9 — Backend, Online Deploy & Day Export/Import *(code complete; awaiting Render apply)*
 
 ### Goal
 Stand up a backend and deploy online so HissyCal can be dogfooded for real (data persists server-side, reachable anywhere), and add a day export/import feature to migrate real data into the deployed app — weaning off `sampleData.ts`.
@@ -243,7 +244,11 @@ Stand up a backend and deploy online so HissyCal can be dogfooded for real (data
   - View-state evicted from the synced doc: `stripViewState` (drops `expanded` + `selectedDate`) makes the PUT payload content-only; PUTs are skipped on view-only changes; `collectExpanded`/`applyExpanded` re-apply device-local expand state on hydrate.
   - *Verify:* `newId` (prefix + uniqueness), `stripViewState`/`collectExpanded`/`applyExpanded` (utils.test), and store tests (toggling expanded does NOT PUT; hydrate re-applies local expanded) — 163 green.
   - *Rationale & roadmap:* see [Collaboration & sync evolution](#collaboration--sync-evolution) below.
-- **9-E — Render single-service deploy** ⬜
+- **9-E — Render single-service deploy** ✅ *(deploy-ready; final `render.yaml` apply is Kevin's step)*
+  - `render.yaml` blueprint: one web service (build frontend with `VITE_API_URL=/` → `pip install` → `collectstatic` → `migrate`; `gunicorn config.wsgi --chdir backend`) + free Postgres; generated `SECRET_KEY`/`API_TOKEN`, `DEBUG=false`, `ALLOWED_HOSTS=.onrender.com`, `PYTHON_VERSION=3.12`.
+  - Vite `base` → `/static/` on build (so Django/WhiteNoise serves hashed assets); `/` in dev. Cleaned latent dead code so `npm run build` (`tsc -b`) is green.
+  - *Verify (local single-service, gunicorn + WhiteNoise):* `GET /` serves the SPA shell (200, `/static/` asset refs); hashed asset 200; `/api/state` → 401 without token; PUT→GET round-trips the blob with the token. Mirrors the Render runtime.
+  - *Remaining manual step:* connect the GitHub repo on Render and apply the blueprint (needs Kevin's Render account); then run the prod smoke test (enter token in ⚙, create item, reload, import a captured day).
 
 ---
 

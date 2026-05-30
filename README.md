@@ -12,12 +12,33 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. State auto-saves to localStorage; use **Save JSON** to export.
+Open http://localhost:5173. State auto-saves to localStorage. Use **Export day** / **Import day** to move a day's items between instances (e.g. local → prod).
 
 ```bash
 npm run test:run   # run test suite
-npx tsc --noEmit   # type check
+npm run build      # type-check (tsc -b) + production build
 ```
+
+## Running the backend (optional)
+
+A Django + DRF backend (`backend/`) persists state server-side. The frontend is local-only unless `VITE_API_URL` is set.
+
+```bash
+cd backend
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+SECRET_KEY=dev API_TOKEN=dev DEBUG=true python manage.py migrate
+SECRET_KEY=dev API_TOKEN=dev DEBUG=true python manage.py runserver   # :8000
+
+# then, against it:
+cd ../frontend && VITE_API_URL=http://localhost:8000/ npm run dev
+```
+
+Enter the token (`dev`) in the ⚙ settings panel. `GET/PUT /api/state` stores the whole state blob (last-write-wins), gated by a shared `API_TOKEN`.
+
+## Deploying (Render, single service)
+
+`render.yaml` defines one web service (Django serves the built SPA + `/api`) plus managed Postgres. Connect the repo on Render and apply the blueprint; `SECRET_KEY`/`API_TOKEN` are generated. Then open the URL, enter the token in ⚙, and import a day.
 
 ## Docs
 
@@ -48,4 +69,4 @@ hissy-cal/
 
 ## Status
 
-Frontend POC — keyboard-first editing, drag-and-drop nesting, time entry, division bands, holding area, test suite. No backend yet.
+Frontend POC — keyboard-first editing, drag-and-drop nesting, time entry, division bands, holding area, test suite. Backend (Django/DRF) + Render single-service deploy and day export/import landed in Phase 9; backend sync is feature-flagged via `VITE_API_URL`.

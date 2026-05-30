@@ -118,7 +118,19 @@ The division bands (name, color, order, start/end window) and a global day-start
 - Arbitrary hex colors tint correctly in all three themes (color-mix + `--division-bg-alpha`, no per-color CSS)
 - **Test type:** Unit — `useSettings` (round-trip/coexist with theme), `flatDayOrder` custom order, `parseDivisionTime`, `clearDivisionEverywhere`, `moveItemSibling` cross-band; Component — `SettingsPanel`; manual E2E for scroll + color rendering
 
-### UC-13: Backfill / akrasic bankruptcy (future)
+### UC-13: Backend sync & day export/import (Phase 9)
+Optional server persistence (`VITE_API_URL`) + moving a day's items between instances.
+
+**Acceptance criteria:**
+- **Export day** downloads `{ hissycalDayTemplate: 1, items }` for the selected day (holding excluded); **Import day** appends a file's items to the *current* day with regenerated UUID ids (no collisions, even if the file reuses an existing id)
+- Invalid/foreign import files are rejected (`parseDayTemplate`), not applied
+- With `VITE_API_URL` set: app hydrates from `GET /api/state` on mount (selectedDate reset to today), debounce-PUTs changes once hydrated, never PUTs before the initial GET resolves, and falls back to the localStorage cache when offline; a null GET stays empty (no `sampleData`)
+- The synced payload is content-only: toggling `expanded` or changing day does **not** PUT; local `expanded` is re-applied on hydrate
+- Backend: `GET/PUT /api/state` requires a valid `API_TOKEN` (401 otherwise), round-trips the blob, last-write-wins
+- Single-service: `GET /` serves the SPA, hashed assets under `/static/`, all on one origin
+- **Test type:** Unit — `cloneItemsWithNewIds`/`parseDayTemplate`/`newId`/`stripViewState`/`collectExpanded`/`applyExpanded` (utils.test), `importDayItems` + backend-sync behaviors with mocked fetch (store.test); Django `APITestCase` (state/tests.py); manual — local single-service gunicorn smoke + Render deploy
+
+### UC-14: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.
 
 ---
