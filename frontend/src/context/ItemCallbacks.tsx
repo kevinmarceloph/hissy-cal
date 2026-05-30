@@ -17,6 +17,7 @@ export interface ItemCallbacksContextValue {
   onFocusItem: (id: string | null, cursorPos?: number) => void
   onMergeWithPrev: (itemId: string, currentText: string) => { prevId: string; cursorPos: number } | null
   onCreateAfter: (afterId: string, parentId: string | null, text?: string, type?: ItemType) => string
+  onCreateBefore: (beforeId: string, parentId: string | null, text?: string, type?: ItemType) => string
   onAddItemToDivision: (divisionId: string | null) => string
   onSetItemTime: (itemId: string, opts: { start?: string; end?: string }) => void
   onDeleteItem: (id: string) => void

@@ -379,6 +379,33 @@ describe('createItem', () => {
   })
 })
 
+// ── createBefore ──────────────────────────────────────────────────────────────
+
+describe('createBefore', () => {
+  it('inserts a new empty sibling above the first top-level item', () => {
+    seedLocalStorage(initialState({ days: { [TODAY]: { items: [makeItem('a'), makeItem('b')] } } }))
+    const { result } = renderStore()
+    let id = ''
+    act(() => { id = result.current.createBefore('a', null) })
+    const items = result.current.state.days[TODAY].items
+    expect(items[0].id).toBe(id)
+    expect(items[1].id).toBe('a')
+    expect(items[2].id).toBe('b')
+    expect(items[0].text).toBe('')
+  })
+
+  it('keeps the pushed-down item and its children intact', () => {
+    seedLocalStorage(initialState({ days: { [TODAY]: { items: [makeItem('p', { children: [makeItem('c')] })] } } }))
+    const { result } = renderStore()
+    let id = ''
+    act(() => { id = result.current.createBefore('p', null) })
+    const items = result.current.state.days[TODAY].items
+    expect(items[0].id).toBe(id)
+    expect(items[1].id).toBe('p')
+    expect(items[1].children[0].id).toBe('c')
+  })
+})
+
 // ── deleteItem ────────────────────────────────────────────────────────────────
 
 describe('deleteItem', () => {
