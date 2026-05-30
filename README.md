@@ -40,6 +40,8 @@ Enter the token (`dev`) in the ⚙ settings panel. `GET/PUT /api/state` stores t
 
 `render.yaml` defines one web service (Django serves the built SPA + `/api`) plus managed Postgres. Connect the repo on Render and apply the blueprint; `SECRET_KEY`/`API_TOKEN` are generated. Then open the URL, enter the token in ⚙, and import a day.
 
+See [DEPLOY.md](DEPLOY.md) for the step-by-step checklist.
+
 ## Docs
 
 | File | Contents |

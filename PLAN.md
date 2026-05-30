@@ -248,7 +248,7 @@ Stand up a backend and deploy online so HissyCal can be dogfooded for real (data
   - `render.yaml` blueprint: one web service (build frontend with `VITE_API_URL=/` → `pip install` → `collectstatic` → `migrate`; `gunicorn config.wsgi --chdir backend`) + free Postgres; generated `SECRET_KEY`/`API_TOKEN`, `DEBUG=false`, `ALLOWED_HOSTS=.onrender.com`, `PYTHON_VERSION=3.12`.
   - Vite `base` → `/static/` on build (so Django/WhiteNoise serves hashed assets); `/` in dev. Cleaned latent dead code so `npm run build` (`tsc -b`) is green.
   - *Verify (local single-service, gunicorn + WhiteNoise):* `GET /` serves the SPA shell (200, `/static/` asset refs); hashed asset 200; `/api/state` → 401 without token; PUT→GET round-trips the blob with the token. Mirrors the Render runtime.
-  - *Remaining manual step:* connect the GitHub repo on Render and apply the blueprint (needs Kevin's Render account); then run the prod smoke test (enter token in ⚙, create item, reload, import a captured day).
+  - *Remaining manual step:* connect the GitHub repo on Render and apply the blueprint (needs Kevin's Render account); then run the prod smoke test. Step-by-step in [DEPLOY.md](DEPLOY.md).
 
 ---
 
