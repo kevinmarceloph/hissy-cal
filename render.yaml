@@ -10,7 +10,7 @@ services:
     runtime: python
     plan: free
     buildCommand: >
-      cd frontend && npm ci && VITE_API_URL=/ npm run build && cd .. &&
+      cd frontend && npm install --no-audit --no-fund && VITE_API_URL=/ npm run build && cd .. &&
       pip install -r backend/requirements.txt &&
       python backend/manage.py collectstatic --noinput &&
       python backend/manage.py migrate

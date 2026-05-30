@@ -15,7 +15,7 @@ A single Render web service runs Django, which serves both the built SPA (via Wh
 
 ## 2. First deploy
 The build command runs automatically, in this order (order matters — the SPA must be built before `collectstatic` gathers it):
-1. `cd frontend && npm ci && VITE_API_URL=/ npm run build`
+1. `cd frontend && npm install && VITE_API_URL=/ npm run build`  *(`npm install`, not `npm ci`, so a drifting transitive optional dep doesn't fail the build)*
 2. `pip install -r backend/requirements.txt`
 3. `python backend/manage.py collectstatic --noinput`
 4. `python backend/manage.py migrate`
