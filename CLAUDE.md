@@ -43,6 +43,7 @@ src/
     DayView.tsx         ← division grouping, scroll-to-now / day-start scroll, now-zone detection
     Division.tsx        ← band wrapper (user-configured), color-derived bg, always visible, drop target
     SettingsPanel.tsx   ← ⚙ modal: edit divisions (add/remove/reorder/rename/recolor/times) + day-start hour
+    RescheduleModal.tsx ← ⋯-menu "Re-schedule": today's divisions (past = striped) + calendar/text date + optional division; portaled to body
     BlockItem.tsx       ← block header, drop lines, now indicator, children list
     CalendarItem.tsx    ← drag shell; dispatches to BlockItem (block) or ItemRow+loop (task/note)
     ItemRow.tsx         ← header row: bullet, time gutter, text/inline-edit, priority badge, expand toggle
@@ -50,7 +51,7 @@ src/
     DurationLine.tsx    ← never rendered directly; only BULLET_SIZE/LINE_WIDTH constants imported
     HoldingArea.tsx     ← holding panel, SortableContext, CalendarItemComponent + SplitDropZone
     TimeField.tsx       ← combined time input (start-end or start-only); Left/Right nav
-    ItemMenu.tsx        ← context menu (type picker, etc.)
+    ItemMenu.tsx        ← context menu (type picker, complete, re-schedule)
     AddItemRow.tsx      ← "add item" row
 ```
 

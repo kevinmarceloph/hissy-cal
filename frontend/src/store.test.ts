@@ -127,6 +127,44 @@ describe('moveItemToDivision', () => {
   })
 })
 
+// ── rescheduleItem ────────────────────────────────────────────────────────────
+
+describe('rescheduleItem', () => {
+  const OTHER = '2026-12-25'
+
+  it('moves an item to another day into a division, preserving startTime', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { startTime: '09:00', division: 'morning' })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.rescheduleItem('a', OTHER, 'evening'))
+    expect(result.current.state.days[TODAY].items).toHaveLength(0)
+    const moved = result.current.state.days[OTHER].items
+    expect(moved).toHaveLength(1)
+    expect(moved[0].id).toBe('a')
+    expect(moved[0].division).toBe('evening')
+    expect(moved[0].startTime).toBe('09:00')
+  })
+
+  it('clears division when none is given (lands in Anytime)', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { division: 'morning' })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.rescheduleItem('a', OTHER))
+    expect(result.current.state.days[OTHER].items[0].division).toBeUndefined()
+  })
+
+  it('re-schedules a holding item onto a day', () => {
+    seedLocalStorage(initialState({ holdingItems: [makeItem('h')] }))
+    const { result } = renderStore()
+    act(() => result.current.rescheduleItem('h', OTHER, 'noon'))
+    expect(result.current.state.holdingItems).toHaveLength(0)
+    expect(result.current.state.days[OTHER].items[0].id).toBe('h')
+    expect(result.current.state.days[OTHER].items[0].division).toBe('noon')
+  })
+})
+
 // ── moveItemSibling cross-band (runtime BAND_ORDER from useSettings) ───────────
 
 function seedPrefs(prefs: Record<string, unknown>) {

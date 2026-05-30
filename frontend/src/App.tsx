@@ -32,6 +32,7 @@ export default function App() {
     state,
     selectedDayItems,
     moveItemToDivision,
+    rescheduleItem,
     moveItemToHolding,
     setItemTime,
     toggleDone,
@@ -432,6 +433,7 @@ export default function App() {
           onConvertType: convertItemType,
           onSetPriority: setPriority,
           onClearItemTime: clearItemTime,
+          onReschedule: rescheduleItem,
           flatDayOrder: dayFlatOrder,
           flatHoldingOrder: holdingFlatOrder,
         }}>

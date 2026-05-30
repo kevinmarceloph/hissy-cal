@@ -5,6 +5,7 @@ import { useItemCallbacks } from '../context/ItemCallbacks'
 interface Props {
   item: CalendarItem
   onClose: () => void
+  onReschedule: () => void
 }
 
 const TYPE_OPTIONS: { type: ItemType; bullet: string; label: string }[] = [
@@ -13,7 +14,7 @@ const TYPE_OPTIONS: { type: ItemType; bullet: string; label: string }[] = [
   { type: 'block', bullet: '#', label: 'Block' },
 ]
 
-export default function ItemMenu({ item, onClose }: Props) {
+export default function ItemMenu({ item, onClose, onReschedule }: Props) {
   const { onToggleDone, onConvertType } = useItemCallbacks()
   const menuRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
@@ -58,6 +59,13 @@ export default function ItemMenu({ item, onClose }: Props) {
       >
         <span>{item.state === 'done' ? 'Uncomplete' : 'Complete'}</span>
         <kbd className="text-xs text-slate-400 font-sans">⌘↩</kbd>
+      </button>
+      {/* Re-schedule — opens a modal owned by the parent row (survives this menu closing). */}
+      <button
+        onClick={() => { onReschedule(); onClose() }}
+        className="w-full flex items-center px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
+      >
+        Re-schedule…
       </button>
     </div>
   )

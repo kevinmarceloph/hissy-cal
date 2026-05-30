@@ -6,6 +6,7 @@ import { useItemCallbacks } from '../context/ItemCallbacks'
 import { stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix } from '../utils'
 import TimeField, { type TimeFieldHandle } from './TimeField'
 import ItemMenu from './ItemMenu'
+import RescheduleModal from './RescheduleModal'
 
 const priorityLabel: Record<number, string> = { 0: '', 1: '!', 2: '!!', 3: '!!!' }
 const priorityColor: Record<number, string> = { 1: '#f97316', 2: '#ef4444', 3: '#dc2626' }
@@ -51,6 +52,7 @@ export default function ItemRow({
   } = useItemCallbacks()
   const [wantsToEditTime, setWantsToEditTime] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [rescheduleOpen, setRescheduleOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const timeFieldRef = useRef<TimeFieldHandle>(null)
   // Set to true before a sibling-move to prevent onBlur from clearing focus during re-mount.
@@ -278,10 +280,12 @@ export default function ItemRow({
                 <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
               </svg>
             </button>
-            {menuOpen && <ItemMenu item={item} onClose={() => setMenuOpen(false)} />}
+            {menuOpen && <ItemMenu item={item} onClose={() => setMenuOpen(false)} onReschedule={() => setRescheduleOpen(true)} />}
           </div>
         </div>
       )}
+
+      {rescheduleOpen && <RescheduleModal item={item} onClose={() => setRescheduleOpen(false)} />}
 
       {/* Content column — indented by depth */}
       <div

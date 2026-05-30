@@ -10,6 +10,7 @@ import { timeToMinutes, PAST_STRIPES, stripPrefix, extractTimePrefixFromInput } 
 import { LINE_WIDTH, BULLET_SIZE, TIME_COL_WIDTH, ICON_AREA_W, ITEM_GAP } from './DurationLine'
 import TimeField, { type TimeFieldHandle } from './TimeField'
 import ItemMenu from './ItemMenu'
+import RescheduleModal from './RescheduleModal'
 
 interface Props {
   item: CalendarItem       // must have type === 'block'
@@ -29,6 +30,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
   const isEditing = focusedItemId === item.id
   const isDone = item.state === 'done'
   const [menuOpen, setMenuOpen] = useState(false)
+  const [rescheduleOpen, setRescheduleOpen] = useState(false)
   const [wantsToEditTime, setWantsToEditTime] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const timeFieldRef = useRef<TimeFieldHandle>(null)
@@ -223,9 +225,11 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes }:
                 <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
               </svg>
             </button>
-            {menuOpen && <ItemMenu item={item} onClose={() => setMenuOpen(false)} />}
+            {menuOpen && <ItemMenu item={item} onClose={() => setMenuOpen(false)} onReschedule={() => setRescheduleOpen(true)} />}
           </div>
         </div>
+
+        {rescheduleOpen && <RescheduleModal item={item} onClose={() => setRescheduleOpen(false)} />}
 
         {/* Drag handle */}
         <div

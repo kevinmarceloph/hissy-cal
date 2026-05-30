@@ -1,6 +1,6 @@
 import type React from 'react'
 import { createContext, useContext } from 'react'
-import type { ItemType, Priority } from '../types'
+import type { Division, ItemType, Priority } from '../types'
 
 export interface ItemCallbacksContextValue {
   onToggleDone: (id: string) => void
@@ -27,6 +27,7 @@ export interface ItemCallbacksContextValue {
   onConvertType: (id: string, type: ItemType) => void
   onSetPriority: (id: string, priority: Priority) => void
   onClearItemTime: (id: string) => void
+  onReschedule: (id: string, date: string, division?: Division) => void
   flatDayOrder: string[]
   flatHoldingOrder: string[]
 }

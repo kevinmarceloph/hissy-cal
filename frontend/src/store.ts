@@ -279,6 +279,22 @@ export function useCalendarStore() {
     })
   }, [])
 
+  // Re-schedule: move an item (from any day or holding) onto `date`, optionally into a
+  // division band. A missing `division` lands it in the day's "Anytime" band. startTime is
+  // preserved — division is display-only and coexists with it (same as moveItemToDivision).
+  const rescheduleItem = useCallback((itemId: string, date: string, division?: Division) => {
+    setState(s => {
+      const [s2, extracted] = extractFromAnywhere(s, itemId)
+      if (!extracted) return s
+      const updated: CalendarItem = { ...extracted, division }
+      const dayData = s2.days[date] ?? { items: [] }
+      return {
+        ...s2,
+        days: { ...s2.days, [date]: { ...dayData, items: [...dayData.items, updated] } },
+      }
+    })
+  }, [])
+
   const moveItemToHolding = useCallback((itemId: string) => {
     setState(s => {
       const [s2, extracted] = extractFromAnywhere(s, itemId)
@@ -762,6 +778,7 @@ export function useCalendarStore() {
     selectedDayItems,
     moveItemToSlot,
     moveItemToDivision,
+    rescheduleItem,
     moveItemToHolding,
     setItemTime,
     toggleDone,

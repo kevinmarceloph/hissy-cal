@@ -158,6 +158,17 @@ Committing an empty value in the time field (e.g. `←` into the field, delete t
 - No-op at the first/last position with no adjacent band
 - **Test type:** Store — `moveItemSibling` same-band + holding + child swap (store.test); cross-band order covered under UC-12
 
+### UC-18: Re-schedule an item (item menu)
+The item menu's "Re-schedule…" row opens a modal that moves the item (from any day or holding) onto a target date and optional division.
+
+**Acceptance criteria:**
+- Top section lists today's configured divisions in order; clicking one moves the item to **today** in that band and closes the modal
+- Past divisions (window ended) show the diagonal stripe overlay; the current division is ringed
+- Bottom section: a month-grid calendar and a free-text date field stay in sync (calendar click fills the field; typing `YYYY-MM-DD` or any `Date`-parseable string moves the calendar); an optional division `<select>` defaults to "No division (Anytime)"; the confirm button re-schedules to the chosen date + division
+- `rescheduleItem` extracts the item from wherever it lives and appends it to `days[date]`, setting `division` (or clearing it when none chosen) and **preserving `startTime`**
+- Modal is portaled to `<body>`; its open state lives on the parent row so it survives the menu closing
+- **Test type:** Store — `rescheduleItem` (cross-day + division, division-cleared, from-holding) in `store.test`; manual/E2E for the modal UI (verified: past-band striping, calendar/text sync, both confirm paths)
+
 ### UC-14: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.
 
