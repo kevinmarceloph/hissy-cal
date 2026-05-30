@@ -773,3 +773,109 @@ describe('merge-with-prev via editItem + deleteItem', () => {
     expect(result.current.state.days[TODAY].items[0].children[0].text).toBe('firstsecond')
   })
 })
+
+// ── setPriority ───────────────────────────────────────────────────────────────
+// Backs the `! `/`!! `/`!!! `/`0! ` inline prefixes (parsed by extractPriorityPrefix).
+
+describe('setPriority', () => {
+  it('sets a day item priority, leaving other fields intact', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { text: 'task', startTime: '09:00' })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.setPriority('a', 2))
+    expect(result.current.state.days[TODAY].items[0].priority).toBe(2)
+    expect(result.current.state.days[TODAY].items[0].text).toBe('task')
+    expect(result.current.state.days[TODAY].items[0].startTime).toBe('09:00')
+  })
+
+  it('clears priority back to 0 (the `0! ` prefix)', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { priority: 3 })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.setPriority('a', 0))
+    expect(result.current.state.days[TODAY].items[0].priority).toBe(0)
+  })
+
+  it('works on nested children and holding items', () => {
+    const child = makeItem('c')
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('p', { children: [child], expanded: true })] } },
+      holdingItems: [makeItem('h')],
+    }))
+    const { result } = renderStore()
+    act(() => {
+      result.current.setPriority('c', 1)
+      result.current.setPriority('h', 2)
+    })
+    expect(result.current.state.days[TODAY].items[0].children[0].priority).toBe(1)
+    expect(result.current.state.holdingItems[0].priority).toBe(2)
+  })
+})
+
+// ── clearItemTime ─────────────────────────────────────────────────────────────
+// Backs an empty commit in the TimeField (clears both start and end).
+
+describe('clearItemTime', () => {
+  it('removes startTime and endTime, leaving other fields intact', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { text: 'task', startTime: '09:00', endTime: '10:00', division: 'morning' })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.clearItemTime('a'))
+    const item = result.current.state.days[TODAY].items[0]
+    expect(item.startTime).toBeUndefined()
+    expect(item.endTime).toBeUndefined()
+    expect(item.text).toBe('task')
+    expect(item.division).toBe('morning')
+  })
+
+  it('works on holding items', () => {
+    seedLocalStorage(initialState({
+      holdingItems: [makeItem('h', { startTime: '14:00' })],
+    }))
+    const { result } = renderStore()
+    act(() => result.current.clearItemTime('h'))
+    expect(result.current.state.holdingItems[0].startTime).toBeUndefined()
+  })
+})
+
+// ── moveItemSibling (same-band + holding) ─────────────────────────────────────
+// Cross-band moves are covered above; these cover the in-list swaps.
+
+describe('moveItemSibling same-band & holding', () => {
+  it('swaps two day items in the same division', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [
+        makeItem('a', { division: 'morning' }),
+        makeItem('b', { division: 'morning' }),
+      ] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.moveItemSibling('a', 'down'))
+    const items = result.current.state.days[TODAY].items
+    expect(items.map(i => i.id)).toEqual(['b', 'a'])
+    expect(items.find(i => i.id === 'a')!.division).toBe('morning')
+  })
+
+  it('swaps two holding items', () => {
+    seedLocalStorage(initialState({
+      holdingItems: [makeItem('a'), makeItem('b')],
+    }))
+    const { result } = renderStore()
+    act(() => result.current.moveItemSibling('b', 'up'))
+    expect(result.current.state.holdingItems.map(i => i.id)).toEqual(['b', 'a'])
+  })
+
+  it('swaps two children within the same parent', () => {
+    const c1 = makeItem('c1')
+    const c2 = makeItem('c2')
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('p', { children: [c1, c2], expanded: true })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.moveItemSibling('c1', 'down'))
+    expect(result.current.state.days[TODAY].items[0].children.map(i => i.id)).toEqual(['c2', 'c1'])
+  })
+})
