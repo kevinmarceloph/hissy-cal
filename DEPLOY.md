@@ -1,5 +1,7 @@
 # Deploying HissyCal to Render
 
+> **Already deployed & live:** https://hissycal.onrender.com — service `srv-d8d3edcm0tmc73dgj37g`, auto-deploys on push to `main`. The checklist below is the from-scratch reference; for day-to-day use [`scripts/render.sh`](scripts/render.sh) (`status` / `deploy` / `logs` / `token`).
+
 A single Render web service runs Django, which serves both the built SPA (via WhiteNoise) and the `/api` endpoints, backed by managed Postgres. One origin, no CORS, one deploy. Everything is described by [`render.yaml`](render.yaml) — you mostly click "Apply".
 
 ## 0. Prerequisites

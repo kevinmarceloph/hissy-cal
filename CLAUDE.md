@@ -14,6 +14,14 @@ Frontend work lives in `frontend/`. Type-check + build with `npm run build` (`ts
 
 The Django backend lives in `backend/` (Phase 9). It's optional for frontend work: the app is local-only (localStorage + `sampleData`) unless `VITE_API_URL` is set. Backend deps install into `backend/.venv` (Python 3.12+); run its tests with `python backend/manage.py test`. See [README.md](README.md) for running both together and the Render deploy.
 
+## Deployment & ops
+
+Deployed live at **https://hissycal.onrender.com** — Render single service (Django serves the built SPA + `/api` + Postgres), service `srv-d8d3edcm0tmc73dgj37g`, **auto-deploys on push to `main`**. Config in [`render.yaml`](render.yaml); full guide in [DEPLOY.md](DEPLOY.md).
+
+- Manage via [`scripts/render.sh`](scripts/render.sh): `status` / `deploy` / `logs` / `token` / `url` / `env`. Needs `RENDER_API_KEY` in the env.
+- `RENDER_API_KEY` lives in `~/.zshrc`, which a **non-interactive** shell doesn't auto-load — prefix Render/`scripts/render.sh` commands with `source ~/.zshrc 2>/dev/null &&` (or it may be moved to `~/.zshenv`).
+- The render build uses `npm install` (not `npm ci`) to tolerate transitive optional-dep lock drift.
+
 ## Architecture
 
 ### Component structure

@@ -71,4 +71,4 @@ hissy-cal/
 
 ## Status
 
-Frontend POC — keyboard-first editing, drag-and-drop nesting, time entry, division bands, holding area, test suite. Backend (Django/DRF) + Render single-service deploy and day export/import landed in Phase 9; backend sync is feature-flagged via `VITE_API_URL`.
+Frontend POC — keyboard-first editing, drag-and-drop nesting, time entry, division bands, holding area, test suite. Backend (Django/DRF) + day export/import landed in Phase 9 and is **deployed live at https://hissycal.onrender.com** (Render single-service); backend sync is feature-flagged via `VITE_API_URL`. See [DEPLOY.md](DEPLOY.md).
