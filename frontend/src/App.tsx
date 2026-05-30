@@ -70,6 +70,7 @@ export default function App() {
   const { divisions, dayStartHour, setDivisions, setDayStartHour } = useSettings()
   const DIVISION_IDS = useMemo(() => new Set([...divisions.map(d => d.id), 'anytime']), [divisions])
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false)
 
   const handleDeleteDivision = useCallback((id: string) => {
     setDivisions(divisions.filter(d => d.id !== id))
@@ -298,12 +299,19 @@ export default function App() {
   const isPastDay = !isToday && state.selectedDate < localToday
   const label = formatDate(state.selectedDate)
 
+  const dayActions = [
+    { label: 'Export day', onClick: exportDay, title: "Download this day's items as a reusable file" },
+    { label: 'Import day', onClick: () => importInputRef.current?.click(), title: 'Import a day file into the current day' },
+    { label: 'Save', onClick: saveAsDemo, title: 'Save current day as the demo' },
+    { label: 'Reset', onClick: resetToSample, title: 'Reset to the demo day' },
+  ]
+
   return (
     <div className="flex flex-col h-screen bg-slate-100">
       {/* Top bar */}
-      <header className="flex items-center justify-between px-4 py-2 bg-white border-b border-slate-200 shadow-sm flex-shrink-0">
-        <div className="flex items-center gap-3">
-          <span className="text-base font-semibold text-slate-800 tracking-tight">HissyCal</span>
+      <header className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-white border-b border-slate-200 shadow-sm flex-shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <span className="hidden sm:inline text-base font-semibold text-slate-800 tracking-tight">HissyCal</span>
           <div className="flex items-center gap-1">
             <button
               onClick={navigatePrev}
@@ -311,7 +319,7 @@ export default function App() {
             >
               ‹
             </button>
-            <span className="text-sm font-medium text-slate-600 min-w-[100px] text-center">{label}</span>
+            <span className="text-sm font-medium text-slate-600 min-w-[100px] text-center whitespace-nowrap">{label}</span>
             <button
               onClick={navigateNext}
               className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-100 text-slate-400 text-lg leading-none"
@@ -327,7 +335,16 @@ export default function App() {
             </button>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <input
+          ref={importInputRef}
+          type="file"
+          accept="application/json,.json"
+          onChange={handleImportFile}
+          className="hidden"
+        />
+
+        {/* Desktop controls */}
+        <div className="hidden xl:flex items-center gap-2">
           <ThemePicker theme={theme} onChange={setTheme} />
           <button
             onClick={() => setSettingsOpen(true)}
@@ -337,39 +354,54 @@ export default function App() {
           >
             ⚙
           </button>
+          {dayActions.map(a => (
+            <button
+              key={a.label}
+              onClick={a.onClick}
+              title={a.title}
+              className="text-xs px-3 py-1.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-50 whitespace-nowrap"
+            >
+              {a.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Mobile / tablet overflow menu */}
+        <div className="relative xl:hidden">
           <button
-            onClick={exportDay}
-            title="Download this day's items as a reusable file"
-            className="text-xs px-3 py-1.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-50"
+            onClick={() => setHeaderMenuOpen(o => !o)}
+            aria-label="Menu"
+            aria-expanded={headerMenuOpen}
+            className="w-8 h-8 flex items-center justify-center rounded border border-slate-200 text-slate-500 hover:bg-slate-50 text-lg leading-none"
           >
-            Export day
+            ⋯
           </button>
-          <button
-            onClick={() => importInputRef.current?.click()}
-            title="Import a day file into the current day"
-            className="text-xs px-3 py-1.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-50"
-          >
-            Import day
-          </button>
-          <input
-            ref={importInputRef}
-            type="file"
-            accept="application/json,.json"
-            onChange={handleImportFile}
-            className="hidden"
-          />
-          <button
-            onClick={saveAsDemo}
-            className="text-xs px-3 py-1.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-50"
-          >
-            Save
-          </button>
-          <button
-            onClick={resetToSample}
-            className="text-xs px-3 py-1.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-50"
-          >
-            Reset
-          </button>
+          {headerMenuOpen && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setHeaderMenuOpen(false)} />
+              <div className="absolute right-0 top-full mt-1 z-50 w-44 rounded-lg border border-slate-200 bg-white shadow-lg py-1 flex flex-col">
+                <div className="px-3 py-2 border-b border-slate-100 flex justify-center">
+                  <ThemePicker theme={theme} onChange={setTheme} />
+                </div>
+                <button
+                  onClick={() => { setSettingsOpen(true); setHeaderMenuOpen(false) }}
+                  className="text-left text-sm px-3 py-2 text-slate-600 hover:bg-slate-50"
+                >
+                  Settings
+                </button>
+                {dayActions.map(a => (
+                  <button
+                    key={a.label}
+                    onClick={() => { a.onClick(); setHeaderMenuOpen(false) }}
+                    title={a.title}
+                    className="text-left text-sm px-3 py-2 text-slate-600 hover:bg-slate-50"
+                  >
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       </header>
 
@@ -417,7 +449,7 @@ export default function App() {
 
             {/* Resizable Holding Area sidebar */}
             <aside
-              className="flex-shrink-0 border-l border-slate-200 bg-white flex flex-col overflow-hidden relative transition-[width] duration-150"
+              className="flex-shrink-0 max-w-full border-l border-slate-200 bg-white flex flex-col overflow-hidden relative transition-[width] duration-150"
               style={{ width: sidebarCollapsed ? 28 : sidebarWidth }}
             >
               {sidebarCollapsed ? (

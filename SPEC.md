@@ -95,6 +95,8 @@ A staging panel for items that exist but aren't scheduled yet. Like the "This Ev
 
 Items in Holding can be dragged onto the timeline (exact time), into a loose division, or left there indefinitely. Holding items support full nesting via `SplitDropZone`.
 
+The Holding panel (labelled **Inbox** in the UI) is a resizable right sidebar that collapses to a 28px rail. Its expanded width is capped to the viewport (`max-w-full`) so on a narrow screen it never overruns the edge — the collapse and "+" controls in its header stay on-screen and tappable.
+
 ### Item Types
 
 Every item has a **type** that determines its bullet marker and behavior:
@@ -125,6 +127,7 @@ Nesting depth is **infinite** (Workflowy model). A note sub-item inside a task p
 - **SplitDropZone** shared between `BlockItem` and `HoldingArea` — "beside" = place after; "inside" = nest into item.
 - **No `Zone` type** — the old `Zone` interface is gone; any `CalendarItem` with `type:'block'` acts as a container.
 - **`localStorage` key versioning** — current key: `hissycal-state-v8`. Bump the key on any breaking schema change.
+- **Responsive header** — the top bar shows its full inline toolbar (theme picker, ⚙ settings, Export/Import day, Save, Reset) only at `xl` (≥1280px). Below that the secondary controls collapse into a single `⋯` overflow menu (a `dayActions` array drives both the inline buttons and the menu rows, so they never drift). The "HissyCal" wordmark hides below `sm`; the date label is `whitespace-nowrap`. This keeps the header on one row from phone width up.
 
 ## Day Export / Import (Phase 9)
 

@@ -133,6 +133,17 @@ Optional server persistence (`VITE_API_URL`) + moving a day's items between inst
 ### UC-14: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.
 
+### UC-15: Mobile-responsive header & Inbox
+The header and the Inbox (Holding) sidebar stay usable from phone width up.
+
+**Acceptance criteria:**
+- Header stays on a single row at 375px: the secondary controls (theme, settings, Export/Import day, Save, Reset) collapse into a `⋯` overflow menu; the full inline toolbar only appears at `xl` (≥1280px)
+- The overflow menu (`aria-label="Menu"`) is closed by default, opens on click exposing all secondary controls, and closes on re-click, on choosing an item, or on backdrop tap
+- The "HissyCal" wordmark is hidden below `sm`; the date label never wraps
+- The expanded Inbox never exceeds the viewport width (`max-w-full`); its collapse (Hide Inbox) and "+" controls remain on-screen and tappable at 375px
+- Collapsing returns the sidebar to the 28px rail
+- **Test type:** Component test (`App.test.tsx`) for the overflow menu open/close; manual/E2E for breakpoint layout at 375 / 768 / 1280
+
 ---
 
 ## Testing Strategy
