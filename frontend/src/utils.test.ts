@@ -362,8 +362,15 @@ describe('view-state eviction', () => {
     expect(restored[0].children[0].expanded).toBe(false)
   })
 
-  it('applyExpanded defaults unknown ids to false', () => {
-    const restored = applyExpanded([makeItem({ id: 'new' })], {})
+  it('defaults unknown ids to expanded on a fresh session (strip → apply, empty map)', () => {
+    // Server items have expanded stripped; a fresh device has no local map.
+    const stripped = stripViewState({ days: { d: { items: [makeItem({ id: 'new' })] } }, holdingItems: [], selectedDate: '' })
+    const restored = applyExpanded(stripped.days.d.items, {})
+    expect(restored[0].expanded).toBe(true)
+  })
+
+  it('applyExpanded still honors an explicit local collapse over the default', () => {
+    const restored = applyExpanded([makeItem({ id: 'a' })], { a: false })
     expect(restored[0].expanded).toBe(false)
   })
 })

@@ -112,9 +112,11 @@ export function collectExpanded(state: AppState): Record<string, boolean> {
   return map
 }
 
-// Re-applies a device-local expanded map onto a (server-hydrated) item tree.
+// Re-applies a device-local expanded map onto a (server-hydrated) item tree. Items with
+// no local state (e.g. a fresh session/device) default to EXPANDED — better to show
+// hydrated content than hide it; the user can collapse, which then persists locally.
 export function applyExpanded(items: CalendarItem[], map: Record<string, boolean>): CalendarItem[] {
-  return items.map(i => ({ ...i, expanded: map[i.id] ?? i.expanded ?? false, children: applyExpanded(i.children, map) }))
+  return items.map(i => ({ ...i, expanded: map[i.id] ?? i.expanded ?? true, children: applyExpanded(i.children, map) }))
 }
 
 // Validates a parsed JSON value as a DayTemplate and returns its items, or null if the
