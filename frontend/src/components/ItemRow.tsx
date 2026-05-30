@@ -45,7 +45,7 @@ export default function ItemRow({
 }: Props) {
   const {
     onToggleDone, onToggleExpanded, onEdit, onConvertType, onSetPriority, onClearItemTime,
-    onFocusItem, focusedItemIdRef, focusCursorAtRef, onCreateAfter, onDeleteItem, onIndentItem, onDedentItem,
+    onFocusItem, focusedItemIdRef, focusCursorAtRef, onCreateAfter, onCreateBefore, onDeleteItem, onIndentItem, onDedentItem,
     onMoveItemSibling, onSetItemTime, onMergeWithPrev,
     flatDayOrder, flatHoldingOrder,
   } = useItemCallbacks()
@@ -99,6 +99,13 @@ export default function ItemRow({
       e.preventDefault()
       const input = inputRef.current!
       const cursor = input.selectionStart ?? input.value.length
+      // At the very start of a non-empty item — insert a new empty sibling above,
+      // leaving this item (text + children) intact and pushed down.
+      if (cursor === 0 && input.value !== '') {
+        const newId = onCreateBefore(item.id, parentId ?? null, '', item.type)
+        onFocusItem(newId, 0)
+        return
+      }
       const before = input.value.slice(0, cursor)
       const after = input.value.slice(cursor).trim()
       // Save the current item's text now — inputRef.current may be nullified by React

@@ -1,6 +1,6 @@
 # HissyCal — Product Spec
 
-> Last updated: 2026-04-20 (Phase 2c complete; all-items-loose principle; startTime unified; divisions user-specified)
+> Last updated: 2026-05-30 (Phase 0b doc consolidation: added a Keyboard Actions section documenting every shortcut, inline prefix, and Item-Menu parity; corrected the priority field to `0..3` incl. `!!!` / `0!`-clear; Visual Design Principles + UX Invariants relocated here from PLAN; now-indicator description corrected to current-division/block/item highlight)
 
 ## Core Principle: All Items Are Loose
 
@@ -26,7 +26,7 @@ The basic unit of HissyCal. An item is a **nestable bullet point** that can opti
 | `text` | `string` | Free-form content |
 | `children` | `CalendarItem[]` | Nested sub-items |
 | `state` | `'todo' \| 'doing' \| 'done'` | Completion state (all item types) |
-| `priority` | `0 \| 1 \| 2` | 0 = normal, 1 = `!`, 2 = `!!` |
+| `priority` | `0 \| 1 \| 2 \| 3` | 0 = normal, 1 = `!`, 2 = `!!`, 3 = `!!!` |
 | `expanded` | `boolean` | Whether children are visible |
 | `startTime` | `string?` | Start time (shared by tasks and blocks), e.g. `"09:00"` |
 | `endTime` | `string?` | End time (shared by tasks and blocks). Optional; displayed when set |
@@ -45,7 +45,7 @@ A named context block grouping a stretch of the day. Blocks are `CalendarItem` o
 - **Time display:** `startTime` and `endTime` shown combined in the left gutter as `3pm-9pm`. Click or press Left from the block title to edit.
 - Past/done blocks show a diagonal stripe background.
 - Children whose `startTime` falls outside the parent block's window show a conflict warning (red time label + ⚠).
-- The now line and past-stripe visual indicators for divisions are described in the Divisions section. Block-level now/past indicators are a future Phase 6 item.
+- The current block — `now` within its `startTime`–`endTime` — highlights with a background tint (as does the current item). Division-level now/past indicators are described in the Divisions section.
 
 ### Duration Line
 
@@ -70,7 +70,7 @@ The day is organized into **named divisions** that render as background bands pr
 | `graveyard` | Graveyard | Slate (darker) |
 
 Each division has a **start/end time** (stored as minutes since midnight, extended to 1800 = "30:00" for past-midnight bands). The settings editor parses these via `parseDivisionTime` (24-hour `HH:MM`, hours 00–30) — kept strict and separate from item time entry (`parseTimeString`, which stays am/pm-explicit). The window drives two visual indicators:
-- **Now line** — a red line inserted inline when the current clock time falls within a division's window.
+- **Current-division highlight** — when the current clock time falls within a division's window, that division shows the live clock time on its label. (The inline red "now-line" from the original Phase 6 vision was retired in favor of in-place highlighting — see [PLAN.md](PLAN.md) Phase 6. The current block and current item highlight the same way, with a background tint.)
 - **Past stripe** — a diagonal stripe background applied to divisions whose end time has passed for today.
 
 These division times do **not** imply anything about items placed in them. An item in "Morning" with a `startTime` of `"14:00"` is not a conflict — it's user-annotated data. Division time ranges are purely for the visual indicators.
@@ -107,13 +107,61 @@ Every item has a **type** that determines its bullet marker and behavior:
 | `note` | Note | — dash | Free-form text. Has done state (strikethrough) |
 | `block` | Block | ▌ accent bar | Named context container with start/end time and children |
 
-A context menu appears on hover. The first item is a horizontal type-picker. Typing `- ` or `* ` or `[ ] ` at the start of an item's text auto-converts type on space/bracket. (`# ` is reserved for blocks — but see PLAN.md Future for tag syntax considerations.)
+A context menu appears on hover. The first item is a horizontal type-picker. Typing `- `, `* `, `[ ] `, or `[x] ` at the start of an item's text auto-converts type on space/bracket (`[x] ` also marks the task done, `[ ] ` marks it todo). (`# ` is reserved for blocks — but see PLAN.md Future for tag syntax considerations.) See [Keyboard Actions](#keyboard-actions) for the full prefix and shortcut set.
 
-**Enter key creates a sibling that inherits the current item's type.** Pressing Enter on a task creates a new task; pressing Enter on a note creates a new note. Exception: pressing Enter in a block header creates a task child (not a sibling), since blocks are containers rather than list items. When Enter splits an item mid-text, the new item's cursor lands at position 0 (start of its text) so that an accidental split can be undone immediately with Backspace.
+**Enter key creates a sibling that inherits the current item's type.** Pressing Enter on a task creates a new task; pressing Enter on a note creates a new note. Exception: pressing Enter in a block header creates a task child (not a sibling), since blocks are containers rather than list items. When Enter splits an item mid-text, the new item's cursor lands at position 0 (start of its text) so that an accidental split can be undone immediately with Backspace. **Enter at the very start of a non-empty item inserts a new empty sibling _above_ it** (via `createBefore`), leaving the current item — including its children — fully intact and pushed down; focus moves to the new empty item. This is distinct from the mid-text split, which would otherwise move only the text after the cursor (here, all of it) and orphan the children.
 
 **Backspace at the start of a non-empty item merges it into the previous item.** The current item's text is appended to the previous item's text, the current item is deleted, and focus moves to the previous item with the cursor placed at the join point. This is the inverse of an Enter-split.
 
 Nesting depth is **infinite** (Workflowy model). A note sub-item inside a task parent does not inherit the task's checkable behavior.
+
+---
+
+## Keyboard Actions
+
+The keyboard is the primary editing surface (the app is a bullet-list editor first). All actions below are handled in `ItemRow.tsx` (tasks/notes) unless noted; block headers differ (see below). Focus order follows visual order (`flatDayOrder` / `flatHoldingOrder`).
+
+**Navigation & focus**
+- `↑` / `↓` — move focus to the previous / next item in visual order (commits the current edit first).
+- `←` at text position 0 — jump into the time field (enters edit mode if a time exists, else opens an empty time input).
+- `→` at the end of the time field — commit the time and return to the text (cursor at 0).
+
+**Creation & structure**
+- `Enter` — at end of text: insert a new empty sibling below; mid-text: split at the cursor (the suffix becomes the new sibling, cursor lands at position 0 so an accidental split undoes with Backspace). The new sibling inherits the current item's type. Enter at the very *start* of a non-empty item is a distinct case — see [Item Types](#item-types).
+- `Tab` / `Shift+Tab` — indent into the preceding sibling / dedent out to the parent's next sibling. At a day's top level, indent is **blocked across divisions** (the preceding sibling must share `division`). Commits the edit and keeps focus on the item.
+- `Cmd+Shift+↑` / `Cmd+Shift+↓` — move the item up / down among its siblings; at a band edge (day top level) it crosses into the adjacent division in division order (`moveItemSibling`).
+
+**Deletion & merge**
+- `Backspace` on an empty item — delete it; focus the previous item.
+- `Backspace` at position 0 of a non-empty item — **merge**: append this item's text to the previous item, delete this item, focus lands at the join point (`onMergeWithPrev` in `App.tsx`). No-op if there is no previous item.
+- `Cmd+Delete` / `Cmd+Backspace` — delete the item regardless of content; focus the previous item.
+
+**State & time**
+- `Cmd+Enter` — toggle done.
+- `Escape` — commit and blur the text editor (inside the time field, cancels the edit instead).
+
+**Inline prefix shorthands** — transformed live in `onChange` as you type, then stripped from the text:
+- *Type:* `# ` → block, `- ` → note, `* ` → task, `[ ] ` → task (marks todo), `[x] ` → task (marks done). (`stripPrefix`)
+- *Priority:* `! ` → 1, `!! ` → 2, `!!! ` → 3, `0! ` → clear to 0. (`extractPriorityPrefix`)
+- *Time:* `3pm `, `3pm-5pm `, `- 5pm ` → set `startTime` / `endTime`; ambiguous bare times like `3:00` (no am/pm) are rejected. (`extractTimePrefixFromInput`)
+
+**Time field** (`TimeField`) — `Enter` commits, `Escape` cancels, `→` at end commits and returns to the text; committing an **empty** value clears the item's time (`clearItemTime`).
+
+**Block header differences** (`BlockItem`) — `Enter` creates a task **child** (appended last, or first if the block is empty) rather than a sibling; there is no empty-Backspace delete and no merge-with-prev (only `Cmd+Delete` / `Cmd+Backspace` removes a block); the header recognizes type and time prefixes but **not** priority or `[x]`/`[ ]` done-marking.
+
+### Parity with the Item Menu
+
+The hover ⋯ menu (`ItemMenu`) is the discoverable, mouse-driven path to the same actions the keyboard exposes. Today they overlap only partially; keeping them in sync is the design intent. When an action is added to one surface, mirror it on the other (or note why it is deliberately single-surface).
+
+| Action | Keyboard | Item Menu |
+|---|---|---|
+| Change type (task / note / block) | `# ` / `- ` / `* ` / `[ ] ` / `[x] ` prefix | Type picker ✓ |
+| Toggle done | `Cmd+Enter` | Complete / Uncomplete ✓ (shows `⌘↩`) |
+| Set priority | `! ` / `!! ` / `!!! ` / `0! ` prefix | — (keyboard only) |
+| Set / clear time | `←` to time field, or time prefix | — (click the clock; keyboard only) |
+| Indent / dedent | `Tab` / `Shift+Tab` | — (drag only) |
+| Move among siblings | `Cmd+Shift+↑/↓` | — (drag only) |
+| Delete | `Cmd+Delete`, or `Backspace` on empty | — |
 
 ---
 
@@ -128,6 +176,36 @@ Nesting depth is **infinite** (Workflowy model). A note sub-item inside a task p
 - **No `Zone` type** — the old `Zone` interface is gone; any `CalendarItem` with `type:'block'` acts as a container.
 - **`localStorage` key versioning** — current key: `hissycal-state-v8`. Bump the key on any breaking schema change.
 - **Responsive header** — the top bar shows its full inline toolbar (theme picker, ⚙ settings, Export/Import day, Save, Reset) only at `xl` (≥1280px). Below that the secondary controls collapse into a single `⋯` overflow menu (a `dayActions` array drives both the inline buttons and the menu rows, so they never drift). The "HissyCal" wordmark hides below `sm`; the date label is `whitespace-nowrap`. This keeps the header on one row from phone width up.
+
+## Visual Design Principles
+
+1. **Bullet list first.** The primary interface is a list, not a grid. Division backgrounds and time labels provide structure without imposing dead space.
+2. **No dead zones in the drop surface.** Every pixel in the main view resolves to a drop target. There are no gaps or dead areas during a drag. The only way to cancel a drag is to drop the item back onto its original position.
+3. **No distinction between items and sub-items.** Nesting is a relationship, not a type. Dragging a child item out promotes it. Dragging onto another item nests it. (Workflowy model.)
+4. **Item type determines the bullet marker.** Task = checkbox, Note = dash, Block = accent bar. Context menu on hover selects type.
+5. **Bullets as drag handles.** The bullet is the primary drag affordance. No separate drag-handle chrome.
+6. **Color encodes context.** Division colors communicate time-of-day context. Block color overrides division color for items inside that block.
+7. **Lines span rendered height.** A block's accent bar and an item's connector line bracket the full rendered height of the item plus its expanded children. Start/end times appear in the left timeline column. (Making line height *proportional to duration* — a minimum floor for long items — is a deferred Phase 6 item; see [PLAN.md](PLAN.md).)
+8. **Divisions are always visible background bands**, not optional overlays. They provide day-wide orientation even when a division has no items.
+9. **Blocks are per-day.** Two days can look completely different. Blocks are named context containers, not global templates.
+10. **Done should feel good.** Micro-satisfaction from checking off a short meeting matters. Animate it.
+11. **Game UI inspiration.** Persona-style: snappy, colorful, opinionated. This is allowed to have personality.
+
+## UX Invariants
+
+Behavioral contracts the test suite verifies.
+
+| Invariant | Description |
+|---|---|
+| **No drag dead zones** | All screen area in the main view resolves to a drop target during drag. Dropping anywhere produces a deterministic result. |
+| **Cancel = original position** | The only way to cancel a drag is to drop the item on its original location. There is no "press Escape to cancel" (dnd-kit default). |
+| **Keyboard focus follows visual order** | ↑/↓ keys navigate items in the same order they appear on screen (`flatDayOrder` / `flatHoldingOrder`). |
+| **Time parsing is explicit** | Ambiguous time strings (e.g. `"3:00"` without AM/PM) are rejected, not guessed. |
+| **startTime survives structural moves** | Moving an item to a new division or nesting it does not clear its `startTime`. Only `moveItemToHolding` clears it. |
+| **Empty item + Backspace = delete** | An item with no text is deleted on Backspace, and focus moves to the previous item. |
+| **Enter splits or creates** | Enter at end = new sibling below. Enter mid-text = split at cursor. Enter at start of a non-empty item = new empty sibling above (`createBefore`), pushing the current item and its children down. New sibling inherits the current item's type (task→task, note→note). Exception: Enter in a block header creates a task child. |
+| **Tab is cross-band-blocked** | At the top level of a day, Tab (indent) only works if the item and its preceding sibling share the same `division`. |
+| **Item appears exactly once** | No item ID can appear in both `holdingItems` and any `DayData.items`, or appear in two different days. |
 
 ## Day Export / Import (Phase 9)
 

@@ -418,6 +418,41 @@ export function useCalendarStore() {
     return id
   }, [])
 
+  // Insert a new item immediately before `beforeId` (inside `parentId`'s children if given,
+  // else at top-level). Mirrors createItem but inserts before instead of after; used by
+  // Enter-at-start to push the current item (with its children) down. Returns the new ID.
+  const createBefore = useCallback((beforeId: string, parentId: string | null, text = '', type?: ItemType): string => {
+    const id = newId('item')
+    const newItem = makeNewItem(id, { text, ...(type ? { type } : {}) })
+    function insertBeforeInList(items: CalendarItem[]): CalendarItem[] | null {
+      const idx = items.findIndex(i => i.id === beforeId)
+      if (idx === -1) return null
+      const next = [...items]
+      next.splice(idx, 0, newItem)
+      return next
+    }
+    setState(s => {
+      if (parentId) {
+        return updateAnywhere(s, parentId, parent => {
+          const updated = insertBeforeInList(parent.children)
+          return updated ? { ...parent, children: updated } : parent
+        })
+      }
+      const newHolding = insertBeforeInList(s.holdingItems)
+      if (newHolding) return { ...s, holdingItems: newHolding }
+      const dayData = s.days[s.selectedDate] ?? { items: [] }
+      const idx = dayData.items.findIndex(i => i.id === beforeId)
+      if (idx !== -1) {
+        // Inherit division so the new item renders in the same band as the item it precedes
+        const next = [...dayData.items]
+        next.splice(idx, 0, { ...newItem, division: dayData.items[idx].division })
+        return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: next } } }
+      }
+      return s
+    })
+    return id
+  }, [])
+
   const addItemToDivision = useCallback((divisionId: string | null): string => {
     const id = newId('item')
     const newItem = makeNewItem(id, divisionId ? { division: divisionId } : {})
@@ -739,6 +774,7 @@ export function useCalendarStore() {
     reorderDivisionItems,
     editItem,
     createItem,
+    createBefore,
     addItemToDivision,
     deleteItem,
     indentItem,

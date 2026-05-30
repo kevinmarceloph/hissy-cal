@@ -1,6 +1,6 @@
 # HissyCal — Implementation Plan
 
-> Last updated: 2026-04-21
+> Last updated: 2026-05-30
 
 ## Completed Phases
 
@@ -17,6 +17,7 @@
 | Phase 5 | 2026-04-18 | Time entry: inline prefix parsing (`3pm `, `3pm-9pm `), combined TimeField, Left/Right nav |
 | Phase 2c | 2026-04-20 | Test suite: Vitest infra, utils/store/ItemRow tests, 84 passing |
 | Phase 2d | 2026-04-20 | `durationMinutes` abolished: `endTime` shared by all types, dead resize code removed, storage key v8 |
+| Phase 6 | 2026-04-23 | Day-calendar feel (stages 6a–6d): left timeline column + per-depth indent, vertical connector line / block accent bar spanning full rendered height, current division/block/item highlight + past-division stripes, extended `24:00`–`30:00` division times, Workflowy layout polish, theme selector (default/dark/soft) |
 | Phase 7 | 2026-05-30 | User-specified divisions: `useSettings` prefs store, runtime division list, color-derived band backgrounds, `parseDivisionTime`, `clearDivisionEverywhere`, settings panel + day-start hour |
 | Phase 9 | 2026-05-30 | Backend (Django/DRF state-document + shared-token auth), feature-flagged sync (content-only payload, UUID ids, view-state device-local), day export/import; **deployed live** on Render single-service at https://hissycal.onrender.com |
 
@@ -28,81 +29,42 @@
 Process NOTES and FEEDBACK files alongside ongoing doc maintenance. Keep SPEC.md, PLAN.md, CLAUDE.md, and TESTING.md current and consistent.
 
 ### Tasks
-- ✅ **Process NOTES + FEEDBACK files (2026-05-30):** reviewed all seven April 8–9 legacy files against current SPEC/PLAN. Bulk was already implemented (Phases 1–9) or already captured (Tags, backfill, multi-day, item lock, multiple holding areas, "why quit Workflowy"). Six uncaptured ideas folded into Future #20–25 (fuzzy end times, prep/recovery time, actual-end tracking, deadlines, context-list resurfacing, mark-end button); Future #17 (item lock) updated to "movable + locked styling + confirm before move/delete." Three superseded contradictions noted as resolved by design evolution (fixed non-movable outer time categories → user-specified divisions; now-line-replaced-by-highlight → inline now-line kept; zones-bounded-within-division → all-items-loose). All seven files moved to `archive/`.
+- ✅ **Process NOTES + FEEDBACK files (2026-05-30):** reviewed all seven April 8–9 legacy files against current SPEC/PLAN. Bulk was already implemented (Phases 1–9) or already captured (Tags, backfill, multi-day, item lock, multiple holding areas, "why quit Workflowy"). Six uncaptured ideas folded into Future #20–25 (fuzzy end times, prep/recovery time, actual-end tracking, deadlines, context-list resurfacing, mark-end button); Future #17 (item lock) updated to "movable + locked styling + confirm before move/delete." Three superseded contradictions noted as resolved by design evolution (fixed non-movable outer time categories → user-specified divisions; now-line-replaced-by-highlight → inline now-line kept; zones-bounded-within-division → all-items-loose). All seven legacy files deleted (preserved in git history).
 - Ensure all four core docs reflect current codebase state
 - Audit codebase against SPEC.md to verify all stated invariants and behaviors are actually implemented
-- Review git commits since last doc update and fold recent Phase 6 work (themes, layout polish, keyboard fixes) into the Completed Phases summary table; retire the Phase 6 section body
-- Update SPEC.md: document all keyboard actions (Enter, Tab, Backspace, ↑↓, Cmd+Enter, ←→ time nav, prefix shorthands); document their intended parity with the Item Menu so the two stay in sync
-- Update TESTING.md: add/update use cases for keyboard actions (priority prefix, `0!` clear, TimeField clear, merge-with-prev, sibling move, indent/dedent); audit existing use cases against current behavior; align test suite (store.test.ts, utils.test.ts) with any gaps
+- ✅ **Fold Phase 6 into docs (2026-05-30):** confirmed via git history that Phase 6 shipped in stages 6a–6d (2026-04-23) — timeline column + duration lines, current division/block/item highlight + past stripes, themes, Workflowy layout polish, extended division times. Added a Phase 6 row to Completed Phases; rewrote the Phase 6 section into Shipped vs. Remaining (duration-proportional height floor + stacked lines still unbuilt); moved the Visual Design Principles + UX Invariants out of the phase body back into SPEC.md (where they originated); fixed stale SPEC lines (inline now-line → current-division highlight; block-level now/past now shipped).
+- ✅ **Document keyboard actions in SPEC.md (2026-05-30):** added a dedicated **Keyboard Actions** section to [SPEC.md](SPEC.md) covering navigation (`↑↓`, `←` to time field, `→` back to text), creation/structure (`Enter`, `Tab`/`Shift+Tab` with the cross-band indent block, `Cmd+Shift+↑↓` sibling move), deletion/merge (`Backspace` empty-delete + merge-with-prev, `Cmd+Delete`/`Cmd+Backspace`), `Cmd+Enter`/`Escape`, the full inline prefix set (type `# - * [ ] [x]`, priority `! !! !!! 0!`, time `3pm`/`3pm-5pm`/`- 5pm`), the TimeField commit/cancel/clear keys, and the block-header differences — plus an **Item-Menu parity** table making explicit which actions are dual-surfaced vs. keyboard-only. *Audit fixes folded in:* corrected the `priority` data-model row to `0..3` (code supports `!!!`=3 and `0!`-clear; SPEC said `0..2`), and noted `[x] `/`[ ] ` done-marking in the Item Types prefix line. *Drift handed off:* the SPEC's `createBefore` claim (Enter at the very start of a non-empty item) describes behavior the code doesn't implement — **another session is actively reworking that behavior**, so that paragraph was left untouched.
+- ✅ **Keyboard TESTING use cases + suite alignment (2026-05-30):** added [TESTING.md](TESTING.md) UC-15 (priority via keyboard + `0!` clear), UC-16 (clear item time), UC-17 (keyboard sibling move); audited UC-9/10/11 and corrected stale test-type notes that claimed `ItemRow.test.tsx`/`BlockItem.test.tsx` exist (they don't — now marked **planned**, with the actual `SettingsPanel.test.tsx`/`useSettings.test.ts` listed and a coverage note explaining keyboard logic is verified at the parser + store-action levels meanwhile). Closed real store-test gaps: added `setPriority`, `clearItemTime`, and `moveItemSibling` (same-band + holding + child-swap) tests to `store.test.ts`. **Full suite green: 176 passed.**
 
 ---
 
 ## Phase 6 — Day-Calendar Feel
 
 ### Goal
-Restore the vertical time dimension that makes this feel like a calendar, not just a to-do list. The simplification work in Phase 3 removed some of this. This phase brings it back in a principled way.
+Restore the vertical time dimension that makes this feel like a calendar, not just a to-do list. The simplification work in Phase 3 removed some of this; this phase brought it back in a principled way. *(The Visual Design Principles and UX Invariants that were parked here for a pre-sprint review now live permanently in [SPEC.md](SPEC.md).)*
 
-### Duration Line (Full Vision)
+### Shipped (stages 6a–6d, 2026-04-23)
 
-Every non-note item has a **dot** on its left edge that can expand into a vertical **line** given two conditions:
+- **6a + 6b — Timeline column + duration lines** ✅
+  - Left fixed-width timeline column (`TIME_COL_WIDTH`) showing each item's start/end time; per-nesting-level indent (`DEPTH_INDENT`).
+  - Vertical **connector line** drawn for any item with expanded children (in `CalendarItem.tsx`) and a **block accent bar** (`BlockItem.tsx`), each spanning the full rendered height of the item + its children. Done/past lines dim to gray. Color comes from the parent block's `blockColor` or the division color.
+  - Holding area collapse.
+- **6c — Time-of-day indicators** ✅
+  - Each division carries a start/end window. The **current** division highlights and shows the live clock time on its label; **past** divisions get a diagonal stripe background (`past-stripes` + `past-division` class). The current **block** and current **item** also highlight (background tint) when `now` falls inside their `startTime`–`endTime`.
+- **6d — Themes + layout polish** ✅
+  - default / dark / soft theme selector (`useTheme`, `themes.css`, `ThemePicker`) with per-theme past-division effects and the `--division-bg-alpha` band tint.
+  - Workflowy-style layout polish: menu in the time column, expand / add-child controls left of the bullet, deeper child indent, icon alignment.
+  - Extended `24:00`–`30:00` division times for past-midnight bands (later formalized as `parseDivisionTime` in Phase 7).
 
-1. **Has children** — the dot expands into a line that spans the full visual height of the item (including all expanded children). This communicates nesting depth visually.
-2. **Is long (> ~1 hour)** — an item with a long `startTime`-to-`endTime` window occupies a minimum of two rows of visual height, even if it has no children. Additional children expand it further naturally.
+> **Design resolution — the "now" indicator.** The original vision (below) called for a red horizontal **now-line** inserted inline at the exact clock time. In practice that double-displayed when many items shared a time, so it was replaced by **in-place highlighting** of the current division / block / item, with the live time shown on the active division's label. The inline now-line is **retired, not deferred** — don't reinstate it.
 
-The principle: duration = vertical height. An item that takes two hours of your day should take more visual space than a 15-minute item.
+### Remaining / deferred — the full Duration-Line vision
 
-**Dot/line rules:**
-- Note type: dash character only, no expandable line.
-- Task/block with no children and short duration: dot only.
-- Task/block with children: line spanning full rendered height of parent + children.
-- Task/block with long duration and no children: minimum two-row height (line stub).
-- Done items: dimmed gray line.
-- Color: from parent block's `blockColor`, or division color for loose items.
+The duration line shipped as a **content-height** bar (height = item + children), not a **time-proportional** one. Still unbuilt:
 
-**Stacked lines:** when multiple items share the same `startTime`, their lines appear left-to-right with visible spacing (not overlapping). The gutter is wide enough for several stacked lines.
-
-**End-time label:** items with a long duration show a small start–end label below the text (e.g. "9 AM – 4:30 PM"). Threshold TBD (currently > 60 min).
-
-**End-time editing:** click the end-time label to enter edit mode. No drag resize handle.
-
-### Now Line + Past Stripes
-
-- **Now line:** a red horizontal line inserted inline in the list at the current clock time. Positioned within the correct division based on division start/end times. Updates every minute.
-- **Past stripe:** diagonal stripe background applied to the full area of any division whose `endTime` has passed today.
-- These were previously removed due to double-display bugs. This phase reinstates them properly, scoped to divisions (not blocks), using division start/end time metadata.
-
-### Tradeoffs
-This contradicts the "flat list" principle from Phase 3 (which removed fixed-height rows). The resolution: items are still sized by content + children, not by a fixed pixel-per-minute grid. Duration contributes a minimum floor, not a pixel mapping. This preserves the bullet-list feel while adding time dimension.
-
-### Pre-sprint review
-Before starting Phase 6, revisit and update these principles (moved here from SPEC.md):
-
-**Visual Design Principles**
-1. **Bullet list first.** The primary interface is a list, not a grid. Division backgrounds and time labels provide structure without imposing dead space.
-2. **No dead zones in the drop surface.** Every pixel in the main view resolves to a drop target. There are no gaps or dead areas during a drag. The only way to cancel a drag is to drop the item back onto its original position.
-3. **No distinction between items and sub-items.** Nesting is a relationship, not a type. Dragging a child item out promotes it. Dragging onto another item nests it. (Workflowy model.)
-4. **Item type determines the bullet marker.** Task = checkbox, Note = dash, Block = accent bar. Context menu on hover selects type.
-5. **Bullets as drag handles.** The bullet is the primary drag affordance. No separate drag-handle chrome.
-6. **Color encodes context.** Division colors communicate time-of-day context. Block color overrides division color for items inside that block.
-7. **Duration lines span visual height.** The line brackets the full rendered block — notes and children included. An end-time label communicates actual duration for long items.
-8. **Divisions are always visible background bands**, not optional overlays. They provide day-wide orientation even when a division has no items.
-9. **Blocks are per-day.** Two days can look completely different. Blocks are named context containers, not global templates.
-10. **Done should feel good.** Micro-satisfaction from checking off a short meeting matters. Animate it.
-11. **Game UI inspiration.** Persona-style: snappy, colorful, opinionated. This is allowed to have personality.
-
-**UX Invariants** (behavioral contracts tests verify)
-
-| Invariant | Description |
-|---|---|
-| **No drag dead zones** | All screen area in the main view resolves to a drop target during drag. Dropping anywhere produces a deterministic result. |
-| **Cancel = original position** | The only way to cancel a drag is to drop the item on its original location. There is no "press Escape to cancel" (dnd-kit default). |
-| **Keyboard focus follows visual order** | ↑/↓ keys navigate items in the same order they appear on screen (`flatDayOrder` / `flatHoldingOrder`). |
-| **Time parsing is explicit** | Ambiguous time strings (e.g. `"3:00"` without AM/PM) are rejected, not guessed. |
-| **startTime survives structural moves** | Moving an item to a new division or nesting it does not clear its `startTime`. Only `moveItemToHolding` clears it. |
-| **Empty item + Backspace = delete** | An item with no text is deleted on Backspace, and focus moves to the previous item. |
-| **Enter splits or creates** | Enter at end = new sibling below. Enter mid-text = split at cursor. New sibling inherits the current item's type (task→task, note→note). Exception: Enter in a block header creates a task child. |
-| **Tab is cross-band-blocked** | At the top level of a day, Tab (indent) only works if the item and its preceding sibling share the same `division`. |
-| **Item appears exactly once** | No item ID can appear in both `holdingItems` and any `DayData.items`, or appear in two different days. |
+- **Duration-proportional height floor.** A long item (`startTime`→`endTime` > ~1 hr) should occupy a minimum of ~two rows of height even with no children, so that duration reads as vertical space ("an item that takes two hours should take more space than a 15-minute one"). Today height is driven only by content + children. *Intended resolution (unchanged): duration contributes a minimum floor, never a fixed pixel-per-minute grid — this preserves the bullet-list feel rather than reverting to a fixed-height time grid.*
+- **Stacked lines for same-`startTime` items.** When several items share a `startTime`, their lines should fan left-to-right with visible spacing instead of overlapping. The `offsetIndex` / `LINE_STRIDE` scaffolding (and end-of-line start/end labels, and a resize handle) lives in `DurationLine.tsx`, but **that component is not currently rendered** — the bar is drawn inline in `CalendarItem`/`BlockItem`. Wiring this up (or deleting the dead scaffolding) is the open work.
+- See also Future #10 (Phase 6b — left-column cleanup), #20 (fuzzy end times), and #21 (prep/recovery time).
 
 ---
 
