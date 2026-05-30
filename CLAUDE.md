@@ -101,8 +101,14 @@ When the user mentions "in the future" or "eventually" or describes a feature no
 
 ## Concurrent sessions
 
-Multiple Claude Code sessions may be working in this repo at once, so **do not assume the working tree is clean or that you authored every uncommitted change.** Another session may have in-progress, possibly non-compiling, edits.
+Multiple Claude Code sessions may run in this repo at once. **Parallel work uses git worktrees** — one worktree + branch per task — so sessions never share (or clobber) a working tree.
 
-- **Stage explicitly.** Commit only the files you changed: `git add <specific paths>`. Never `git add -A`, `git add .`, or `git commit -a` — they'd sweep up another session's work.
-- **Don't touch files you didn't edit.** No stashing, reverting, reformatting, or "fixing" them — even to make a build pass. If `npm run build` / `npm run test:run` fails in a file outside your change, it's almost certainly another session's WIP: report it and verify your own change in isolation (e.g. temporarily `git stash push -- <their-file>`, build, then `git stash pop`).
-- **Pushing `main` auto-deploys.** Before pushing, confirm the committed snapshot (HEAD + your staged files, excluding others' WIP) builds — not just your local working tree.
+- **Spin up a worktree** with [`scripts/worktree.sh`](scripts/worktree.sh): `new <task>` creates `../hissy-cal-<task>` on branch `feat/<task>` and runs `npm install` (deps aren't shared across worktrees); `list` / `rm <task>` manage them. Start the session by `cd`-ing into that directory.
+- **Branch-per-task → merge to main to deploy.** Do the work on `feat/<task>`, push the branch, then merge to `main` — **push to `main` is what auto-deploys to Render**, so a feature branch can't half-build `main`. Solo (non-parallel) work can still happen directly on `main`.
+- **Two dev servers collide on `:5173`** — run a worktree's with `npm run dev -- --port 5174`. All worktrees share the same origin/`localStorage`/backend: worktrees isolate *code*, not *runtime state*.
+
+If you do end up sharing a tree with another session (no worktree), assume it isn't clean and you didn't author every change:
+
+- **Stage explicitly.** Commit only the files you changed: `git add <specific paths>`. Never `git add -A`, `git add .`, or `git commit -a`.
+- **Don't touch files you didn't edit** — no stashing, reverting, or "fixing" them, even to make a build pass. If `npm run build` / `npm run test:run` fails outside your change, it's likely another session's WIP: report it and verify your own change in isolation (e.g. temporarily `git stash push -- <their-file>`, build, then `git stash pop`).
+- **Before pushing `main`,** confirm the committed snapshot (HEAD + your staged files, excluding others' WIP) builds — not just your working tree.
