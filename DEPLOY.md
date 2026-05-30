@@ -44,6 +44,25 @@ Then it starts: `gunicorn config.wsgi --chdir backend --bind 0.0.0.0:$PORT`.
 ## Updating
 - [ ] Push to `main` → Render auto-deploys (build + migrate + restart). No manual step.
 
+## Managing via the Render API (optional)
+
+For driving deploys/logs/env from the terminal instead of the dashboard.
+
+- [ ] Render → avatar → **Account Settings** → **API Keys** → **Create API Key** → copy it.
+- [ ] Export it where your shell will load it. Use **`~/.zshenv`** (sourced by *all* zsh shells, including non-interactive ones) rather than `~/.zshrc` (interactive only):
+  ```bash
+  echo 'export RENDER_API_KEY=rnd_xxxxxxxx' >> ~/.zshenv
+  ```
+- [ ] Use the wrapper [`scripts/render.sh`](scripts/render.sh):
+  ```bash
+  ./scripts/render.sh status     # latest deploy status + live URL
+  ./scripts/render.sh deploy     # trigger a deploy
+  ./scripts/render.sh logs 100   # recent log lines
+  ./scripts/render.sh token      # print the API_TOKEN (to paste into ⚙)
+  ./scripts/render.sh url|open|env
+  ```
+  Override the service name with `RENDER_SERVICE=...` if you rename it. Raw API: `https://api.render.com/v1/`, `Authorization: Bearer $RENDER_API_KEY`.
+
 ## Good to know (free tier)
 - **Cold starts:** the free web service spins down after ~15 min idle; the first request after that takes ~30–60s. Upgrade the service plan to keep it warm.
 - **Free Postgres expires** ~90 days after creation (Render policy). Upgrade the DB plan before then, or you'll lose data. Your **Export day** files are a manual backup in the meantime.
