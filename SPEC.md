@@ -152,7 +152,7 @@ Behavioral contracts the test suite verifies.
 | **Time parsing is explicit** | Ambiguous time strings (e.g. `"3:00"` without AM/PM) are rejected, not guessed. |
 | **startTime survives structural moves** | Moving an item to a new division or nesting it does not clear its `startTime`. Only `moveItemToHolding` clears it. |
 | **Empty item + Backspace = delete** | An item with no text is deleted on Backspace, and focus moves to the previous item. |
-| **Enter splits or creates** | Enter at end = new sibling below. Enter mid-text = split at cursor. New sibling inherits the current item's type (task→task, note→note). Exception: Enter in a block header creates a task child. |
+| **Enter splits or creates** | Enter at end = new sibling below. Enter mid-text = split at cursor. Enter at start of a non-empty item = new empty sibling above (`createBefore`), pushing the current item and its children down. New sibling inherits the current item's type (task→task, note→note). Exception: Enter in a block header creates a task child. |
 | **Tab is cross-band-blocked** | At the top level of a day, Tab (indent) only works if the item and its preceding sibling share the same `division`. |
 | **Item appears exactly once** | No item ID can appear in both `holdingItems` and any `DayData.items`, or appear in two different days. |
 
