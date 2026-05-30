@@ -20,6 +20,7 @@ import ThemePicker from './components/ThemePicker'
 import SettingsPanel from './components/SettingsPanel'
 import { useTheme } from './hooks/useTheme'
 import { useSettings } from './hooks/useSettings'
+import { isBackendEnabled, getApiToken, setApiToken } from './api/state'
 
 function formatDate(iso: string) {
   const d = new Date(iso + 'T00:00:00')
@@ -463,6 +464,9 @@ export default function App() {
           onChangeDayStartHour={setDayStartHour}
           onDeleteDivision={handleDeleteDivision}
           onClose={() => setSettingsOpen(false)}
+          backendEnabled={isBackendEnabled()}
+          apiToken={getApiToken()}
+          onSaveApiToken={(t) => { setApiToken(t); window.location.reload() }}
         />
       )}
     </div>

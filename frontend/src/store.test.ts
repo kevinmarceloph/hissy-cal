@@ -1,7 +1,17 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useCalendarStore } from './store'
 import type { AppState, CalendarItem } from './types'
+
+// Mock the backend client; default to disabled so existing (local-only) tests are unaffected.
+const apiMock = vi.hoisted(() => ({
+  isBackendEnabled: vi.fn(() => false),
+  fetchState: vi.fn(),
+  saveState: vi.fn(),
+  getApiToken: vi.fn(() => ''),
+  setApiToken: vi.fn(),
+}))
+vi.mock('./api/state', () => apiMock)
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -487,6 +497,66 @@ describe('importDayItems', () => {
     const items = result.current.state.days[TODAY].items
     const allIds = [items[0].id, items[1].id, items[1].children[0].id]
     expect(new Set(allIds).size).toBe(3)
+  })
+})
+
+// ── backend sync (feature-flagged) ────────────────────────────────────────────
+
+const flush = () => act(async () => { await new Promise(r => setTimeout(r, 0)) })
+
+describe('backend sync', () => {
+  beforeEach(() => {
+    apiMock.isBackendEnabled.mockReturnValue(true)
+    apiMock.fetchState.mockReset()
+    apiMock.saveState.mockReset().mockResolvedValue({ updated_at: 't' })
+  })
+  afterEach(() => {
+    apiMock.isBackendEnabled.mockReturnValue(false)
+  })
+
+  it('hydrates state from a GET on mount (selectedDate reset to today)', async () => {
+    const server: AppState = { days: { '2020-01-01': { items: [makeItem('s')] } }, holdingItems: [], selectedDate: '2020-01-01' }
+    apiMock.fetchState.mockResolvedValue({ data: server, updated_at: 't' })
+    const { result } = renderStore()
+    await flush()
+    expect(result.current.state.days['2020-01-01'].items[0].id).toBe('s')
+    expect(result.current.state.selectedDate).toBe(TODAY)
+  })
+
+  it('stays empty (never seeds sampleData) when GET returns null', async () => {
+    apiMock.fetchState.mockResolvedValue({ data: null, updated_at: null })
+    const { result } = renderStore()
+    await flush()
+    expect(result.current.state.days).toEqual({})
+    expect(result.current.state.holdingItems).toEqual([])
+  })
+
+  it('debounces a PUT after a change once hydrated, and still writes localStorage', async () => {
+    apiMock.fetchState.mockResolvedValue({ data: null, updated_at: null })
+    const { result } = renderStore()
+    await flush()
+    await act(async () => { result.current.addHoldingItem('synced') })
+    expect(JSON.parse(localStorage.getItem('hissycal-state-v8')!).holdingItems.some((i: CalendarItem) => i.text === 'synced')).toBe(true)
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })
+    expect(apiMock.saveState).toHaveBeenCalled()
+  })
+
+  it('does NOT PUT before the initial GET resolves', async () => {
+    let resolve!: (v: { data: AppState | null; updated_at: string | null }) => void
+    apiMock.fetchState.mockReturnValue(new Promise(r => { resolve = r }))
+    const { result } = renderStore()
+    await act(async () => { result.current.addHoldingItem('early') })
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })
+    expect(apiMock.saveState).not.toHaveBeenCalled()
+    await act(async () => { resolve({ data: null, updated_at: null }) })
+  })
+
+  it('falls back to the localStorage cache when GET rejects', async () => {
+    seedLocalStorage(initialState({ holdingItems: [makeItem('cached')] }))
+    apiMock.fetchState.mockRejectedValue(new Error('offline'))
+    const { result } = renderStore()
+    await flush()
+    expect(result.current.state.holdingItems[0].id).toBe('cached')
   })
 })
 

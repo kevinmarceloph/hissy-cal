@@ -7,6 +7,10 @@ interface Props {
   onChangeDayStartHour: (hour: number) => void
   onDeleteDivision: (id: string) => void
   onClose: () => void
+  // Backend sync (Phase 9) — only shown when a backend is configured.
+  backendEnabled?: boolean
+  apiToken?: string
+  onSaveApiToken?: (token: string) => void
 }
 
 // Uncontrolled time field: commits on blur/Enter via parseDivisionTime; reverts to the
@@ -31,6 +35,7 @@ function TimeInput({ minutes, onCommit }: { minutes: number; onCommit: (m: numbe
 
 export default function SettingsPanel({
   divisions, dayStartHour, onChangeDivisions, onChangeDayStartHour, onDeleteDivision, onClose,
+  backendEnabled, apiToken, onSaveApiToken,
 }: Props) {
   function update(index: number, patch: Partial<DivisionConfig>) {
     onChangeDivisions(divisions.map((d, i) => (i === index ? { ...d, ...patch } : d)))
@@ -127,6 +132,30 @@ export default function SettingsPanel({
           </select>
           <span className="text-xs text-slate-400">— where the view opens (display only)</span>
         </div>
+
+        {backendEnabled && (
+          <div className="px-5 py-3 border-t border-slate-200">
+            <label className="text-sm text-slate-600 block mb-1">Sync token</label>
+            <div className="flex items-center gap-2">
+              <input
+                type="password"
+                defaultValue={apiToken}
+                aria-label="Sync token"
+                placeholder="Paste your API token"
+                className="flex-1 text-sm px-2 py-1 rounded border border-slate-200 text-slate-700"
+                onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+                onBlur={e => onSaveApiToken?.(e.target.value)}
+              />
+              <button
+                onClick={() => onSaveApiToken?.((document.querySelector('input[aria-label="Sync token"]') as HTMLInputElement)?.value ?? '')}
+                className="text-xs px-3 py-1.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-50"
+              >
+                Save &amp; reload
+              </button>
+            </div>
+            <span className="text-xs text-slate-400">Stored on this device only; reloads to sync.</span>
+          </div>
+        )}
       </div>
     </div>
   )

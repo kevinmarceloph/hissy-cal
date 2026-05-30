@@ -3,6 +3,7 @@ import type { AppState, CalendarItem, Division, DayData, ItemType, DayTemplate }
 import { cloneItemsWithNewIds } from './utils'
 import { sampleData } from './sampleData'
 import { useSettings } from './hooks/useSettings'
+import { isBackendEnabled, fetchState, saveState } from './api/state'
 
 const STORAGE_KEY = 'hissycal-state-v8'
 const DEMO_KEY = 'hissycal-demo-v8'
@@ -38,12 +39,18 @@ function reorderById(items: CalendarItem[], activeId: string, overId: string): C
   return next
 }
 
+function emptyState(): AppState {
+  return { days: {}, holdingItems: [], selectedDate: TODAY }
+}
+
 function loadState(): AppState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) return { ...(JSON.parse(raw) as AppState), selectedDate: TODAY }
   } catch { /* ignore */ }
-  return { ...sampleData, selectedDate: TODAY }
+  // Backend-backed: start empty (server is the source of truth; no sampleData seed).
+  // Local-only dev: seed from sampleData for a populated demo.
+  return isBackendEnabled() ? emptyState() : { ...sampleData, selectedDate: TODAY }
 }
 
 // ── Tree helpers ──────────────────────────────────────────────────────────────
@@ -154,8 +161,30 @@ export function useCalendarStore() {
   const divisionsRef = useRef(divisions)
   divisionsRef.current = divisions
 
+  // Hydrated immediately when local-only; when backend-backed, only after the initial
+  // GET resolves — guards the auto-save effect from PUTting the empty default over real
+  // server data before it loads.
+  const hydratedRef = useRef(!isBackendEnabled())
+  useEffect(() => {
+    if (!isBackendEnabled()) return
+    let cancelled = false
+    fetchState()
+      .then(({ data }) => {
+        // null = clean server: keep current (empty) state; never seed sampleData.
+        if (!cancelled && data) setState({ ...data, selectedDate: TODAY })
+      })
+      .catch(() => { /* offline: keep the localStorage cache */ })
+      .finally(() => { hydratedRef.current = true })
+    return () => { cancelled = true }
+  }, [])
+
+  // Always cache to localStorage; once hydrated and backend-enabled, debounce a PUT.
+  const putTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    if (!isBackendEnabled() || !hydratedRef.current) return
+    if (putTimer.current) clearTimeout(putTimer.current)
+    putTimer.current = setTimeout(() => { saveState(state).catch(() => {}) }, 800)
   }, [state])
 
   const selectedDay: DayData = state.days[state.selectedDate] ?? { items: [] }

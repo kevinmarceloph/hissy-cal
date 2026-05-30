@@ -235,7 +235,9 @@ Stand up a backend and deploy online so HissyCal can be dogfooded for real (data
   - `backend/` Django project (`config/`) + `state` app: `CalendarState` (key/data/updated_at) singleton; `StateView` GET/PUT `/api/state`; `SharedTokenAuthentication` (env `API_TOKEN`, `Authorization: Token`/`X-API-Key`, `hmac.compare_digest`) + `IsAuthenticated`; env-driven settings (dj-database-url → Postgres prod/sqlite dev, WhiteNoise, dist→static/template when built); SPA catch-all.
   - Runs on Python 3.14 / Django 5.2 locally (venv); root `.gitignore` updated.
   - *Verify:* 6 `state` tests (no/wrong token→401, empty→nulls, PUT→GET round-trip, LWW, `X-API-Key`) pass; live `runserver` smoke: 401 without token, PUT returns `updated_at`, GET round-trips the blob.
-- **9-D — Frontend sync wiring (feature-flagged)** ⬜
+- **9-D — Frontend sync wiring (feature-flagged)** ✅
+  - `api/state.ts` (`isBackendEnabled`/`fetchState`/`saveState`/`getApiToken`/`setApiToken`, env read at call time) + `vite-env.d.ts`. Store hydrates from GET on mount (keeps cache on failure/null, never seeds sampleData when backend-enabled) and debounce-PUTs changes once a `hydratedRef` gate clears. Token-entry field added to SettingsPanel (backend-only).
+  - *Verify:* 5 mocked-fetch tests (GET hydrates w/ today reset; null→empty no-sampleData; debounced PUT + localStorage write; no PUT before GET resolves; GET-reject→cache) — full suite 155 green; `vite build` clean; preview confirms local-only mode unaffected. Live backend round-trip is exercised by the 9-E single-service smoke test.
 - **9-E — Render single-service deploy** ⬜
 
 ---
