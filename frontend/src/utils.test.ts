@@ -59,8 +59,8 @@ describe('formatTime', () => {
   it('formats midnight as 12 AM', () => expect(formatTime('00:00')).toBe('12 AM'))
   it('formats noon as 12 PM', () => expect(formatTime('12:00')).toBe('12 PM'))
   it('formats 9 AM (no minutes)', () => expect(formatTime('09:00')).toBe('9 AM'))
-  it('formats 1:30 (no AM/PM suffix when minutes present)', () => expect(formatTime('13:30')).toBe('1:30'))
-  it('formats 11:45 (no AM/PM suffix when minutes present)', () => expect(formatTime('23:45')).toBe('11:45'))
+  it('formats 1:30 PM with suffix when minutes present', () => expect(formatTime('13:30')).toBe('1:30 PM'))
+  it('formats 11:45 PM with suffix when minutes present', () => expect(formatTime('23:45')).toBe('11:45 PM'))
 })
 
 // ── formatTimeCompact ─────────────────────────────────────────────────────────

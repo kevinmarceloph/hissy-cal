@@ -149,7 +149,7 @@ export function parseDivisionTime(s: string): number | null {
 // Formats "HH:MM" as a compact lowercase string: "15:00" → "3pm", "15:30" → "3:30pm"
 export function formatTimeCompact(hhmm: string): string {
   const [h, m] = hhmm.split(':').map(Number)
-  const suffix = h < 12 ? 'AM' : 'PM'
+  const suffix = h < 12 ? 'am' : 'pm'
   const displayH = h % 12 === 0 ? 12 : h % 12
   return m === 0 ? `${displayH}${suffix}` : `${displayH}:${String(m).padStart(2, '0')}${suffix}`
 }
