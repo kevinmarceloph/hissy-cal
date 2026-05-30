@@ -28,8 +28,7 @@
 Process NOTES and FEEDBACK files alongside ongoing doc maintenance. Keep SPEC.md, PLAN.md, CLAUDE.md, and TESTING.md current and consistent.
 
 ### Tasks
-- Process NOTES file: extract actionable items into PLAN.md (Future or active phases) and delete resolved entries
-- Process FEEDBACK file: extract behavioral rules into CLAUDE.md or memory, close out resolved items
+- ✅ **Process NOTES + FEEDBACK files (2026-05-30):** reviewed all seven April 8–9 legacy files against current SPEC/PLAN. Bulk was already implemented (Phases 1–9) or already captured (Tags, backfill, multi-day, item lock, multiple holding areas, "why quit Workflowy"). Six uncaptured ideas folded into Future #20–25 (fuzzy end times, prep/recovery time, actual-end tracking, deadlines, context-list resurfacing, mark-end button); Future #17 (item lock) updated to "movable + locked styling + confirm before move/delete." Three superseded contradictions noted as resolved by design evolution (fixed non-movable outer time categories → user-specified divisions; now-line-replaced-by-highlight → inline now-line kept; zones-bounded-within-division → all-items-loose). All seven files moved to `archive/`.
 - Ensure all four core docs reflect current codebase state
 - Audit codebase against SPEC.md to verify all stated invariants and behaviors are actually implemented
 - Review git commits since last doc update and fold recent Phase 6 work (themes, layout polish, keyboard fixes) into the Completed Phases summary table; retire the Phase 6 section body
@@ -319,7 +318,7 @@ Items in this section are ideas noted during development — not yet planned for
 15. **Date-picker on date click.** Clicking the date label in the header opens a compact calendar/date-picker so users can jump to any date without repeated prev/next clicks.
 
 17. **Item lock — "can't be moved" appointments.** A `locked` boolean on `CalendarItem` marking actual appointments that are fixed in time (e.g. a doctor's visit, a flight). Design questions to resolve before implementing:
-    - *Strictness:* Does a lock hard-block drag-and-drop (drop is rejected), or just warn the user?
+    - *Strictness (decided):* Locked items stay **technically movable** — no hard drop-rejection. Instead they get distinct **"locked" styling** and a **confirmation prompt before any move or delete**. The lock is a guardrail against accidents, not an enforcement mechanism (consistent with the all-items-loose principle).
     - *Unlock flow:* Should moving a locked item require (a) explicitly removing the lock first, (b) a temporary "unlock to move" toggle that auto-relocks on drop, or (c) a hold/long-press gesture that bypasses the lock for a single move?
     - *Visual:* Padlock icon in the bullet area? Distinct border or background tint?
     - *Keyboard:* Lock should be settable/clearable via a keyboard shortcut or prefix syntax (e.g. `🔒 ` or a menu action) to stay consistent with the keyboard-first philosophy.
@@ -328,6 +327,18 @@ Items in this section are ideas noted during development — not yet planned for
 18. **Full Item Menu — all actions keyboard-accessible via context menu.** `ItemMenu` currently only shows type conversion. It should eventually list every action that's available via keyboard shortcut so users don't need to memorise them. Planned entries: set/clear priority, clear time, add child item, add item after, add item before, move up, move down, indent, dedent (disabled when not applicable). This turns `ItemMenu` into a discoverable command palette for a single item.
 
 19. **Beyond-midnight time entry UX.** Currently the only way to express times past midnight is the `25:00`-style notation. Think through alternatives: a toggle or suffix (e.g. `1:00+`, `1am+1`, `next-day`), a second-day indicator on the field, auto-promotion when time wraps past the day boundary, or a "next day" chip in `TimeField`. Goals: discoverable for users who don't know the `25:xx` syntax; unambiguous for graveyard-shift schedules; consistent with how `endTime > 24:00` is stored and displayed.
+
+20. **Fuzzy end times.** An item whose end time is *uncertain* — rendered with the duration line / color fading off toward the bottom rather than terminating at a hard stop. Distinct from a missing `endTime` (no line drawn at all): this is a soft, open-ended finish. Design Qs: how it's stored (a `fuzzyEnd` flag alongside `endTime`?), and how it interacts with conflict detection and the past-stripe logic. *(From the original NOTES vision.)*
+
+21. **Prep / recovery time.** Auto-allocated buffer before and after applicable events (e.g. meetings) — padding the user needs but doesn't want as separate calendar items. Decide: stored as `prepMinutes` / `recoveryMinutes` fields on the item, rendered as a lighter extension of the duration line at each end; whether the buffers participate in conflict detection. *(From the original NOTES vision.)*
+
+22. **Actual-end tracking.** Record when an event *actually* ended vs. its scheduled `endTime` — the 30-minute meeting that was a 5-minute call, or the call that overshot. Satisfying to mark, and feeds future time-tracking/analytics. Distinct from `estimatedMinutes` (#3, a pre-estimate): this is a post-hoc actual. Pairs naturally with the mark-end button (#25).
+
+23. **Deadlines.** A Things-style deadline on an item — when it is *due*, separate from `startTime` (when it's scheduled) and `endTime`. E.g. "write next check" carrying a today-deadline. Surfacing: overdue styling, sort/filter by deadline. Decide its relationship to `priority` and to conflict detection. *(From the original NOTES — the Holding-Area "Things deadline" note.)*
+
+24. **Context-list resurfacing.** GTD-style: activating a context (e.g. "housework") resurfaces that context's *unfinished* items from prior days into today, in a dimension separate from divisions/time. Goes beyond the static GTD context lists in [Long-term Milestones](#long-term-product-milestones) — the mechanic is that incomplete items follow you forward until done. Design Qs: is "context" a tag (Phase 8) or its own axis; how resurfacing interacts with backfill / akrasic-bankruptcy. *(From the original NOTES "Modes" vision.)*
+
+25. **Mark-end button for detail-less blocks.** For blocks like Sleep or Driving that don't need typed times, a one-tap "end now" button that stamps the actual end (ties into actual-end tracking #22). Natural fit for OS integration — Apple Focus modes could trigger it automatically (see [Vision](#vision)). *(From the original NOTES vision.)*
 
 ---
 
