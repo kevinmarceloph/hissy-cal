@@ -1,6 +1,6 @@
 # HissyCal — Implementation Plan
 
-> Last updated: 2026-05-30
+> Last updated: 2026-06-10
 
 ## Completed Phases
 
@@ -478,6 +478,101 @@ TBD as scope is set.
 
 ---
 
+## Phase 14 — Per-Day Division Config *(planned)*
+
+### Goal
+Make day divisions customizable **per day**. The Settings division list becomes a *template* —
+the starting point for days that haven't been customized — instead of one global config. Editing
+Settings applies **prospectively only**: today and previous dates keep the divisions they had, and
+future dates that were already individually edited keep theirs. In the day view, each division
+header shows its **start–end window on the right** (the current-time clock moves to the left of
+it), editable **in-place on click** — same interaction as item start/end times.
+
+*Resolves Future #9 (division config versioning): per-day **snapshots** with copy-on-write, not a
+global config history.*
+
+### Data model
+- `DayData.divisions?: DivisionConfig[]` — a per-day snapshot. **Absent ⇒ the day "tracks" the
+  Settings default** (the common case; most days never get a snapshot).
+- `effectiveDivisions(day: DayData | undefined, settingsDivisions): DivisionConfig[]` helper in
+  `utils.ts` — `day?.divisions ?? settingsDivisions`. Every divisions consumer goes through this.
+- **Copy-on-write snapshot triggers:**
+  1. **Per-day edit** — committing an in-place window edit writes the day's full effective list
+     (with the change applied) into `day.divisions`. From then on that day is frozen.
+  2. **Settings edit** — before applying a divisions change in Settings, stamp the *outgoing*
+     config into **today + every materialized past day** that lacks a snapshot. Future
+     snapshot-less days keep tracking the new default; snapshotted days are untouched.
+- **Sync & storage ride free:** `DayData` already lives inside the synced document's `days` and
+  the localStorage blob — an optional field needs **no storage-key bump, no migration, no backend
+  change**, and participates in the existing 409 conflict flow. Snapshots are content, not
+  view-state (`stripViewState` untouched).
+- *Accepted edge:* past dates that were never materialized (no `DayData` — no items ever) have
+  nothing to stamp; navigating to one shows the current default. No content can be misplaced by
+  this, since those days are empty.
+
+### Division-delete semantics change
+`clearDivisionEverywhere(id)` currently strips the deleted division's id from **all** days. With
+per-day freezing, deleting in Settings becomes prospective too: snapshot today/past first (they
+keep the division *and* its items' band placement), then strip the id only from **tracking
+(snapshot-less) days + holding items**. Items referencing the deleted id on a tracking future day
+fall to Anytime via the existing unknown-id safety net.
+
+### Header UI
+- Each division header gains its window on the right: `6:00–12:00` (compact format; extended
+  past-midnight windows display in the `25:00` notation, matching Settings).
+- The live red clock on the **current** division moves to the **left** of the window text.
+- Clicking the window swaps it for a small input pre-filled with `06:00-12:00` — commit on
+  Enter/blur, Escape cancels, invalid input reverts (the `TimeField` interaction). Parsing uses
+  the strict `parseDivisionTime` on both sides (24-hour + extended `24:00`–`30:00`; **no am/pm**),
+  so this is a sibling component (`DivisionTimeField` or similar), not a reuse of `TimeField`'s
+  `parseTimeString` pipeline.
+- Commit calls a new store action (`setDayDivisionWindow(divisionId, startMinutes, endMinutes)`)
+  on the selected date, with the copy-on-write snapshot above.
+- **No auto-adjust of neighbors** — overlapping/gapped windows are allowed, same as the Settings
+  panel today.
+- **Scope: windows only.** Per-day rename/recolor/reorder/add/delete stays out — Settings remains
+  the structural editor. (The snapshot model already supports richer per-day edits later.)
+
+### Integration points (all switch to the effective list for the relevant date)
+- `store.ts` — `moveItemSibling`'s `BAND_ORDER` (currently `divisionsRef`) must use the selected
+  day's effective divisions; new actions `setDayDivisionWindow` + the settings-edit stamping
+  action (e.g. `snapshotDivisionsThroughToday(config)`).
+- `App.tsx` — `DIVISION_IDS`, `flatDayOrder(selectedDayItems, …)`, the `divisions` prop to
+  `DayView`, and the Settings save path (stamp before `setDivisions`; rework `onDeleteDivision`).
+- `DayView.tsx` — band rendering + day-start scroll use the passed effective list (mechanical).
+- `RescheduleModal.tsx` — division picker should list the **target date's** effective divisions
+  (today's section uses today's effective list).
+
+### Sub-steps
+- **14-A — Model + resolution:** `DayData.divisions?`, `effectiveDivisions`, thread the effective
+  list through store/App/DayView/RescheduleModal. No UI change yet; tests for resolution +
+  `BAND_ORDER` following a per-day config.
+- **14-B — Prospective Settings semantics:** stamping action on Settings divisions change;
+  scoped division-delete (tracking days + holding only); tests for today/past frozen, future
+  tracking, edited-future-day untouched, delete keeps past bands.
+- **14-C — Header UI:** window display + clock reposition + in-place edit component +
+  `setDayDivisionWindow`; component tests (display, commit, revert, escape) + store tests
+  (copy-on-write snapshot on first edit).
+- **14-D — Docs:** SPEC.md (data model + invariants: "division config is per-day; Settings is the
+  template for un-edited days"), TESTING.md use case, verification below.
+
+### Verification
+1. Edit a division window on today → header shows the new window; Settings panel unchanged;
+   other days unchanged. Reload → persists.
+2. Change divisions in Settings → today and a materialized past day keep their old config; an
+   untouched future day and brand-new days show the new config.
+3. Per-day-edit a future day, then change Settings → that day keeps its edited config.
+4. Delete a division in Settings → today's items keep their band; items in that band on an
+   untouched future day fall to Anytime.
+5. Clock renders left of the window on the current division; click-to-edit commits on
+   Enter/blur, cancels on Escape, reverts on invalid input; extended `25:00`-style windows
+   round-trip.
+6. Keyboard cross-band move (`Cmd+Shift+↑↓`) follows the *day's* division order on a
+   snapshotted day.
+7. Backend round-trip: per-day snapshot syncs to a second device.
+
+---
+
 ## Long-term Product Milestones
 
 | Milestone | Summary |
@@ -529,7 +624,7 @@ Items in this section are ideas noted during development — not yet planned for
 
 8. **Better interface to edit item's start/end dates.** Current `TimeField` is functional but could be improved — scope in a dedicated editing phase.
 
-9. **Are user-configurable Day Divisions versioned?** Any edits to division config should not retroactively affect previous dates. Decide whether division configs are per-day snapshots or global with a history.
+9. **Are user-configurable Day Divisions versioned?** ~~Any edits to division config should not retroactively affect previous dates. Decide whether division configs are per-day snapshots or global with a history.~~ *Resolved — Phase 14 ships per-day snapshots (copy-on-write), with the Settings list as the template for un-edited days.*
 
 10. **Phase 6b — Left column cleanup.** Menu on hover (also change item type) and/or expand/collapse icon; merge start/end into original start time (audit `TimeField`, `ItemRow`, `DurationLine` for specific component names); combine nested times to the left; vertical lines. *(Partly done 2026-06-10: start/end now render as a combined range pinned to the row's right edge; the left column shrank to a narrow `⋯`-menu gutter — `MENU_COL_WIDTH`; keyboard nav flipped to match — `→`-at-text-end enters the time field, `←`-at-time-start returns to text (`TimeField.onNavigateBack`). Remaining: menu-changes-type, "combine nested times".)*
 
