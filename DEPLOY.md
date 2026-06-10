@@ -1,6 +1,6 @@
 # Deploying HissyCal to Render
 
-> **Already deployed & live:** https://hissycal.onrender.com — service `srv-d8d3edcm0tmc73dgj37g`, auto-deploys on push to `main`. The checklist below is the from-scratch reference; for day-to-day use [`scripts/render.sh`](scripts/render.sh) (`status` / `deploy` / `logs` / `token`).
+> **Already deployed & live:** https://hissycal.onrender.com — service `srv-d8d3edcm0tmc73dgj37g`, auto-deploys on push to `main`. The checklist below is the from-scratch reference; for day-to-day use the **Render CLI** (`render` — see [Day-to-day ops](#day-to-day-ops) below and [CLAUDE.md](CLAUDE.md#deployment--ops)).
 
 A single Render web service runs Django, which serves both the built SPA (via WhiteNoise) and the `/api` endpoints, backed by managed Postgres. One origin, no CORS, one deploy. Everything is described by [`render.yaml`](render.yaml) — you mostly click "Apply".
 
@@ -46,24 +46,19 @@ Then it starts: `gunicorn config.wsgi --chdir backend --bind 0.0.0.0:$PORT`.
 ## Updating
 - [ ] Push to `main` → Render auto-deploys (build + migrate + restart). No manual step.
 
-## Managing via the Render API (optional)
+## Day-to-day ops
 
-For driving deploys/logs/env from the terminal instead of the dashboard.
+Drive deploys/logs from the terminal with the official **Render CLI** instead of the dashboard.
 
-- [ ] Render → avatar → **Account Settings** → **API Keys** → **Create API Key** → copy it.
-- [ ] Export it where your shell will load it. Use **`~/.zshenv`** (sourced by *all* zsh shells, including non-interactive ones) rather than `~/.zshrc` (interactive only):
+- [ ] Install: `brew install render-oss/render/render` (or see https://render.com/docs/cli).
+- [ ] Authenticate once: `render login` (browser device flow), then set the workspace: `render workspace set tea-d8d3cte8bjmc739o3clg --confirm` ("K's workspace").
+- [ ] **Always pass `-o text` (or `json`) and `--confirm`** — without a TTY the CLI panics trying to start interactive mode. Common commands (service `srv-d8d3edcm0tmc73dgj37g`):
   ```bash
-  echo 'export RENDER_API_KEY=rnd_xxxxxxxx' >> ~/.zshenv
+  render deploys list srv-d8d3edcm0tmc73dgj37g -o text --confirm | head   # status of recent deploys
+  render logs -r srv-d8d3edcm0tmc73dgj37g --limit 100 -o text --confirm   # recent logs
+  render deploys create srv-d8d3edcm0tmc73dgj37g --wait --confirm -o text # manual deploy + wait (normally just push to main)
   ```
-- [ ] Use the wrapper [`scripts/render.sh`](scripts/render.sh):
-  ```bash
-  ./scripts/render.sh status     # latest deploy status + live URL
-  ./scripts/render.sh deploy     # trigger a deploy
-  ./scripts/render.sh logs 100   # recent log lines
-  ./scripts/render.sh token      # print the API_TOKEN (to paste into ⚙)
-  ./scripts/render.sh url|open|env
-  ```
-  Override the service name with `RENDER_SERVICE=...` if you rename it. Raw API: `https://api.render.com/v1/`, `Authorization: Bearer $RENDER_API_KEY`.
+  See [CLAUDE.md → Deployment & ops](CLAUDE.md#deployment--ops) for a watch-until-live poll loop. Inspecting/setting service env vars (e.g. `API_TOKEN`) is dashboard- or raw-API-only (`https://api.render.com/v1/`, `Authorization: Bearer <key>`).
 
 ## Good to know (free tier)
 - **Cold starts:** the free web service spins down after ~15 min idle; the first request after that takes ~30–60s. Upgrade the service plan to keep it warm.

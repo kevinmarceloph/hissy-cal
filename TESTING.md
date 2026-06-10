@@ -103,12 +103,24 @@ Cmd+Enter or click bullet marks item done. Click again resets to todo.
 A third completion state, `doing`, sits between `todo` and `done`. It is set three ways: right-click or middle-click the checkbox, the item-menu state picker (Todo / Doing / Done), or the inline `[.] ` prefix.
 
 **Acceptance criteria:**
-- Right-click or middle-click on a task checkbox toggles `doing` ⇄ `todo` (does not call `toggleDone`); a selection being active suppresses it (the bullet toggles selection instead)
-- A `doing` item's checkbox shows a small filled dot and an accent-colored border; the text is **not** struck through or dimmed (it is not done)
-- The item menu shows a Todo / Doing / Done state picker (replacing the old Complete/Uncomplete row); the current state is highlighted; choosing one calls `setItemState(id, state)` directly
+- Right-click or middle-click on a task checkbox (a note's dash, or a block's accent line) toggles `doing` ⇄ `todo` (does not call `toggleDone`); a selection being active suppresses it (the bullet toggles selection instead)
+- A `doing` task's checkbox shows a small filled dot and an accent-colored border; a `doing` note renders its dash as `•`; a `doing` block shows a dot on its accent line at the header. The text is **not** struck through or dimmed (it is not done)
+- The item menu shows a Todo / Doing / Done state picker (replacing the old Complete/Uncomplete row); the current state is highlighted; choosing one calls `setItemState(id, state)` directly — for all item types incl. blocks
 - Typing `[.] ` at the start of an item's text converts it to a task and marks it `doing` (`stripPrefix` → `markDoing`), mirroring `[x] ` (done) and `[ ] ` (todo)
 - `setItemState(id, state)` sets any state directly, on day, holding, and nested items
-- **Test type:** Store unit test for `setItemState`; `utils.test.ts` for the `[.] ` prefix; `ItemRow.test.tsx` for right-click / middle-click toggling and selection suppression
+- **Test type:** Store unit test for `setItemState`; `utils.test.ts` for the `[.] ` prefix; `ItemRow.test.tsx` / `BlockItem.test.tsx` for right-click / middle-click toggling and selection suppression
+
+### UC-10c: Block parity with tasks/notes
+Blocks share most task/note behaviors. The block's **vertical accent line is its bullet**.
+
+**Acceptance criteria:**
+- **Accent-line bullet:** left-click toggles done, right/middle-click toggles `doing`, and in select mode it toggles selection. A selected block's line turns indigo and the block gets a ringed outline.
+- **Multi-select:** blocks can be selected (accent line + the menu "Select multiple", which is no longer hidden for blocks); Shift-click ranges include blocks.
+- **Priority:** `! `/`!! `/`!!! `/`0! ` prefix in the block header sets priority (`onSetPriority`) and renders a badge, matching tasks.
+- **Collapse/expand:** the header icon slot shows a chevron (children present) / add-child (no children) toggle; children render only when `expanded`. `convertItemType(id, 'block')` forces `expanded: true` so a converted task's children stay visible.
+- **Backspace on an empty block** deletes it (focus moves to the previous item); **committing an empty time field** clears the block's time (`onClear` → `clearItemTime`).
+- Deliberate non-parity (unchanged): `Enter` adds a child (not a sibling), no Enter-at-start-above, no Backspace-merge.
+- **Test type:** `BlockItem.test.tsx` (accent-line left/right/middle-click, select-mode, collapse hides children + expand affordance, priority badge, Backspace-on-empty delete); `store.test.ts` (`convertItemType` → block sets `expanded`); `ItemMenu.test.tsx` ("Select multiple" offered for blocks); browser-verified end-to-end.
 
 ### UC-11: Time entry via prefix
 Typing `3pm `, `3pm-9pm `, or `- 9pm ` at the start of an item's text field auto-extracts the time.
@@ -207,24 +219,24 @@ The item menu's bottom row (red, below a divider) deletes the item immediately, 
 Select several items (menu "Select multiple" + bullet toggles, or Shift/Ctrl-click while editing) and move them all to the Inbox or to Today from any selected item's menu.
 
 **Acceptance criteria:**
-- "Select multiple" in the item menu selects that item; the row is hidden for blocks and for already-selected items.
-- While the selection is non-empty, clicking any task/note **bullet** toggles its selection instead of toggling done; the mode exits when the last item is unselected (bullets revert to toggle-done) — no separate unselect-all control.
-- While editing an item, **Shift-click** on another item's text selects the inclusive range between them in flat visual order (day then Inbox; blocks skipped); **Ctrl/Cmd-click** selects the edited item + clicked item. Neither starts editing the clicked item.
+- "Select multiple" in the item menu selects that item; the row is hidden only for already-selected items (it is now offered for blocks too — their accent line is the selection bullet).
+- While the selection is non-empty, clicking any task/note **bullet** (or a block's **accent line**) toggles its selection instead of toggling done; the mode exits when the last item is unselected (bullets revert to toggle-done) — no separate unselect-all control.
+- While editing an item, **Shift-click** on another item's text selects the inclusive range between them in flat visual order (day then Inbox; **blocks included**); **Ctrl/Cmd-click** selects the edited item + clicked item. Neither starts editing the clicked item.
 - In a selected item's menu, the move row reads **"Move N items to Inbox/Today"** (plain label when N=1) and runs `moveItemsToHolding` / `rescheduleItems` on the whole selection in visual order; the selection clears afterwards.
 - `moveItemsToHolding` clears `startTime`/`division` on every moved item and appends in order; `rescheduleItems` lands items on the date (Anytime unless a division is given), preserving `startTime`. A selected child whose selected parent is also moved travels with the parent (no duplication). Unknown ids are skipped; all-unknown is a state no-op.
 - The ⋯ menu button renders on gutter-less rows (the Inbox) so the action is reachable there.
 - **Test type:** Store unit tests (`moveItemsToHolding`, `rescheduleItems`), utils (`rangeBetween`), component (`ItemMenu.test.tsx` labels/visibility/routing, `ItemRow.test.tsx` bullet mode + modifier-click); browser-verified end-to-end.
 
-### UC-22: iOS keyboard autocapitalizes new items
-On iOS Safari, pressing `Enter` to create a new item should leave the keyboard auto-capitalizing the first letter (shift armed), the same as when you first tap into an empty item.
+### UC-22: First letter of a new item is auto-capitalized
+On iOS Safari, pressing `Enter` to create a new item leaves the keyboard lowercase (it doesn't auto-capitalize a programmatically focused new field). Rather than coax the keyboard (no DOM trick works — see below), the first letter of the typed text is capitalized in JS, so the *result* matches what auto-capitalization would produce.
 
 **Acceptance criteria:**
-- Every inline editing input (task/note row, block header, Inbox "New item…") declares `autoCapitalize="sentences"`.
-- When a new empty item is focused programmatically (e.g. `Enter` creates a sibling/child), the focus effect re-arms the iOS shift key via `reArmIosAutocapitalize` — `blur()` then immediate `focus()` in the same tick, forcing a fresh WebKit input session; an input that already has text is left untouched.
-- The programmatic `blur()` must **not** commit text or exit edit mode: each component guards its `commitEdit`/onBlur with an `isReArmingRef` flag (verified by a test where `focusedItemId === item.id` so an unguarded blur would call `onEditingChange(false)`).
-- (Rejected approaches: toggling the `autocapitalize` attribute off→sentences mid-session — WebKit doesn't re-query it; `execCommand` insert+delete — no effect on the keyboard shift state.)
-- **Manual (device) check:** on an iPhone, type an item, press `Enter`, and confirm the keyboard's shift key is armed (first letter of the new item capitalizes) without having to type-and-delete a character first, and that the keyboard does **not** visibly dismiss/re-present.
-- **Test type:** Component test (`ItemRow.test.tsx` — attribute present, empty input blurs+refocuses, guarded onBlur doesn't exit edit mode, non-empty input untouched); browser-verified manually on iOS.
+- `autoCapitalizeFirst(prev, next)` uppercases the first letter only on the empty→non-empty transition: `('', 'hello') → 'Hello'`, but `('I', 'iPhone') → 'iPhone'` and `('Hello', 'hello world') → 'hello world'`. Only lowercase letters are touched — leading prefixes (`- `, `3pm `), digits, and already-capital text pass through.
+- Applied in the `onChange` of every text input: `ItemRow` and `BlockItem` header (tracking `prev` in a `prevTextRef`), and the controlled Inbox add row (using its `newText` state).
+- Remedy for a deliberately lowercase first letter (e.g. "iPhone"): type the word, then fix the first letter — it is never re-capitalized after the first character. (A single lowercase character is the one case you can't get, matching the real keyboard.)
+- Every inline editing input still declares `autoCapitalize="sentences"` so non-iOS keyboards behave natively.
+- (Rejected approaches, all confirmed not to move the iOS keyboard's shift state: toggling the `autocapitalize` attribute off→sentences mid-session; `execCommand` insert+delete; `blur()`+immediate `focus()` — iOS coalesced it to a no-op.)
+- **Test type:** Unit (`utils.test.ts` — `autoCapitalizeFirst` transitions/edge cases), component (`ItemRow.test.tsx` — first char of empty item uppercased, non-empty untouched, "iPhone" correction sticks); browser-verified in the dev preview and manually on iOS.
 
 ### UC-23: Right-aligned item times
 Each item's `startTime`/`endTime` render as a combined label pinned to the **right edge** of the row, mirroring the division header's right-aligned clock. The left column is a narrow gutter holding only the `⋯` menu.
@@ -234,6 +246,7 @@ Each item's `startTime`/`endTime` render as a combined label pinned to the **rig
 - The right-side label aligns horizontally with the division header's live clock time. Bullet/text start near the left edge; the block accent bar and connector lines still align with child bullets (`MENU_COL_WIDTH` is the single source of the left-column width across `ItemRow`, `BlockItem`, `CalendarItem`, `AddItemRow`).
 - Clicking the right-side time edits it inline; committing updates the label; clearing returns the hover clock button.
 - **Keyboard nav follows the layout:** `→` at the end of the text/title jumps into the time field; `←` at the start of the time field commits and returns focus to the text (caret at the text's end). The field's entry select-all does not count as "at the start" (so a single `←` doesn't bounce straight back out). Mid-text `→` and mid-time `←` behave as normal caret motion.
+- **Returning always lands focus on the text**, even though focusing the time field blurs the text input and exits edit mode (unmounting it): the back-nav re-enters editing via `onFocusItem(item.id, end)` when the text input is gone, and focuses it directly when it is still mounted. Regression-tested in `ItemRow.test.tsx` ("navigate-back from time re-enters text editing").
 - Inbox (holding) rows are unchanged — no time column, `⋯` menu still reachable.
 - **Test type:** Component (`ItemRow.test.tsx` range / start-only / "Set time" affordance / `→`-at-end opens time; `TimeField.test.tsx` `←`-at-start navigates back, select-all does not); browser-verified end-to-end (timed task, block with range, inline edit, keyboard round-trip, Inbox).
 
