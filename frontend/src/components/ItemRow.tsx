@@ -62,6 +62,7 @@ export default function ItemRow({
   const [wantsToEditTime, setWantsToEditTime] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [rescheduleOpen, setRescheduleOpen] = useState(false)
+  const menuAnchorRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const timeFieldRef = useRef<TimeFieldHandle>(null)
   // Set to true before a sibling-move to prevent onBlur from clearing focus during re-mount.
@@ -262,7 +263,7 @@ export default function ItemRow({
   // Rendered inside the time gutter when shown, or standalone in gutter-less rows
   // (the Inbox) so the item menu stays reachable everywhere.
   const menuButton = (
-    <div className="relative flex-shrink-0 opacity-0 group-hover/row:opacity-100 transition-opacity" style={{ width: 20 }}>
+    <div ref={menuAnchorRef} className="relative flex-shrink-0 opacity-0 group-hover/row:opacity-100 transition-opacity" style={{ width: 20 }}>
       <button
         onPointerDown={e => e.stopPropagation()}
         onClick={e => { e.stopPropagation(); setMenuOpen(v => !v) }}
@@ -274,7 +275,7 @@ export default function ItemRow({
           <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
         </svg>
       </button>
-      {menuOpen && <ItemMenu item={item} area={area} onClose={() => setMenuOpen(false)} onReschedule={() => setRescheduleOpen(true)} />}
+      {menuOpen && <ItemMenu item={item} area={area} anchorRef={menuAnchorRef} onClose={() => setMenuOpen(false)} onReschedule={() => setRescheduleOpen(true)} />}
     </div>
   )
 

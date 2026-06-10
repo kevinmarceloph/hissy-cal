@@ -45,6 +45,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
   // click doesn't also enter edit mode (mirrors ItemRow).
   const modifierSelectRef = useRef(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const menuAnchorRef = useRef<HTMLDivElement>(null)
   const [rescheduleOpen, setRescheduleOpen] = useState(false)
   const [wantsToEditTime, setWantsToEditTime] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -229,7 +230,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
       <div className="group/row flex items-center min-w-0 py-1.5" style={isCurrent ? { backgroundColor: `${color}30` } : undefined}>
         {/* Narrow left column — holds only the ⋯ menu (time moved to the right edge) */}
         <div className="relative flex-shrink-0 flex items-center justify-end" style={{ width: MENU_COL_WIDTH }}>
-          <div className="relative flex-shrink-0 opacity-0 group-hover/row:opacity-100 transition-opacity" style={{ width: 20 }}>
+          <div ref={menuAnchorRef} className="relative flex-shrink-0 opacity-0 group-hover/row:opacity-100 transition-opacity" style={{ width: 20 }}>
             <button
               onPointerDown={e => e.stopPropagation()}
               onClick={e => { e.stopPropagation(); setMenuOpen(v => !v) }}
@@ -241,7 +242,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                 <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
               </svg>
             </button>
-            {menuOpen && <ItemMenu item={item} area={area} onClose={() => setMenuOpen(false)} onReschedule={() => setRescheduleOpen(true)} />}
+            {menuOpen && <ItemMenu item={item} area={area} anchorRef={menuAnchorRef} onClose={() => setMenuOpen(false)} onReschedule={() => setRescheduleOpen(true)} />}
           </div>
         </div>
 

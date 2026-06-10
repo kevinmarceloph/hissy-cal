@@ -171,6 +171,8 @@ The keyboard is the primary editing surface (the app is a bullet-list editor fir
 
 The hover ⋯ menu (`ItemMenu`) is the discoverable, mouse-driven path to the same actions the keyboard exposes. Today they overlap only partially; keeping them in sync is the design intent. When an action is added to one surface, mirror it on the other (or note why it is deliberately single-surface).
 
+The menu is **portaled to `<body>`** and positioned `fixed` against its trigger's rect (passed in as `anchorRef`), opening downward and flipping up only when there's no room below. Portaling is required, not cosmetic: the soft theme's `[data-theme="soft"] .past-division { filter: … }` establishes a CSS stacking context, so an in-flow `absolute` menu inside a past division was clipped under the divisions below it — its lower rows (down to Delete) became unclickable. A `body`-level portal escapes every ancestor stacking context. The menu closes on any scroll (it's `fixed`, so it would otherwise strand) and on outside `mousedown` (clicks on the anchor are ignored so the trigger's own toggle isn't double-fired).
+
 | Action | Keyboard | Item Menu |
 |---|---|---|
 | Change type (task / note / block) | `# ` / `- ` / `* ` / `[ ] ` / `[.] ` / `[x] ` prefix | Type picker ✓ |
