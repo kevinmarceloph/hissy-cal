@@ -39,11 +39,60 @@ class StateApiTests(APITestCase):
         got = self.client.get("/api/state")
         self.assertEqual(got.data["data"], SAMPLE)
 
-    def test_put_is_last_write_wins_single_row(self):
+    def test_first_put_on_empty_succeeds_without_base(self):
+        self.auth()
+        # No row yet → nothing to conflict with, so a base-less PUT is allowed.
+        res = self.client.put("/api/state", {"data": {"v": 1}}, format="json")
+        self.assertEqual(res.status_code, 200)
+
+    def test_put_with_matching_base_succeeds(self):
+        self.auth()
+        first = self.client.put("/api/state", {"data": {"v": 1}}, format="json")
+        base = first.data["updated_at"]
+        second = self.client.put(
+            "/api/state", {"data": {"v": 2}, "base_updated_at": base}, format="json"
+        )
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(self.client.get("/api/state").data["data"], {"v": 2})
+
+    def test_stale_put_is_409_and_returns_current_state(self):
+        self.auth()
+        first = self.client.put("/api/state", {"data": {"v": 1}}, format="json")
+        stale_base = first.data["updated_at"]
+        # Another device advances the row past stale_base.
+        self.client.put(
+            "/api/state", {"data": {"v": 2}, "base_updated_at": stale_base}, format="json"
+        )
+        # The first device, still on stale_base, must be rejected — not clobber {"v": 2}.
+        res = self.client.put(
+            "/api/state", {"data": {"v": 3}, "base_updated_at": stale_base}, format="json"
+        )
+        self.assertEqual(res.status_code, 409)
+        self.assertEqual(res.data["data"], {"v": 2})
+        self.assertEqual(self.client.get("/api/state").data["data"], {"v": 2})
+
+    def test_baseless_put_when_row_exists_is_409(self):
         self.auth()
         self.client.put("/api/state", {"data": {"v": 1}}, format="json")
-        self.client.put("/api/state", {"data": {"v": 2}}, format="json")
-        self.assertEqual(self.client.get("/api/state").data["data"], {"v": 2})
+        # A client that never synced (no base) must not stomp existing server state.
+        res = self.client.put("/api/state", {"data": {"v": 2}}, format="json")
+        self.assertEqual(res.status_code, 409)
+
+    def test_force_put_overwrites_despite_stale_base(self):
+        self.auth()
+        first = self.client.put("/api/state", {"data": {"v": 1}}, format="json")
+        stale_base = first.data["updated_at"]
+        self.client.put(
+            "/api/state", {"data": {"v": 2}, "base_updated_at": stale_base}, format="json"
+        )
+        # "Keep mine": force bypasses the check and overwrites.
+        res = self.client.put(
+            "/api/state",
+            {"data": {"v": 3}, "base_updated_at": stale_base, "force": True},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(self.client.get("/api/state").data["data"], {"v": 3})
 
     def test_x_api_key_header_is_accepted(self):
         self.client.credentials(HTTP_X_API_KEY=TOKEN)

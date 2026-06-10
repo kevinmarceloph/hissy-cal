@@ -67,6 +67,9 @@ export default function App() {
     importDayItems,
     refresh,
     refreshing,
+    conflict,
+    resolveConflictLoadLatest,
+    resolveConflictKeepMine,
   } = useCalendarStore()
 
 
@@ -457,6 +460,30 @@ export default function App() {
           )}
         </div>
       </header>
+
+      {/* Conflict banner: another device wrote in between, so auto-save is paused. */}
+      {conflict && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 sm:px-4 py-2 bg-amber-50 border-b border-amber-300 text-sm text-amber-900 flex-shrink-0">
+          <span className="font-medium">This calendar was changed on another device.</span>
+          <span className="text-amber-800">Saving is paused so your two versions don't overwrite each other.</span>
+          <div className="flex items-center gap-2 ml-auto">
+            <button
+              onClick={resolveConflictLoadLatest}
+              className="px-2.5 py-1 rounded-md border border-amber-400 bg-white text-amber-900 hover:bg-amber-100 font-medium"
+              title="Discard this device's unsaved edits and load the latest from the server"
+            >
+              Load latest
+            </button>
+            <button
+              onClick={resolveConflictKeepMine}
+              className="px-2.5 py-1 rounded-md bg-amber-600 text-white hover:bg-amber-700 font-medium"
+              title="Overwrite the server with this device's version"
+            >
+              Keep mine
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main layout */}
       <div className="flex flex-1 overflow-hidden">

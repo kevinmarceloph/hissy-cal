@@ -10,6 +10,14 @@ const apiMock = vi.hoisted(() => ({
   saveState: vi.fn(),
   getApiToken: vi.fn(() => ''),
   setApiToken: vi.fn(),
+  SaveConflictError: class SaveConflictError extends Error {
+    server: { data: AppState | null; updated_at: string | null }
+    constructor(server: { data: AppState | null; updated_at: string | null }) {
+      super('saveState conflict')
+      this.name = 'SaveConflictError'
+      this.server = server
+    }
+  },
 }))
 vi.mock('./api/state', () => apiMock)
 
@@ -766,6 +774,62 @@ describe('backend sync', () => {
     })
     await flush()
     expect(apiMock.fetchState).toHaveBeenCalled()
+  })
+
+  it('sends the last-seen server timestamp as the PUT base', async () => {
+    apiMock.fetchState.mockResolvedValue({ data: null, updated_at: 't0' })
+    const { result } = renderStore()
+    await flush()
+    await act(async () => { result.current.addHoldingItem('x') })
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })
+    expect(apiMock.saveState).toHaveBeenLastCalledWith(expect.anything(), 't0')
+  })
+
+  it('surfaces a conflict and pauses auto-save when a PUT is rejected', async () => {
+    apiMock.fetchState.mockResolvedValue({ data: null, updated_at: 't0' })
+    const server: AppState = { days: {}, holdingItems: [makeItem('theirs')], selectedDate: TODAY }
+    apiMock.saveState.mockRejectedValueOnce(new apiMock.SaveConflictError({ data: server, updated_at: 't1' }))
+    const { result } = renderStore()
+    await flush()
+    await act(async () => { result.current.addHoldingItem('mine') })
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })
+    expect(result.current.conflict).not.toBeNull()
+
+    // Auto-save is paused: a further edit does not trigger another PUT.
+    apiMock.saveState.mockClear()
+    await act(async () => { result.current.addHoldingItem('more') })
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })
+    expect(apiMock.saveState).not.toHaveBeenCalled()
+  })
+
+  it('"load latest" adopts the server copy and clears the conflict', async () => {
+    apiMock.fetchState.mockResolvedValue({ data: null, updated_at: 't0' })
+    const server: AppState = { days: {}, holdingItems: [makeItem('theirs')], selectedDate: TODAY }
+    apiMock.saveState.mockRejectedValueOnce(new apiMock.SaveConflictError({ data: server, updated_at: 't1' }))
+    const { result } = renderStore()
+    await flush()
+    await act(async () => { result.current.addHoldingItem('mine') })
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })
+
+    await act(async () => { result.current.resolveConflictLoadLatest() })
+    expect(result.current.conflict).toBeNull()
+    expect(result.current.state.holdingItems.map(i => i.id)).toEqual(['theirs'])
+  })
+
+  it('"keep mine" force-saves local state and clears the conflict', async () => {
+    apiMock.fetchState.mockResolvedValue({ data: null, updated_at: 't0' })
+    const server: AppState = { days: {}, holdingItems: [makeItem('theirs')], selectedDate: TODAY }
+    apiMock.saveState.mockRejectedValueOnce(new apiMock.SaveConflictError({ data: server, updated_at: 't1' }))
+    const { result } = renderStore()
+    await flush()
+    await act(async () => { result.current.addHoldingItem('mine') })
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })
+
+    apiMock.saveState.mockResolvedValue({ updated_at: 't2' })
+    await act(async () => { await result.current.resolveConflictKeepMine() })
+    expect(result.current.conflict).toBeNull()
+    expect(apiMock.saveState).toHaveBeenLastCalledWith(expect.anything(), 't0', true)
+    expect(result.current.state.holdingItems.some(i => i.text === 'mine')).toBe(true)
   })
 })
 
