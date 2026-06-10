@@ -340,33 +340,3 @@ describe('ItemRow category pill', () => {
     expect(screen.queryByTitle('HissyCal')).not.toBeInTheDocument()
   })
 })
-
-describe('ItemRow auto-capitalizes the first letter of a new item', () => {
-  it('declares autocapitalize=sentences on the editing input', () => {
-    setup({ editing: true, text: 'Hello' })
-    expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
-  })
-
-  it('uppercases the first character typed into an empty item', () => {
-    setup({ editing: true, text: '' })
-    const input = screen.getByRole('textbox') as HTMLInputElement
-    fireEvent.change(input, { target: { value: 'h' } })
-    expect(input.value).toBe('H')
-  })
-
-  it('leaves the first letter alone when the item already has text', () => {
-    setup({ editing: true, text: 'Hello' })
-    const input = screen.getByRole('textbox') as HTMLInputElement
-    fireEvent.change(input, { target: { value: 'hello world' } })
-    expect(input.value).toBe('hello world')
-  })
-
-  it('does not re-capitalize after the first char, so a lowercase first letter survives ("iPhone")', () => {
-    setup({ editing: true, text: '' })
-    const input = screen.getByRole('textbox') as HTMLInputElement
-    fireEvent.change(input, { target: { value: 'i' } })
-    expect(input.value).toBe('I')              // first char of an empty item is capitalized
-    fireEvent.change(input, { target: { value: 'iPhone' } })
-    expect(input.value).toBe('iPhone')         // correcting the first letter afterwards sticks
-  })
-})

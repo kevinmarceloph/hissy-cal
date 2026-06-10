@@ -226,16 +226,14 @@ Select several items (menu "Select multiple" + bullet toggles, or Shift/Ctrl-cli
 - The ⋯ menu button renders on gutter-less rows (the Inbox) so the action is reachable there.
 - **Test type:** Store unit tests (`moveItemsToHolding`, `rescheduleItems`), utils (`rangeBetween`), component (`ItemMenu.test.tsx` labels/visibility/routing, `ItemRow.test.tsx` bullet mode + modifier-click); browser-verified end-to-end.
 
-### UC-22: First letter of a new item is auto-capitalized
-On iOS Safari, pressing `Enter` to create a new item leaves the keyboard lowercase (it doesn't auto-capitalize a programmatically focused new field). Rather than coax the keyboard (no DOM trick works — see below), the first letter of the typed text is capitalized in JS, so the *result* matches what auto-capitalization would produce.
+### UC-22: iOS keyboard auto-capitalization on new items (known limitation, not fixed)
+On iOS Safari, pressing `Enter` to create a new item leaves the keyboard lowercase — it doesn't auto-capitalize a programmatically focused new field. This is **intentionally not worked around**, because it can't be: WebKit only re-evaluates the keyboard shift state on a *real* keystroke.
 
 **Acceptance criteria:**
-- `autoCapitalizeFirst(prev, next)` uppercases the first letter only on the empty→non-empty transition: `('', 'hello') → 'Hello'`, but `('I', 'iPhone') → 'iPhone'` and `('Hello', 'hello world') → 'hello world'`. Only lowercase letters are touched — leading prefixes (`- `, `3pm `), digits, and already-capital text pass through.
-- Applied in the `onChange` of every text input: `ItemRow` and `BlockItem` header (tracking `prev` in a `prevTextRef`), and the controlled Inbox add row (using its `newText` state).
-- Remedy for a deliberately lowercase first letter (e.g. "iPhone"): type the word, then fix the first letter — it is never re-capitalized after the first character. (A single lowercase character is the one case you can't get, matching the real keyboard.)
-- Every inline editing input still declares `autoCapitalize="sentences"` so non-iOS keyboards behave natively.
-- (Rejected approaches, all confirmed not to move the iOS keyboard's shift state: toggling the `autocapitalize` attribute off→sentences mid-session; `execCommand` insert+delete; `blur()`+immediate `focus()` — iOS coalesced it to a no-op.)
-- **Test type:** Unit (`utils.test.ts` — `autoCapitalizeFirst` transitions/edge cases), component (`ItemRow.test.tsx` — first char of empty item uppercased, non-empty untouched, "iPhone" correction sticks); browser-verified in the dev preview and manually on iOS.
+- Inline editing inputs (task/note rows, block header, Inbox add row) declare `autoCapitalize="sentences"` (native behavior; non-iOS keyboards capitalize the first letter). No JS rewrites the user's text.
+- On iOS, the first letter of a brand-new item is **not** auto-capitalized; the user refreshes the shift by typing a character and deleting it, as in any web text field.
+- Rejected approaches, all confirmed not to move the iOS shift state on-device — do not re-attempt without new evidence: toggling the `autocapitalize` attribute off→sentences; `execCommand` insert+delete (programmatic type+delete); `blur()`+immediate `focus()`; and a JS first-letter uppercase in `onChange` (worked, but reverted as unwanted "magic" editing of the user's text).
+- **Test type:** None (no behavior to assert beyond the static attribute). Documented limitation; see SPEC.md → Keyboard Actions.
 
 ### UC-23: Right-aligned item times
 Each item's `startTime`/`endTime` render as a combined label pinned to the **right edge** of the row, mirroring the division header's right-aligned clock. The left column is a narrow gutter holding only the `⋯` menu.
