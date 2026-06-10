@@ -164,6 +164,7 @@ The hover ⋯ menu (`ItemMenu`) is the discoverable, mouse-driven path to the sa
 | Indent / dedent | `Tab` / `Shift+Tab` | — (drag only) |
 | Move among siblings | `Cmd+Shift+↑/↓` | — (drag only) |
 | Delete | `Cmd+Delete`, or `Backspace` on empty | Delete ✓ (no confirmation) |
+| Multi-select | `Shift`/`Ctrl`(`Cmd`)-click another item's text while editing | Select multiple ✓ (then bullets toggle selection) |
 
 **Re-schedule modal** (`RescheduleModal`) — opened from the item menu's "Re-schedule…" row. Two paths to move an item (from any day or holding) onto a target date and band:
 - **Today's divisions** — the configured divisions in order; clicking one moves the item to **today** in that band. Past divisions (whose window has ended) render with the same diagonal stripe overlay as the day view; the current division is ringed.
@@ -176,6 +177,13 @@ The action (`rescheduleItem`) preserves `startTime` — `division` is display-on
 - **Inbox item** (in holding) → **Move to Today** runs `rescheduleItem(id, todayISO())` with no division, landing it in today's "Anytime" band (preserving `startTime`).
 
 **Delete** — the bottom menu row (red, below a divider) runs `deleteItem(id)` immediately with no confirmation, the one-click counterpart to the keyboard `Cmd+Delete`. Removes the item (and, for a block, its children) from wherever it lives.
+
+**Multi-select (Phase 10)** — select several items and act on all of them at once. The mode is implicit: it is active iff the selection set is non-empty, and it ends on its own when the last item is unselected or a bulk action consumes the selection (no "unselect all" button). Selection is device-local view-state (a `Set` of ids in `App.tsx`, exposed via `ItemCallbacks`), never persisted or synced; ids that leave the visible day/Inbox trees are pruned automatically.
+
+- **Entering (mobile-friendly):** the item menu's **Select multiple** row selects that item. While any selection exists, clicking an item's *bullet* toggles its selection instead of toggling done (selected = indigo check + row highlight).
+- **Entering (desktop-friendly):** while editing an item, **Shift-click** another item's text selects the whole range between them (flat visual order — day items then Inbox); **Ctrl/Cmd-click** selects just the edited item + the clicked one. Handled at `pointerdown` so the edit survives on the anchor item.
+- **Bulk action:** opening the menu of any *selected* item turns "Move to Inbox" / "Move to Today" into **"Move N items to …"**, which moves the entire selection (ids processed in visual order, so a selected parent carries its selected children) and clears it.
+- **Blocks are not selectable** — they have no bullet to toggle selection with; "Select multiple" is hidden in block menus and range selection skips blocks.
 
 ---
 

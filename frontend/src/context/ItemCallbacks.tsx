@@ -31,6 +31,12 @@ export interface ItemCallbacksContextValue {
   onMoveToHolding: (id: string) => void
   flatDayOrder: string[]
   flatHoldingOrder: string[]
+  // Phase 10: multi-select. Mode is active iff selectedItemIds is non-empty.
+  selectedItemIds: Set<string>
+  onToggleSelected: (id: string) => void
+  onModifierSelect: (anchorId: string, targetId: string, kind: 'range' | 'pair') => void
+  onMoveSelectedToHolding: () => void
+  onMoveSelectedToToday: () => void
 }
 
 export const ItemCallbacksContext = createContext<ItemCallbacksContextValue | null>(null)

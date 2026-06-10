@@ -49,7 +49,13 @@ export default function ItemRow({
     onFocusItem, focusedItemIdRef, focusCursorAtRef, onCreateAfter, onCreateBefore, onDeleteItem, onIndentItem, onDedentItem,
     onMoveItemSibling, onSetItemTime, onMergeWithPrev,
     flatDayOrder, flatHoldingOrder,
+    selectedItemIds, onToggleSelected, onModifierSelect,
   } = useItemCallbacks()
+  const selectMode = selectedItemIds.size > 0
+  const isSelected = selectedItemIds.has(item.id)
+  // Set when a modifier-click was consumed as a selection at pointerdown, so the
+  // following click doesn't also enter edit mode.
+  const modifierSelectRef = useRef(false)
   const [wantsToEditTime, setWantsToEditTime] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [rescheduleOpen, setRescheduleOpen] = useState(false)
@@ -214,10 +220,31 @@ export default function ItemRow({
     requestAnimationFrame(() => inputRef.current?.setSelectionRange(0, 0))
   }
 
+  // Rendered inside the time gutter when shown, or standalone in gutter-less rows
+  // (the Inbox) so the item menu stays reachable everywhere.
+  const menuButton = (
+    <div className="relative flex-shrink-0 opacity-0 group-hover/row:opacity-100 transition-opacity" style={{ width: 20 }}>
+      <button
+        onPointerDown={e => e.stopPropagation()}
+        onClick={e => { e.stopPropagation(); setMenuOpen(v => !v) }}
+        className="flex items-center justify-center text-slate-400 hover:text-slate-600 rounded"
+        style={{ width: 20, height: 20 }}
+        title="More options"
+      >
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+          <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
+        </svg>
+      </button>
+      {menuOpen && <ItemMenu item={item} area={area} onClose={() => setMenuOpen(false)} onReschedule={() => setRescheduleOpen(true)} />}
+    </div>
+  )
+
   return (
     <div
       className="group/row flex items-center min-w-0 py-1.5"
-      style={isCurrent ? { backgroundColor: `${lineColor}22` } : undefined}
+      style={isSelected
+        ? { backgroundColor: 'rgba(99,102,241,0.10)', boxShadow: 'inset 0 0 0 1.5px rgba(99,102,241,0.35)', borderRadius: 4 }
+        : isCurrent ? { backgroundColor: `${lineColor}22` } : undefined}
     >
       {/* Timeline column — fixed width; time text on left, menu button flush right */}
       {showTimeGutter && (
@@ -268,22 +295,10 @@ export default function ItemRow({
           </div>
 
           {/* Menu button — flush right of time column, left of indent tree */}
-          <div className="relative flex-shrink-0 opacity-0 group-hover/row:opacity-100 transition-opacity" style={{ width: 20 }}>
-            <button
-              onPointerDown={e => e.stopPropagation()}
-              onClick={e => { e.stopPropagation(); setMenuOpen(v => !v) }}
-              className="flex items-center justify-center text-slate-400 hover:text-slate-600 rounded"
-              style={{ width: 20, height: 20 }}
-              title="More options"
-            >
-              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-                <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
-              </svg>
-            </button>
-            {menuOpen && <ItemMenu item={item} area={area} onClose={() => setMenuOpen(false)} onReschedule={() => setRescheduleOpen(true)} />}
-          </div>
+          {menuButton}
         </div>
       )}
+      {!showTimeGutter && menuButton}
 
       {rescheduleOpen && <RescheduleModal item={item} onClose={() => setRescheduleOpen(false)} />}
 
@@ -341,26 +356,26 @@ export default function ItemRow({
           <div className="flex-shrink-0 flex items-center">
           {item.type === 'note' ? (
             <span
-              onClick={e => { e.stopPropagation(); onToggleDone(item.id) }}
+              onClick={e => { e.stopPropagation(); if (selectMode) onToggleSelected(item.id); else onToggleDone(item.id) }}
               className="select-none cursor-pointer transition-opacity hover:opacity-60"
-              style={{ fontSize: 13, lineHeight: 1, width: BULLET_SIZE, textAlign: 'center', display: 'block', opacity: isDone ? 0.4 : 1, color: '#94a3b8' }}
+              style={{ fontSize: 13, lineHeight: 1, width: BULLET_SIZE, textAlign: 'center', display: 'block', opacity: isDone ? 0.4 : 1, color: isSelected ? '#6366f1' : '#94a3b8' }}
             >–</span>
           ) : (
             <button
-              onClick={e => { e.stopPropagation(); onToggleDone(item.id) }}
+              onClick={e => { e.stopPropagation(); if (selectMode) onToggleSelected(item.id); else onToggleDone(item.id) }}
               className="transition-all hover:scale-110 flex items-center justify-center"
               style={{
                 width: BULLET_SIZE,
                 height: BULLET_SIZE,
                 borderRadius: 3,
-                backgroundColor: isDone ? lineColor : 'transparent',
-                border: `1.5px solid ${isDone ? lineColor : '#94a3b8'}`,
-                opacity: isDone ? 0.7 : 1,
+                backgroundColor: isSelected ? '#6366f1' : isDone ? lineColor : 'transparent',
+                border: `1.5px solid ${isSelected ? '#6366f1' : isDone ? lineColor : '#94a3b8'}`,
+                opacity: isDone && !isSelected ? 0.7 : 1,
                 flexShrink: 0,
               }}
-              title="Toggle done"
+              title={selectMode ? (isSelected ? 'Unselect' : 'Select') : 'Toggle done'}
             >
-              {isDone && (
+              {(isDone || isSelected) && (
                 <svg width="8" height="6" viewBox="0 0 8 6" fill="none">
                   <path d="M1 3L3 5L7 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>
@@ -373,8 +388,23 @@ export default function ItemRow({
         {/* Text block — full-width click target so empty items are focusable */}
         <div
           className="flex-1 min-w-0 min-h-5 cursor-text"
-          onPointerDown={e => e.stopPropagation()}
-          onClick={e => { e.stopPropagation(); if (!isEditing) startEditing() }}
+          onPointerDown={e => {
+            e.stopPropagation()
+            // Shift/Ctrl/Cmd-click while editing another item — select instead of edit.
+            // Handled at pointerdown (before the editing input blurs); preventDefault
+            // keeps focus (and the edit) on the anchor item.
+            const anchorId = focusedItemIdRef.current
+            if (e.button === 0 && (e.shiftKey || e.ctrlKey || e.metaKey) && anchorId && anchorId !== item.id) {
+              e.preventDefault()
+              modifierSelectRef.current = true
+              onModifierSelect(anchorId, item.id, e.shiftKey ? 'range' : 'pair')
+            }
+          }}
+          onClick={e => {
+            e.stopPropagation()
+            if (modifierSelectRef.current) { modifierSelectRef.current = false; return }
+            if (!isEditing) startEditing()
+          }}
         >
           <div className="flex items-baseline gap-1 min-w-0 flex-wrap">
             {item.priority > 0 && (

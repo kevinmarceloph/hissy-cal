@@ -187,6 +187,18 @@ The item menu's bottom row (red, below a divider) deletes the item immediately, 
 - The row appears on both surfaces (`ItemRow` and `BlockItem`) and in both areas (day and Inbox).
 - **Test type:** Component — `ItemMenu.test.tsx` asserts clicking "Delete" calls `onDeleteItem` with the item id; the underlying `deleteItem` action (including child removal) is covered in `store.test`.
 
+### UC-21: Multi-select & bulk move (Phase 10)
+Select several items (menu "Select multiple" + bullet toggles, or Shift/Ctrl-click while editing) and move them all to the Inbox or to Today from any selected item's menu.
+
+**Acceptance criteria:**
+- "Select multiple" in the item menu selects that item; the row is hidden for blocks and for already-selected items.
+- While the selection is non-empty, clicking any task/note **bullet** toggles its selection instead of toggling done; the mode exits when the last item is unselected (bullets revert to toggle-done) — no separate unselect-all control.
+- While editing an item, **Shift-click** on another item's text selects the inclusive range between them in flat visual order (day then Inbox; blocks skipped); **Ctrl/Cmd-click** selects the edited item + clicked item. Neither starts editing the clicked item.
+- In a selected item's menu, the move row reads **"Move N items to Inbox/Today"** (plain label when N=1) and runs `moveItemsToHolding` / `rescheduleItems` on the whole selection in visual order; the selection clears afterwards.
+- `moveItemsToHolding` clears `startTime`/`division` on every moved item and appends in order; `rescheduleItems` lands items on the date (Anytime unless a division is given), preserving `startTime`. A selected child whose selected parent is also moved travels with the parent (no duplication). Unknown ids are skipped; all-unknown is a state no-op.
+- The ⋯ menu button renders on gutter-less rows (the Inbox) so the action is reachable there.
+- **Test type:** Store unit tests (`moveItemsToHolding`, `rescheduleItems`), utils (`rangeBetween`), component (`ItemMenu.test.tsx` labels/visibility/routing, `ItemRow.test.tsx` bullet mode + modifier-click); browser-verified end-to-end.
+
 ### UC-14: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.
 

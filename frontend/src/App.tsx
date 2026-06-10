@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
-import { findItemById } from './utils'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { findItemById, rangeBetween } from './utils'
 import {
   DndContext,
   pointerWithin,
@@ -34,6 +34,8 @@ export default function App() {
     moveItemToDivision,
     rescheduleItem,
     moveItemToHolding,
+    moveItemsToHolding,
+    rescheduleItems,
     setItemTime,
     toggleDone,
     toggleExpanded,
@@ -104,6 +106,64 @@ export default function App() {
 
   const dayFlatOrder = useMemo(() => flatDayOrder(selectedDayItems, divisions), [selectedDayItems, divisions])
   const holdingFlatOrder = useMemo(() => flatHoldingOrder(state.holdingItems), [state.holdingItems])
+
+  // Multi-select (Phase 10) — mode is active iff the set is non-empty; it exits on its
+  // own when the last item is unselected or a bulk action consumes the selection.
+  const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set())
+  const findAnywhere = useCallback(
+    (id: string) => findItemById(selectedDayItems, id) ?? findItemById(state.holdingItems, id),
+    [selectedDayItems, state.holdingItems],
+  )
+
+  const onToggleSelected = useCallback((id: string) => {
+    setSelectedItemIds(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
+
+  // Shift-click ('range') selects everything between the edited item and the clicked one;
+  // Ctrl/Cmd-click ('pair') selects just the two. Blocks have no bullet to unselect with,
+  // so a range never picks them up.
+  const onModifierSelect = useCallback((anchorId: string, targetId: string, kind: 'range' | 'pair') => {
+    const ids = kind === 'pair'
+      ? [anchorId, targetId]
+      : rangeBetween([...dayFlatOrder, ...holdingFlatOrder], anchorId, targetId)
+        .filter(id => findAnywhere(id)?.type !== 'block')
+    setSelectedItemIds(prev => new Set([...prev, ...ids]))
+  }, [dayFlatOrder, holdingFlatOrder, findAnywhere])
+
+  // Drop selected ids that no longer exist in the visible trees (deleted, or the user
+  // navigated to another day) so the mode can't get stuck on invisible items.
+  useEffect(() => {
+    setSelectedItemIds(prev => {
+      if (prev.size === 0) return prev
+      const next = new Set([...prev].filter(id => findAnywhere(id)))
+      return next.size === prev.size ? prev : next
+    })
+  }, [findAnywhere])
+
+  // Bulk actions consume the whole selection, in visual order (parents before children).
+  const orderedSelectedIds = useCallback(() => {
+    const order = [...dayFlatOrder, ...holdingFlatOrder]
+    const ordered = order.filter(id => selectedItemIds.has(id))
+    const hidden = [...selectedItemIds].filter(id => !order.includes(id)) // collapsed children
+    return [...ordered, ...hidden]
+  }, [dayFlatOrder, holdingFlatOrder, selectedItemIds])
+
+  const onMoveSelectedToHolding = useCallback(() => {
+    moveItemsToHolding(orderedSelectedIds())
+    setSelectedItemIds(new Set())
+  }, [moveItemsToHolding, orderedSelectedIds])
+
+  const onMoveSelectedToToday = useCallback(() => {
+    const d = new Date()
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    rescheduleItems(orderedSelectedIds(), today)
+    setSelectedItemIds(new Set())
+  }, [rescheduleItems, orderedSelectedIds])
 
   const onMergeWithPrev = useCallback((itemId: string, currentText: string): { prevId: string; cursorPos: number } | null => {
     const dayIdx = dayFlatOrder.indexOf(itemId)
@@ -437,6 +497,11 @@ export default function App() {
           onMoveToHolding: moveItemToHolding,
           flatDayOrder: dayFlatOrder,
           flatHoldingOrder: holdingFlatOrder,
+          selectedItemIds,
+          onToggleSelected,
+          onModifierSelect,
+          onMoveSelectedToHolding,
+          onMoveSelectedToToday,
         }}>
           <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd}>
             {/* Timeline */}

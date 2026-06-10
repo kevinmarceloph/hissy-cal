@@ -220,6 +220,31 @@ Stand up a backend and deploy online so HissyCal can be dogfooded for real (data
 
 ---
 
+## Phase 10 — Multi-select & Bulk Move *(shipped)*
+
+### Goal
+Select several items at once and act on all of them in one go — starting with the bulk counterpart to the item menu's "Move to Inbox" / "Move to Today" action.
+
+### Decisions
+- **Mode is implicit:** multi-select mode is active iff the selection set is non-empty. It starts from the menu's "Select multiple" (selects that item) or a modifier-click, and ends on its own when the last item is unselected or a bulk action consumes the selection — no separate "unselect all" button.
+- **Selection is view-state**, not document state: a `Set<string>` in `App.tsx` exposed through `ItemCallbacks`; never persisted or synced. Ids that leave the visible trees (deleted, day navigated away) are pruned so the mode can't get stuck on invisible items.
+- **Two entry methods:** (mobile) item menu → "Select multiple", then bullets toggle selection instead of done; (desktop) while editing an item, **Shift-click** another item's text selects the range between them (flat visual order, day then Inbox), **Ctrl/Cmd-click** selects the pair. Handled at `pointerdown` — before the editing input blurs — and `preventDefault` keeps the edit alive on the anchor item.
+- **Bulk action lives in the normal item menu:** when the menu's item is part of the selection, "Move to Inbox" / "Move to Today" becomes "Move N items to …" and consumes the whole selection (no separate selection toolbar).
+- **Blocks are not selectable** (no bullet to toggle with): "Select multiple" is hidden for blocks and range selection skips them.
+
+### Implementation
+
+- **10-A — Store bulk actions** ✅ — `moveItemsToHolding(ids)` / `rescheduleItems(ids, date, division?)`: single state transition, ids processed in the given (visual) order so a selected parent is extracted before its selected children — the children travel with it.
+  - *Verify:* store tests — order preserved, startTime/division cleared (holding) or division applied (reschedule), child-inside-selected-parent not duplicated, unknown ids skipped (state-identity no-op).
+- **10-B — Selection state & wiring** ✅ — `selectedItemIds` + `onToggleSelected` / `onModifierSelect` / `onMoveSelectedToHolding` / `onMoveSelectedToToday` in `App.tsx` via `ItemCallbacks`; `rangeBetween` helper in `utils.ts`; prune effect.
+  - *Verify:* `rangeBetween` in utils.test (direction-agnostic, inclusive, missing-anchor fallback).
+- **10-C — UI surfaces** ✅ — `ItemMenu`: "Select multiple" row (hidden for blocks / already-selected items), bulk-aware move labels; `ItemRow`: bullets toggle selection in mode (indigo check + row highlight), modifier-click selection on text `pointerdown`. The ⋯ menu button now also renders on gutter-less rows (the Inbox) — previously top-level Inbox items had no menu at all, making "Move to Today" unreachable there.
+  - *Verify:* ItemMenu.test (Select-multiple visibility, bulk labels + routing), ItemRow.test (bullet toggles done vs selection by mode, Shift→range / Ctrl→pair, no-anchor falls back to edit). Browser-confirmed end-to-end: menu entry → bullet toggles → "Move 3 items to Inbox" → order + cleared times; Inbox menu → "Move 2 items to Today" → Anytime; Shift-click range and Ctrl-click pair while editing; mode exits after last unselect.
+
+Phase 10 complete — see TESTING.md UC-21.
+
+---
+
 ## Long-term Product Milestones
 
 | Milestone | Summary |
@@ -300,7 +325,9 @@ Items in this section are ideas noted during development — not yet planned for
 
 24. **Context-list resurfacing.** GTD-style: activating a context (e.g. "housework") resurfaces that context's *unfinished* items from prior days into today, in a dimension separate from divisions/time. Goes beyond the static GTD context lists in [Long-term Milestones](#long-term-product-milestones) — the mechanic is that incomplete items follow you forward until done. Design Qs: is "context" a tag (Phase 8) or its own axis; how resurfacing interacts with backfill / akrasic-bankruptcy. *(From the original NOTES "Modes" vision.)*
 
-25. **Mark-end button for detail-less blocks.** For blocks like Sleep or Driving that don't need typed times, a one-tap "end now" button that stamps the actual end (ties into actual-end tracking #22). Natural fit for OS integration — Apple Focus modes could trigger it automatically (see [Vision](#vision)). *(From the original NOTES vision.)*
+25. **More bulk actions on a multi-select.** Phase 10 ships only bulk "Move to Inbox / Move to Today". Natural follow-ups: bulk Re-schedule… (modal), bulk Complete, bulk Delete, bulk priority. Also revisit **block selection** (blocks currently aren't selectable — they have no bullet to toggle with) and a "select all in division" gesture.
+
+26. **Mark-end button for detail-less blocks.** For blocks like Sleep or Driving that don't need typed times, a one-tap "end now" button that stamps the actual end (ties into actual-end tracking #22). Natural fit for OS integration — Apple Focus modes could trigger it automatically (see [Vision](#vision)). *(From the original NOTES vision.)*
 
 ---
 

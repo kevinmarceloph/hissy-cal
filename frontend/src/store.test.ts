@@ -165,6 +165,79 @@ describe('rescheduleItem', () => {
   })
 })
 
+// ── Bulk variants (Phase 10 multi-select) ─────────────────────────────────────
+
+describe('moveItemsToHolding', () => {
+  it('moves several day items to holding in the given order, clearing startTime/division', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [
+        makeItem('a', { startTime: '09:00', division: 'morning' }),
+        makeItem('b'),
+        makeItem('c', { division: 'noon' }),
+      ] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.moveItemsToHolding(['c', 'a']))
+    expect(result.current.state.days[TODAY].items.map(i => i.id)).toEqual(['b'])
+    expect(result.current.state.holdingItems.map(i => i.id)).toEqual(['c', 'a'])
+    for (const moved of result.current.state.holdingItems) {
+      expect(moved.startTime).toBeUndefined()
+      expect(moved.division).toBeUndefined()
+    }
+  })
+
+  it('a selected child travels with its selected parent (parent first in visual order)', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [
+        makeItem('parent', { children: [makeItem('child')], expanded: true }),
+      ] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.moveItemsToHolding(['parent', 'child']))
+    expect(result.current.state.holdingItems).toHaveLength(1)
+    expect(result.current.state.holdingItems[0].id).toBe('parent')
+    expect(result.current.state.holdingItems[0].children.map(c => c.id)).toEqual(['child'])
+  })
+
+  it('skips unknown ids and is a no-op state-wise when nothing matches', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a')] } },
+    }))
+    const { result } = renderStore()
+    const before = result.current.state
+    act(() => result.current.moveItemsToHolding(['nope']))
+    expect(result.current.state).toBe(before)
+  })
+})
+
+describe('rescheduleItems', () => {
+  const OTHER = '2026-12-25'
+
+  it('moves a mix of day and holding items onto a date, preserving startTime', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { startTime: '09:00', division: 'morning' })] } },
+      holdingItems: [makeItem('h')],
+    }))
+    const { result } = renderStore()
+    act(() => result.current.rescheduleItems(['a', 'h'], OTHER))
+    expect(result.current.state.days[TODAY].items).toHaveLength(0)
+    expect(result.current.state.holdingItems).toHaveLength(0)
+    const moved = result.current.state.days[OTHER].items
+    expect(moved.map(i => i.id)).toEqual(['a', 'h'])
+    expect(moved[0].startTime).toBe('09:00')
+    expect(moved[0].division).toBeUndefined() // no division given → Anytime
+  })
+
+  it('applies a division to every moved item when given', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a'), makeItem('b')] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.rescheduleItems(['a', 'b'], OTHER, 'evening'))
+    expect(result.current.state.days[OTHER].items.map(i => i.division)).toEqual(['evening', 'evening'])
+  })
+})
+
 // ── moveItemSibling cross-band (runtime BAND_ORDER from useSettings) ───────────
 
 function seedPrefs(prefs: Record<string, unknown>) {

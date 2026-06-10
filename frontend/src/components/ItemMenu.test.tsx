@@ -1,31 +1,40 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import ItemMenu from './ItemMenu'
 import type { CalendarItem } from '../types'
 import { ItemCallbacksContext, type ItemCallbacksContextValue } from '../context/ItemCallbacks'
+
+afterEach(cleanup)
 
 const item: CalendarItem = {
   id: 'x', type: 'task', text: 'Task', children: [], state: 'todo', priority: 0, expanded: false,
 }
 
 // Minimal context: only the callbacks ItemMenu reads need real spies; the rest are stubs.
-function setup(area: 'day' | 'holding') {
+function setup(area: 'day' | 'holding', opts: { selected?: string[]; menuItem?: CalendarItem } = {}) {
   const onMoveToHolding = vi.fn()
   const onRescheduleTo = vi.fn()
   const onDeleteItem = vi.fn()
+  const onToggleSelected = vi.fn()
+  const onMoveSelectedToHolding = vi.fn()
+  const onMoveSelectedToToday = vi.fn()
   const ctx = {
     onToggleDone: vi.fn(),
     onConvertType: vi.fn(),
     onMoveToHolding,
     onReschedule: onRescheduleTo,
     onDeleteItem,
+    selectedItemIds: new Set(opts.selected ?? []),
+    onToggleSelected,
+    onMoveSelectedToHolding,
+    onMoveSelectedToToday,
   } as unknown as ItemCallbacksContextValue
   render(
     <ItemCallbacksContext.Provider value={ctx}>
-      <ItemMenu item={item} area={area} onClose={vi.fn()} onReschedule={vi.fn()} />
+      <ItemMenu item={opts.menuItem ?? item} area={area} onClose={vi.fn()} onReschedule={vi.fn()} />
     </ItemCallbacksContext.Provider>,
   )
-  return { onMoveToHolding, onRescheduleTo, onDeleteItem }
+  return { onMoveToHolding, onRescheduleTo, onDeleteItem, onToggleSelected, onMoveSelectedToHolding, onMoveSelectedToToday }
 }
 
 describe('ItemMenu Move action', () => {
@@ -51,5 +60,42 @@ describe('ItemMenu Delete action', () => {
     const { onDeleteItem } = setup('day')
     fireEvent.click(screen.getByText('Delete'))
     expect(onDeleteItem).toHaveBeenCalledWith('x')
+  })
+})
+
+describe('ItemMenu multi-select (Phase 10)', () => {
+  it('"Select multiple" selects this item and is hidden once it is selected', () => {
+    const { onToggleSelected } = setup('day')
+    fireEvent.click(screen.getByText('Select multiple'))
+    expect(onToggleSelected).toHaveBeenCalledWith('x')
+
+    cleanup()
+    setup('day', { selected: ['x'] })
+    expect(screen.queryByText('Select multiple')).toBeNull()
+  })
+
+  it('"Select multiple" is not offered for blocks', () => {
+    setup('day', { menuItem: { ...item, type: 'block' } })
+    expect(screen.queryByText('Select multiple')).toBeNull()
+  })
+
+  it('selected day item moves the whole selection to the Inbox, with a count label', () => {
+    const { onMoveSelectedToHolding, onMoveToHolding } = setup('day', { selected: ['x', 'b', 'c'] })
+    fireEvent.click(screen.getByText('Move 3 items to Inbox'))
+    expect(onMoveSelectedToHolding).toHaveBeenCalled()
+    expect(onMoveToHolding).not.toHaveBeenCalled()
+  })
+
+  it('selected Inbox item moves the whole selection to Today, with a count label', () => {
+    const { onMoveSelectedToToday, onRescheduleTo } = setup('holding', { selected: ['x', 'b'] })
+    fireEvent.click(screen.getByText('Move 2 items to Today'))
+    expect(onMoveSelectedToToday).toHaveBeenCalled()
+    expect(onRescheduleTo).not.toHaveBeenCalled()
+  })
+
+  it('a sole selected item keeps the plain label but still routes through the bulk action', () => {
+    const { onMoveSelectedToHolding } = setup('day', { selected: ['x'] })
+    fireEvent.click(screen.getByText('Move to Inbox'))
+    expect(onMoveSelectedToHolding).toHaveBeenCalled()
   })
 })

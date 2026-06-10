@@ -304,6 +304,43 @@ export function useCalendarStore() {
     })
   }, [])
 
+  // Bulk variants (multi-select). Ids are processed in the given order — pass them in
+  // visual order so a selected parent is extracted before its selected children (the
+  // children then travel with it and their own extraction is a no-op).
+  const moveItemsToHolding = useCallback((itemIds: string[]) => {
+    setState(s => {
+      let next = s
+      const moved: CalendarItem[] = []
+      for (const id of itemIds) {
+        const [s2, extracted] = extractFromAnywhere(next, id)
+        if (!extracted) continue
+        next = s2
+        moved.push({ ...extracted, startTime: undefined, division: undefined })
+      }
+      if (moved.length === 0) return s
+      return { ...next, holdingItems: [...next.holdingItems, ...moved] }
+    })
+  }, [])
+
+  const rescheduleItems = useCallback((itemIds: string[], date: string, division?: Division) => {
+    setState(s => {
+      let next = s
+      const moved: CalendarItem[] = []
+      for (const id of itemIds) {
+        const [s2, extracted] = extractFromAnywhere(next, id)
+        if (!extracted) continue
+        next = s2
+        moved.push({ ...extracted, division })
+      }
+      if (moved.length === 0) return s
+      const dayData = next.days[date] ?? { items: [] }
+      return {
+        ...next,
+        days: { ...next.days, [date]: { ...dayData, items: [...dayData.items, ...moved] } },
+      }
+    })
+  }, [])
+
   // ── Duration ────────────────────────────────────────────────────────────────
 
   const setItemTime = useCallback((itemId: string, opts: { start?: string; end?: string }) => {
@@ -780,6 +817,8 @@ export function useCalendarStore() {
     moveItemToDivision,
     rescheduleItem,
     moveItemToHolding,
+    moveItemsToHolding,
+    rescheduleItems,
     setItemTime,
     toggleDone,
     toggleExpanded,

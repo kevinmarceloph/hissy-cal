@@ -21,7 +21,14 @@ function todayISO(): string {
 }
 
 export default function ItemMenu({ item, area, onClose, onReschedule }: Props) {
-  const { onToggleDone, onConvertType, onMoveToHolding, onReschedule: onRescheduleTo, onDeleteItem } = useItemCallbacks()
+  const {
+    onToggleDone, onConvertType, onMoveToHolding, onReschedule: onRescheduleTo, onDeleteItem,
+    selectedItemIds, onToggleSelected, onMoveSelectedToHolding, onMoveSelectedToToday,
+  } = useItemCallbacks()
+  // When this item is part of the selection, the move actions consume the whole selection.
+  const inSelection = selectedItemIds.has(item.id)
+  const moveLabel = (dest: string) =>
+    inSelection && selectedItemIds.size > 1 ? `Move ${selectedItemIds.size} items to ${dest}` : `Move to ${dest}`
   const menuRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
@@ -66,20 +73,31 @@ export default function ItemMenu({ item, area, onClose, onReschedule }: Props) {
         <span>{item.state === 'done' ? 'Uncomplete' : 'Complete'}</span>
         <kbd className="text-xs text-slate-400 font-sans">⌘↩</kbd>
       </button>
-      {/* Move to Inbox (scheduled item) / Move to Today (Inbox item). */}
-      {area === 'holding' ? (
+      {/* Select multiple — starts (or extends) the multi-select mode with this item.
+          Blocks are excluded: they have no bullet to toggle selection with. */}
+      {item.type !== 'block' && !inSelection && (
         <button
-          onClick={() => { onRescheduleTo(item.id, todayISO()); onClose() }}
+          onClick={() => { onToggleSelected(item.id); onClose() }}
           className="w-full flex items-center px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
         >
-          Move to Today
+          Select multiple
+        </button>
+      )}
+      {/* Move to Inbox (scheduled item) / Move to Today (Inbox item). When this item is
+          selected, the action moves the entire selection. */}
+      {area === 'holding' ? (
+        <button
+          onClick={() => { inSelection ? onMoveSelectedToToday() : onRescheduleTo(item.id, todayISO()); onClose() }}
+          className="w-full flex items-center px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
+        >
+          {moveLabel('Today')}
         </button>
       ) : (
         <button
-          onClick={() => { onMoveToHolding(item.id); onClose() }}
+          onClick={() => { inSelection ? onMoveSelectedToHolding() : onMoveToHolding(item.id); onClose() }}
           className="w-full flex items-center px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
         >
-          Move to Inbox
+          {moveLabel('Inbox')}
         </button>
       )}
       {/* Re-schedule — opens a modal owned by the parent row (survives this menu closing). */}

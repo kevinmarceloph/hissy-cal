@@ -12,6 +12,7 @@ import {
   flatDayOrder,
   flatHoldingOrder,
   findItemById,
+  rangeBetween,
   cloneItemsWithNewIds,
   parseDayTemplate,
   newId,
@@ -461,5 +462,27 @@ describe('findItemById', () => {
 
   it('returns null on empty list', () => {
     expect(findItemById([], 'x')).toBeNull()
+  })
+})
+
+// ── rangeBetween (Phase 10 multi-select) ──────────────────────────────────────
+
+describe('rangeBetween', () => {
+  const order = ['a', 'b', 'c', 'd', 'e']
+
+  it('returns the inclusive range between two ids', () => {
+    expect(rangeBetween(order, 'b', 'd')).toEqual(['b', 'c', 'd'])
+  })
+
+  it('works regardless of anchor direction', () => {
+    expect(rangeBetween(order, 'd', 'b')).toEqual(['b', 'c', 'd'])
+  })
+
+  it('returns a single id when both anchors are the same', () => {
+    expect(rangeBetween(order, 'c', 'c')).toEqual(['c'])
+  })
+
+  it('falls back to just the anchors when one is not in the order', () => {
+    expect(rangeBetween(order, 'a', 'zz')).toEqual(['a', 'zz'])
   })
 })

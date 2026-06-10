@@ -175,6 +175,16 @@ export function flatHoldingOrder(holdingItems: CalendarItem[]): string[] {
   return result
 }
 
+// IDs between two anchors (inclusive) in a flat visual order — used by Shift-click
+// range selection. If either anchor is missing from the order, returns just the anchors.
+export function rangeBetween(order: string[], aId: string, bId: string): string[] {
+  const a = order.indexOf(aId)
+  const b = order.indexOf(bId)
+  if (a === -1 || b === -1) return [aId, bId]
+  const [lo, hi] = a < b ? [a, b] : [b, a]
+  return order.slice(lo, hi + 1)
+}
+
 // Parses a user-typed time string into minutes since midnight.
 // Requires explicit AM/PM for hours 1-12. Accepts unambiguous 24-hr (13-23).
 // Returns null for anything ambiguous or unparseable (e.g. bare "3:00").
