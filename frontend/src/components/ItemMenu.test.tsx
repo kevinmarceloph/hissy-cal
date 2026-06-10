@@ -29,9 +29,10 @@ function setup(area: 'day' | 'holding', opts: { selected?: string[]; menuItem?: 
     onMoveSelectedToHolding,
     onMoveSelectedToToday,
   } as unknown as ItemCallbacksContextValue
+  const anchorRef = { current: document.createElement('div') }
   render(
     <ItemCallbacksContext.Provider value={ctx}>
-      <ItemMenu item={opts.menuItem ?? item} area={area} onClose={vi.fn()} onReschedule={vi.fn()} />
+      <ItemMenu item={opts.menuItem ?? item} area={area} anchorRef={anchorRef} onClose={vi.fn()} onReschedule={vi.fn()} />
     </ItemCallbacksContext.Provider>,
   )
   return { onMoveToHolding, onRescheduleTo, onDeleteItem, onToggleSelected, onMoveSelectedToHolding, onMoveSelectedToToday }
@@ -52,6 +53,18 @@ describe('ItemMenu Move action', () => {
     const d = new Date()
     const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     expect(onRescheduleTo).toHaveBeenCalledWith('x', today)
+  })
+})
+
+describe('ItemMenu portal', () => {
+  it('renders into <body> (not nested in the trigger), so it escapes ancestor stacking contexts', () => {
+    setup('day')
+    // The menu root carries the fixed-position classes; it must hang off <body>
+    // directly — an in-flow menu would be trapped by the soft theme's filtered
+    // .past-division and clipped under the divisions below.
+    const menuRoot = screen.getByText('Delete').closest('div.fixed')
+    expect(menuRoot).not.toBeNull()
+    expect(menuRoot!.parentElement).toBe(document.body)
   })
 })
 

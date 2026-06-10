@@ -240,6 +240,15 @@ Select several items (menu "Select multiple" + bullet toggles, or Shift/Ctrl-cli
 - The ⋯ menu button renders on gutter-less rows (the Inbox) so the action is reachable there.
 - **Test type:** Store unit tests (`moveItemsToHolding`, `rescheduleItems`), utils (`rangeBetween`), component (`ItemMenu.test.tsx` labels/visibility/routing, `ItemRow.test.tsx` bullet mode + modifier-click); browser-verified end-to-end.
 
+### UC-22: Item menu renders above lower divisions (all themes)
+The ⋯ item menu must overlay everything below it, including later day divisions, regardless of theme. Previously, on the **Soft** theme only, a menu opened from a *past* division was clipped under the divisions below it (its lower rows — down to Delete — were unclickable), because the soft theme's `filter` on `.past-division` creates a CSS stacking context that trapped the in-flow `absolute` menu.
+
+**Acceptance criteria:**
+- `ItemMenu` is portaled to `<body>` (`createPortal`) and positioned `fixed` against its trigger's bounding rect (`anchorRef`); it opens downward and flips up only when there's no room below and there is room above.
+- Opening the menu from an item in a *past* division on the **Soft** theme shows the full menu on top of the lower divisions; every row (incl. **Delete**) is clickable.
+- The menu closes on scroll (it's `fixed`) and on outside `mousedown`; a click on the trigger itself is ignored by the outside-close handler so the trigger's own toggle isn't double-fired.
+- **Test type:** Component — `ItemMenu.test.tsx` asserts the menu root is a direct child of `<body>` (escapes ancestor stacking contexts); browser-verified end-to-end on the Soft theme (menu opened from a past division overlays NOON/AFTERNOON/TWILIGHT, all rows reachable).
+
 ### UC-22: iOS keyboard auto-capitalization on new items (known limitation, not fixed)
 On iOS Safari, pressing `Enter` to create a new item leaves the keyboard lowercase — it doesn't auto-capitalize a programmatically focused new field. This is **intentionally not worked around**, because it can't be: WebKit only re-evaluates the keyboard shift state on a *real* keystroke.
 
