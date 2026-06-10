@@ -56,6 +56,7 @@ export default function CalendarItemComponent({
 
   const lineColor = containerColor ?? '#94a3b8'
   const isDone = item.state === 'done'
+  const isCancelled = item.state === 'cancelled'
   const hasExpandedChildren = item.expanded && item.children.length > 0
   const isBeingDragged = activeDragId === item.id
 
@@ -92,7 +93,7 @@ export default function CalendarItemComponent({
     : 0
   const isLongDuration = durationMinutes > 60
 
-  const isCurrentItem = !isDone && todayMinutes !== null && item.startTime && item.endTime
+  const isCurrentItem = !isDone && !isCancelled && todayMinutes !== null && item.startTime && item.endTime
     ? timeToMinutes(item.startTime) <= todayMinutes && todayMinutes < timeToMinutes(item.endTime)
     : false
 
@@ -116,7 +117,7 @@ export default function CalendarItemComponent({
               bottom: 4,
               width: LINE_WIDTH,
               backgroundColor: lineColor,
-              opacity: isDone ? 0.25 : 0.5,
+              opacity: (isDone || isCancelled) ? 0.25 : 0.5,
             }}
           />
         ) : hasExpandedChildren ? (

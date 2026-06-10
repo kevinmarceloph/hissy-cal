@@ -56,8 +56,11 @@ export default function ItemRow({
   const selectMode = selectedItemIds.size > 0
   const isSelected = selectedItemIds.has(item.id)
   const isDoing = item.state === 'doing'
-  // Right-click / middle-click on the checkbox toggles the in-progress ("doing") state.
+  const isCancelled = item.state === 'cancelled'
+  // Right-click on the checkbox toggles the in-progress ("doing") state.
   const toggleDoing = () => onSetItemState(item.id, isDoing ? 'todo' : 'doing')
+  // Middle-click on the checkbox toggles the "cancelled" state.
+  const toggleCancelled = () => onSetItemState(item.id, isCancelled ? 'todo' : 'cancelled')
   // Set when a modifier-click was consumed as a selection at pointerdown, so the
   // following click doesn't also enter edit mode.
   const modifierSelectRef = useRef(false)
@@ -293,7 +296,7 @@ export default function ItemRow({
             startTime={item.startTime}
             endTime={timeEndTime}
             showEndTime
-            dimmed={isDone}
+            dimmed={isDone || isCancelled}
             onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
             onClear={() => onClearItemTime(item.id)}
             onNavigateBack={returnFocusToText}
@@ -401,16 +404,16 @@ export default function ItemRow({
             <span
               onClick={e => { e.stopPropagation(); if (selectMode) onToggleSelected(item.id); else onToggleDone(item.id) }}
               onContextMenu={e => { if (selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
-              onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
+              onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleCancelled() }}
               className="select-none cursor-pointer transition-opacity hover:opacity-60"
-              style={{ fontSize: 13, lineHeight: 1, width: BULLET_SIZE, textAlign: 'center', display: 'block', opacity: isDone ? 0.4 : 1, color: isSelected ? '#6366f1' : '#94a3b8' }}
-              title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : 'Toggle done (right-click: in progress)'}
-            >{isDoing && !isDone ? '•' : '–'}</span>
+              style={{ fontSize: 13, lineHeight: 1, width: BULLET_SIZE, textAlign: 'center', display: 'block', opacity: (isDone || isCancelled) ? 0.4 : 1, color: isSelected ? '#6366f1' : '#94a3b8' }}
+              title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : isCancelled ? 'Cancelled — middle-click to clear' : 'Toggle done (right-click: in progress, middle-click: cancelled)'}
+            >{isCancelled ? '✕' : isDoing && !isDone ? '•' : '–'}</span>
           ) : (
             <button
               onClick={e => { e.stopPropagation(); if (selectMode) onToggleSelected(item.id); else onToggleDone(item.id) }}
               onContextMenu={e => { if (selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
-              onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
+              onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleCancelled() }}
               className="transition-all hover:scale-110 flex items-center justify-center"
               style={{
                 width: BULLET_SIZE,
@@ -418,14 +421,18 @@ export default function ItemRow({
                 borderRadius: 3,
                 backgroundColor: isSelected ? '#6366f1' : isDone ? lineColor : 'transparent',
                 border: `1.5px solid ${isSelected ? '#6366f1' : (isDone || isDoing) ? lineColor : '#94a3b8'}`,
-                opacity: isDone && !isSelected ? 0.7 : 1,
+                opacity: (isDone || isCancelled) && !isSelected ? 0.7 : 1,
                 flexShrink: 0,
               }}
-              title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : 'Toggle done (right-click: in progress)'}
+              title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : isCancelled ? 'Cancelled — middle-click to clear' : 'Toggle done (right-click: in progress, middle-click: cancelled)'}
             >
               {(isDone || isSelected) ? (
                 <svg width="8" height="6" viewBox="0 0 8 6" fill="none">
                   <path d="M1 3L3 5L7 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+              ) : isCancelled ? (
+                <svg width="7" height="7" viewBox="0 0 8 8" fill="none">
+                  <path d="M1.5 1.5L6.5 6.5M6.5 1.5L1.5 6.5" stroke="#94a3b8" strokeWidth="1.5" strokeLinecap="round"/>
                 </svg>
               ) : isDoing ? (
                 <span style={{ width: 4, height: 4, borderRadius: '50%', backgroundColor: lineColor, display: 'block' }} />
@@ -503,7 +510,7 @@ export default function ItemRow({
                 className={`flex-1 min-w-0 text-sm leading-5 bg-transparent border-b border-indigo-400 outline-none ${item.type === 'note' ? 'text-slate-400' : 'text-slate-800'}`}
               />
             ) : (
-              <span className={`text-sm leading-5 break-words ${isDone ? 'line-through text-slate-400' : item.type === 'note' ? 'text-slate-400' : 'text-slate-800'}`}>
+              <span className={`text-sm leading-5 break-words ${(isDone || isCancelled) ? 'line-through text-slate-400' : item.type === 'note' ? 'text-slate-400' : 'text-slate-800'}`}>
                 <CategoryText text={item.text} categories={categories} />
               </span>
             )}
