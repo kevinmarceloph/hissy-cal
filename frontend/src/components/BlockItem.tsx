@@ -6,12 +6,15 @@ import type { CalendarItem } from '../types'
 import CalendarItemComponent from './CalendarItem'
 import SplitDropZone from './SplitDropZone'
 import { useItemCallbacks } from '../context/ItemCallbacks'
-import { timeToMinutes, PAST_STRIPES, stripPrefix, extractTimePrefixFromInput, autoCapitalizeFirst } from '../utils'
+import { timeToMinutes, PAST_STRIPES, stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix, autoCapitalizeFirst } from '../utils'
 import { LINE_WIDTH, BULLET_SIZE, MENU_COL_WIDTH, ICON_AREA_W, ITEM_GAP } from './DurationLine'
 import TimeField, { type TimeFieldHandle } from './TimeField'
 import ItemMenu from './ItemMenu'
 import RescheduleModal from './RescheduleModal'
 import CategoryText from './CategoryText'
+
+const priorityLabel: Record<number, string> = { 0: '', 1: '!', 2: '!!', 3: '!!!' }
+const priorityColor: Record<number, string> = { 1: '#f97316', 2: '#ef4444', 3: '#dc2626' }
 
 interface Props {
   item: CalendarItem       // must have type === 'block'
@@ -25,12 +28,22 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
   const {
     overItemId,
     focusedItemId, focusedItemIdRef, onFocusItem, onEdit, onConvertType, onCreateAfter, onDeleteItem,
-    onToggleDone, onIndentItem, onDedentItem, onMoveItemSibling, onSetItemTime,
+    onToggleDone, onSetItemState, onToggleExpanded, onSetPriority, onClearItemTime,
+    onIndentItem, onDedentItem, onMoveItemSibling, onSetItemTime,
     flatDayOrder, categories,
+    selectedItemIds, onToggleSelected, onModifierSelect,
   } = useItemCallbacks()
 
   const isEditing = focusedItemId === item.id
   const isDone = item.state === 'done'
+  const isDoing = item.state === 'doing'
+  const selectMode = selectedItemIds.size > 0
+  const isSelected = selectedItemIds.has(item.id)
+  // Right-click / middle-click on the accent line (the block's bullet) toggles in-progress.
+  const toggleDoing = () => onSetItemState(item.id, isDoing ? 'todo' : 'doing')
+  // Set when a modifier-click was consumed as a selection at pointerdown, so the following
+  // click doesn't also enter edit mode (mirrors ItemRow).
+  const modifierSelectRef = useRef(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [rescheduleOpen, setRescheduleOpen] = useState(false)
   const [wantsToEditTime, setWantsToEditTime] = useState(false)
@@ -59,7 +72,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
     data: { type: 'block', blockId: item.id },
   })
 
-  const accentColor = (isPast || isDone) ? '#cbd5e1' : color
+  const accentColor = isSelected ? '#6366f1' : (isPast || isDone) ? '#cbd5e1' : color
   const textColor = (isPast || isDone) ? '#94a3b8' : color
 
   function focusTimeField() {
@@ -124,6 +137,16 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
       return
     }
 
+    // Backspace on an empty block — delete it and focus the item above (mirrors ItemRow)
+    if (e.key === 'Backspace' && !e.metaKey && inputRef.current?.value === '') {
+      e.preventDefault()
+      const idx = flatDayOrder.indexOf(item.id)
+      const prevId = idx > 0 ? flatDayOrder[idx - 1] : null
+      onDeleteItem(item.id)
+      onFocusItem(prevId)
+      return
+    }
+
     // Cmd+Delete / Cmd+Backspace — delete block, focus item above
     if ((e.key === 'Delete' || e.key === 'Backspace') && e.metaKey) {
       e.preventDefault()
@@ -176,7 +199,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
       className="relative"
       style={{
         backgroundColor: `${isDone ? '#94a3b8' : color}18`,
-        outline: isBlockOver ? `2px dashed ${color}60` : undefined,
+        outline: isBlockOver ? `2px dashed ${color}60` : isSelected ? '1.5px solid rgba(99,102,241,0.55)' : undefined,
         outlineOffset: -2,
       }}
       data-blockid={item.id}
@@ -225,16 +248,87 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
           {...attributes}
           className="flex flex-1 items-center gap-2 min-w-0 pr-3 cursor-grab active:cursor-grabbing"
         >
-          {/* Spacer aligns block title with task bullet — ICON_AREA_W (no expand) + BULLET_SIZE */}
-          <div className="flex-shrink-0" style={{ width: ICON_AREA_W }} />
-          <div className="flex-shrink-0" style={{ width: BULLET_SIZE }} />
+          {/* Left group: expand/add-child + bullet (mirrors ItemRow for title alignment) */}
+          <div className="flex-shrink-0 flex items-center gap-1">
+            <div
+              className="flex items-center opacity-0 group-hover/row:opacity-100 transition-opacity"
+              style={{ width: ICON_AREA_W }}
+            >
+              {item.children.length > 0 ? (
+                <button
+                  onPointerDown={e => e.stopPropagation()}
+                  onClick={e => { e.stopPropagation(); onToggleExpanded(item.id) }}
+                  className="flex items-center justify-center text-slate-400 hover:text-slate-600 rounded"
+                  style={{ width: ICON_AREA_W, height: ICON_AREA_W }}
+                  title={item.expanded ? 'Collapse' : 'Expand'}
+                >
+                  <svg width="9" height="9" viewBox="0 0 9 9" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    {item.expanded ? <path d="M1 3l3.5 3L8 3" /> : <path d="M3 1l3 3.5L3 8" />}
+                  </svg>
+                </button>
+              ) : (
+                <button
+                  onPointerDown={e => e.stopPropagation()}
+                  onClick={e => {
+                    e.stopPropagation()
+                    const newId = onCreateAfter(item.id, item.id, '')
+                    onFocusItem(newId)
+                  }}
+                  className="flex items-center justify-center text-slate-400 hover:text-slate-600 rounded"
+                  style={{ width: ICON_AREA_W, height: ICON_AREA_W }}
+                  title="Add child item"
+                >
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 2v5h6" />
+                    <path d="M7 5l2 2-2 2" />
+                  </svg>
+                </button>
+              )}
+            </div>
+            {/* Bullet — the accent line passes behind this; clicking it acts on the block's
+                state (left: done, right/middle: in-progress) or toggles selection. */}
+            <button
+              onPointerDown={e => e.stopPropagation()}
+              onClick={e => { e.stopPropagation(); if (selectMode) onToggleSelected(item.id); else onToggleDone(item.id) }}
+              onContextMenu={e => { if (selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
+              onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
+              className="flex-shrink-0 flex items-center justify-center cursor-pointer transition-transform hover:scale-110"
+              style={{ width: BULLET_SIZE, height: BULLET_SIZE }}
+              title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : 'Toggle done (right-click: in progress)'}
+            >
+              {isDoing && !isDone && (
+                <span style={{ width: 5, height: 5, borderRadius: '50%', backgroundColor: accentColor, display: 'block' }} />
+              )}
+            </button>
+          </div>
 
           {/* Title */}
-          <div className="flex flex-1 items-baseline gap-2 min-w-0 flex-wrap">
+          <div className="flex flex-1 items-baseline gap-1 min-w-0 flex-wrap">
+            {item.priority > 0 && (
+              <span
+                className="flex-shrink-0 text-xs font-bold leading-none"
+                style={{ color: priorityColor[item.priority] }}
+              >
+                {priorityLabel[item.priority]}
+              </span>
+            )}
             <div
               className="flex-1 min-w-0 min-h-5 cursor-text"
-              onPointerDown={e => e.stopPropagation()}
-              onClick={e => { e.stopPropagation(); onFocusItem(item.id) }}
+              onPointerDown={e => {
+                e.stopPropagation()
+                // Shift/Ctrl/Cmd-click while editing another item — select instead of edit.
+                const anchorId = focusedItemIdRef.current
+                if (e.button === 0 && (e.shiftKey || e.ctrlKey || e.metaKey) && anchorId && anchorId !== item.id) {
+                  e.preventDefault()
+                  modifierSelectRef.current = true
+                  onModifierSelect(anchorId, item.id, e.shiftKey ? 'range' : 'pair')
+                }
+              }}
+              onClick={e => {
+                e.stopPropagation()
+                if (modifierSelectRef.current) { modifierSelectRef.current = false; return }
+                onFocusItem(item.id)
+              }}
             >
               {isEditing ? (
                 <input
@@ -250,6 +344,11 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                     if (newType !== null) {
                       if (newType !== item.type) onConvertType(item.id, newType)
                       e.target.value = stripped
+                    }
+                    const pp = extractPriorityPrefix(e.target.value)
+                    if (pp) {
+                      onSetPriority(item.id, pp.priority)
+                      e.target.value = pp.rest
                     }
                     const tp = extractTimePrefixFromInput(e.target.value)
                     if (tp) {
@@ -283,6 +382,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                 showEndTime
                 dimmed={isPast || isDone}
                 onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
+                onClear={() => onClearItemTime(item.id)}
                 onNavigateBack={() => inputRef.current?.focus()}
               />
             ) : wantsToEditTime ? (
@@ -312,7 +412,8 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
         </div>
       </div>
 
-      {/* Children */}
+      {/* Children — hidden when the block is collapsed */}
+      {item.expanded && (
       <div>
         <SortableContext items={item.children.map(c => c.id)} strategy={verticalListSortingStrategy}>
           {item.children.map((child) => {
@@ -340,6 +441,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
           })}
         </SortableContext>
       </div>
+      )}
 
       <div className="h-1.5" />
     </div>

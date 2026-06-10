@@ -959,6 +959,16 @@ describe('convertItemType', () => {
     expect(result.current.state.days[TODAY].items[0].type).toBe('task')
     expect(result.current.state.days[TODAY].items[0].startTime).toBe('14:00')
   })
+
+  it('expands a collapsed item when converting to a block so its children stay visible', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { expanded: false, children: [makeItem('c')] })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.convertItemType('a', 'block'))
+    expect(result.current.state.days[TODAY].items[0].type).toBe('block')
+    expect(result.current.state.days[TODAY].items[0].expanded).toBe(true)
+  })
 })
 
 // ── Backspace merge (mergeIntoPrev) ───────────────────────────────────────────

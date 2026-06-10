@@ -74,9 +74,10 @@ describe('ItemMenu multi-select (Phase 10)', () => {
     expect(screen.queryByText('Select multiple')).toBeNull()
   })
 
-  it('"Select multiple" is not offered for blocks', () => {
-    setup('day', { menuItem: { ...item, type: 'block' } })
-    expect(screen.queryByText('Select multiple')).toBeNull()
+  it('"Select multiple" is offered for blocks (accent line is the selection bullet)', () => {
+    const { onToggleSelected } = setup('day', { menuItem: { ...item, type: 'block' } })
+    fireEvent.click(screen.getByText('Select multiple'))
+    expect(onToggleSelected).toHaveBeenCalledWith('x')
   })
 
   it('selected day item moves the whole selection to the Inbox, with a count label', () => {

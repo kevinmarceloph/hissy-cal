@@ -88,8 +88,8 @@ export default function ItemMenu({ item, area, onClose, onReschedule }: Props) {
         ))}
       </div>
       {/* Select multiple — starts (or extends) the multi-select mode with this item.
-          Blocks are excluded: they have no bullet to toggle selection with. */}
-      {item.type !== 'block' && !inSelection && (
+          Blocks participate too: their accent line acts as the selection bullet. */}
+      {!inSelection && (
         <button
           onClick={() => { onToggleSelected(item.id); onClose() }}
           className="w-full flex items-center px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"

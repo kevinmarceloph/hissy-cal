@@ -10,8 +10,8 @@ const item: CalendarItem = {
 }
 
 // Minimal context: spies for what these tests assert, stubs for the rest.
-function setup(opts: { selected?: string[]; focusedId?: string | null; editing?: boolean; text?: string; state?: CalendarItem['state'] } = {}) {
-  const renderItem: CalendarItem = { ...item, state: opts.state ?? item.state, text: opts.text ?? item.text }
+function setup(opts: { selected?: string[]; focusedId?: string | null; editing?: boolean; text?: string; state?: CalendarItem['state']; type?: CalendarItem['type'] } = {}) {
+  const renderItem: CalendarItem = { ...item, state: opts.state ?? item.state, text: opts.text ?? item.text, type: opts.type ?? item.type }
   const onToggleDone = vi.fn()
   const onSetItemState = vi.fn()
   const onToggleSelected = vi.fn()
@@ -97,6 +97,12 @@ describe('ItemRow in-progress (doing) state', () => {
     const { onSetItemState } = setup({ selected: ['other'] })
     fireEvent.contextMenu(screen.getByTitle('Select'))
     expect(onSetItemState).not.toHaveBeenCalled()
+  })
+
+  it('right-click on a note dash sets the doing state', () => {
+    const { onSetItemState } = setup({ type: 'note' })
+    fireEvent.contextMenu(screen.getByTitle('Toggle done (right-click: in progress)'))
+    expect(onSetItemState).toHaveBeenCalledWith('x', 'doing')
   })
 })
 
