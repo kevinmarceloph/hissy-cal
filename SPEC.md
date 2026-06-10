@@ -43,14 +43,13 @@ A named context block grouping a stretch of the day. Blocks are `CalendarItem` o
 - Each block has `startTime`, `endTime`, `blockColor`, and `blockBgClass`.
 - Items within a block are its `children[]`.
 - **Time display:** `startTime` and `endTime` shown combined at the **right edge** of the row as `3pm-9pm` (mirroring the division header's right-aligned clock). Click or press Right from the end of the block title to edit. A narrow left column holds only the `⋯` menu.
-- Past/done blocks show a diagonal stripe background.
-- The current block — `now` within its `startTime`–`endTime` — highlights with a background tint (as does the current item). Division-level now/past indicators are described in the Divisions section.
+- **Block chrome was removed in Phase 12** — no background tint, no past diagonal stripes, no current-block band. A block's only visual identity is its full-height **accent line** (which dims to gray when past/done) and its uppercase colored title. The current *item* still highlights with a background tint; division-level now/past indicators are described in the Divisions section.
 
 ### Duration Line
 
 > The full Duration Line concept (vertical time dimension, dot-to-line expansion, height-proportional to duration) is currently simplified. The detailed spec for this visual system has been moved to PLAN.md (Phase 6) for future implementation.
 
-Currently: items show a bullet dot on the left. Blocks show a vertical accent bar spanning their full height. A time label appears for items with a `startTime`; an end-time label appears when `endTime` is also set. End time can be edited by clicking the end-time label; there is no drag resize handle.
+Currently: items show a bullet dot on the left. Blocks show a vertical accent bar spanning their full height — the bar is the block's **bullet** (interactive along its whole length, see Item Types). A time label appears for items with a `startTime`; an end-time label appears when `endTime` is also set. End time can be edited by clicking the end-time label; there is no drag resize handle.
 
 ### Divisions (Time-of-Day Bands)
 
@@ -161,7 +160,7 @@ The keyboard is the primary editing surface (the app is a bullet-list editor fir
 
 **Time field** (`TimeField`) — `Enter` commits, `Escape` cancels, `←` at the start commits and returns to the text (`onNavigateBack`); committing an **empty** value clears the item's time (`clearItemTime`).
 
-**Blocks are at near-parity with tasks/notes.** A block's **vertical accent line is its bullet**: left-click toggles done, right/middle-click toggles in-progress (`doing`), and in multi-select mode it toggles selection (blocks join ranges and the "Select multiple" menu action). A `doing` block shows a small dot on the line at the header; a selected block's line turns indigo with a ringed outline. Blocks also support **priority** (`! `/`!! `/`!!! `/`0! ` prefix + badge), **collapse/expand** (toggle in the header icon slot; `expanded` gates child rendering — `convertItemType` forces `expanded: true` when converting to a block), **Backspace-on-empty delete**, and **clear-time-by-empty-commit** — all matching tasks. Notes likewise support right/middle-click → `doing` (the dash renders as `•` while in progress).
+**Blocks are at near-parity with tasks/notes.** A block's **vertical accent line is its bullet**, and the *entire* line is the click target (it spans the block's full height, left of every descendant's bullets/icons): left-click toggles done, right/middle-click toggles in-progress (`doing`), and in multi-select mode it toggles selection (blocks join ranges and the "Select multiple" menu action). A `doing` block shows a small white dot on the line at header height; a selected block's line turns indigo with a ringed outline. Blocks also support **priority** (`! `/`!! `/`!!! `/`0! ` prefix + badge), **collapse/expand** (toggle in the header icon slot; `expanded` gates child rendering — `convertItemType` forces `expanded: true` when converting to a block), **Backspace-on-empty delete**, and **clear-time-by-empty-commit** — all matching tasks. Notes likewise support right/middle-click → `doing` (the dash renders as `•` while in progress).
 
 **Shared editing surface** (`useInlineItemEditing`) — all inline-editing logic (the keyboard map above, commit semantics, and the live prefix pipeline) lives in one hook used by every item renderer; type-specific rules are explicit `item.type` branches inside it, so the two renderers can't drift apart.
 

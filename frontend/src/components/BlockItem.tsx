@@ -7,7 +7,7 @@ import CalendarItemComponent from './CalendarItem'
 import SplitDropZone from './SplitDropZone'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 import { useInlineItemEditing } from '../hooks/useInlineItemEditing'
-import { timeToMinutes, PAST_STRIPES } from '../utils'
+import { timeToMinutes } from '../utils'
 import { LINE_WIDTH, BULLET_SIZE, MENU_COL_WIDTH, ICON_AREA_W, ITEM_GAP } from './DurationLine'
 import TimeField from './TimeField'
 import ItemMenu from './ItemMenu'
@@ -54,10 +54,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
 
   const color = item.blockColor ?? '#94a3b8'
 
-  const blockStart = item.startTime ? timeToMinutes(item.startTime) : null
   const blockEnd = item.endTime ? timeToMinutes(item.endTime) : null
-  const isCurrent = todayMinutes !== null && blockStart !== null && blockEnd !== null
-    && todayMinutes >= blockStart && todayMinutes < blockEnd
   const isPast = todayMinutes !== null && blockEnd !== null && blockEnd <= todayMinutes
 
   const { isOver: isBlockOver, setNodeRef: setBlockRef } = useDroppable({
@@ -73,30 +70,37 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
       ref={setBlockRef}
       className="relative"
       style={{
-        backgroundColor: `${isDone ? '#94a3b8' : color}18`,
         outline: isBlockOver ? `2px dashed ${color}60` : isSelected ? '1.5px solid rgba(99,102,241,0.55)' : undefined,
         outlineOffset: -2,
       }}
       data-blockid={item.id}
     >
-      {isPast && (
-        <div className="past-stripes absolute inset-0 pointer-events-none" style={PAST_STRIPES} />
-      )}
-
-      {/* Vertical line at bullet x position, spanning full block height */}
-      <div
-        className="absolute rounded-sm pointer-events-none"
-        style={{
-          left: MENU_COL_WIDTH + ICON_AREA_W + ITEM_GAP + Math.floor(BULLET_SIZE / 2) - Math.floor(LINE_WIDTH / 2),
-          top: 6,
-          bottom: 6,
-          width: LINE_WIDTH,
-          backgroundColor: accentColor,
-        }}
-      />
+      {/* Accent line — the block's bullet, spanning the full block height. The whole line
+          is the click target (left: done, right/middle: in-progress, select mode: select);
+          it sits left of every descendant's bullet/icons, so it never overlaps them. */}
+      <button
+        onPointerDown={e => e.stopPropagation()}
+        onClick={e => { e.stopPropagation(); if (selectMode) onToggleSelected(item.id); else onToggleDone(item.id) }}
+        onContextMenu={e => { if (selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
+        onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
+        className="absolute z-10 flex justify-center cursor-pointer group/line"
+        style={{ left: MENU_COL_WIDTH + ICON_AREA_W + ITEM_GAP, top: 6, bottom: 6, width: BULLET_SIZE }}
+        title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : 'Toggle done (right-click: in progress)'}
+      >
+        <span
+          className="h-full rounded-sm transition-opacity group-hover/line:opacity-75"
+          style={{ width: LINE_WIDTH, backgroundColor: accentColor }}
+        />
+        {isDoing && !isDone && (
+          <span
+            className="absolute rounded-full"
+            style={{ top: 8, width: 5, height: 5, backgroundColor: 'white' }}
+          />
+        )}
+      </button>
 
       {/* Block header — layout mirrors ItemRow so text aligns with tasks */}
-      <div className="group/row flex items-center min-w-0 py-1.5" style={isCurrent ? { backgroundColor: `${color}30` } : undefined}>
+      <div className="group/row flex items-center min-w-0 py-1.5">
         {/* Narrow left column — holds only the ⋯ menu (time moved to the right edge) */}
         <div className="relative flex-shrink-0 flex items-center justify-end" style={{ width: MENU_COL_WIDTH }}>
           <div className="relative flex-shrink-0 opacity-0 group-hover/row:opacity-100 transition-opacity" style={{ width: 20 }}>
@@ -160,21 +164,9 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                 </button>
               )}
             </div>
-            {/* Bullet — the accent line passes behind this; clicking it acts on the block's
-                state (left: done, right/middle: in-progress) or toggles selection. */}
-            <button
-              onPointerDown={e => e.stopPropagation()}
-              onClick={e => { e.stopPropagation(); if (selectMode) onToggleSelected(item.id); else onToggleDone(item.id) }}
-              onContextMenu={e => { if (selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
-              onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
-              className="flex-shrink-0 flex items-center justify-center cursor-pointer transition-transform hover:scale-110"
-              style={{ width: BULLET_SIZE, height: BULLET_SIZE }}
-              title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : 'Toggle done (right-click: in progress)'}
-            >
-              {isDoing && !isDone && (
-                <span style={{ width: 5, height: 5, borderRadius: '50%', backgroundColor: accentColor, display: 'block' }} />
-              )}
-            </button>
+            {/* Spacer where a task's checkbox would sit — the accent-line bullet (above,
+                z-10) passes through this x position and owns the clicks. */}
+            <div className="flex-shrink-0" style={{ width: BULLET_SIZE }} />
           </div>
 
           {/* Title */}
