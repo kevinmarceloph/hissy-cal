@@ -297,6 +297,49 @@ Phase 11 complete — see TESTING.md UC-24.
 
 ---
 
+## Phase 11-B — Sync settings across devices *(shipped)*
+
+### Goal
+Make the Settings panel config (**divisions, categories, day-start hour**) sync across devices
+like item content. Previously these lived only in the device-local prefs blob, so categories set
+on a laptop never reached the phone. **Theme stays device-local** (dark on phone / light on desktop).
+
+### Decisions
+- **Frontend-only.** The backend stores the synced blob as an opaque `JSONField` and the
+  optimistic-concurrency guard only inspects `updated_at`, so folding a `settings` block into the
+  document needs **no DB migration and no API change**.
+- **Settings ride inside the existing document.** `SyncDocument = { days, holdingItems, settings? }`
+  (`api/state.ts`). `settings` is optional for back-compat: a pre-11-B server blob has none → the
+  client keeps local settings and pushes them up on the next PUT (no data loss).
+- **Bridge the two hooks by passing settings into the store.** `App.tsx` holds the single
+  `useSettings()` instance and passes it to `useCalendarStore(settings)` — which reads
+  divisions/categories/dayStartHour for the PUT payload, watches them to fire the debounced PUT, and
+  applies incoming server settings via the setters (read through a ref so `applyServerData` stays
+  stable). This also removed the store's redundant second `useSettings()` instance.
+- **Conflict model unchanged** — settings live in the same blob, so a settings edit participates in
+  the existing 409 "Load latest / Keep mine" flow.
+
+### Implementation
+- `api/state.ts` — `SyncedSettings` + `SyncDocument` types; `fetchState`/`saveState`/`SaveConflictError` retyped.
+- `store.ts` — `useCalendarStore(settings)`, `payloadOf(state)` helper, `settingsRef`/`settersRef`,
+  PUT effect watches `[state, divisions, categories, dayStartHour]`, `applyServerData` adopts server
+  settings + migration-aware `lastSyncedRef`. Split the localStorage-cache and PUT effects; the PUT
+  effect now clears its debounce timer on unmount.
+- `App.tsx` — call `useSettings()` first, pass it to `useCalendarStore(settings)`.
+
+### Verification
+1. `npm run test:run` (258 passing) + `npm run build` — green. New `store.test.ts` cases: PUT body
+   includes the `settings` block; mount adopts server settings into the prefs blob; no echo PUT after
+   adopting; a settings-less server blob keeps local settings and pushes them up; a settings change fires a PUT.
+2. Backend isn't wired into the local preview (`VITE_API_URL` unset), so sync is covered by store unit
+   tests; browser sanity-checked that the Settings panel + categories still work after the App/store refactor.
+3. Manual cross-device check against the live deploy: set a category/division/day-start on one device,
+   confirm a PUT fires, load a second device with the same token → the config appears.
+
+Phase 11-B complete — see TESTING.md UC-13 (extended) / UC-24.
+
+---
+
 ## Long-term Product Milestones
 
 | Milestone | Summary |
