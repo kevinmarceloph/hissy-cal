@@ -65,7 +65,7 @@ export interface CategoryConfig {
   id: string
   shortcode: string   // e.g. "HC" — matched case-sensitively as a "shortcode " prefix
   name: string        // e.g. "HissyCal"
-  color: string       // pill background hex; text color is derived for contrast
+  color: string       // pill color hex; fill/text/edge are derived (see categoryPillStyle)
 }
 
 // No default categories: this is shared, public-facing config, so nothing is seeded for
@@ -84,22 +84,17 @@ export function matchCategoryPrefix(
   return null
 }
 
-// Black or white text for legible contrast on a solid `hex` background, via WCAG relative
-// luminance (sRGB-linearized). The 0.179 threshold maximizes the contrast ratio, so any color
-// — including pure black or white — gets a readable label.
-export function contrastText(hex: string): '#000000' | '#ffffff' {
-  const h = hex.replace('#', '')
-  const lin = (c: number) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }
-  const L = 0.2126 * lin(parseInt(h.slice(0, 2), 16)) + 0.7152 * lin(parseInt(h.slice(2, 4), 16)) + 0.0722 * lin(parseInt(h.slice(4, 6), 16))
-  return L > 0.179 ? '#000000' : '#ffffff'
-}
-
-// Inline style for a category pill: solid `color` background, contrast-picked text, and a
-// faint inset hairline so a near-white pill on a light surface (or near-black on dark) still
-// reads as a chip. Shared by the item pill (CategoryText) and the Settings preview swatch.
+// Inline style for a category pill: a soft, theme-aware fill (the color mixed ~30% into the
+// surface — pale on light themes, muted-dark on the dark theme) with the theme's ink text, which
+// stays legible on the soft fill for any color. The hairline is the color pushed 30% toward the
+// ink so even a near-white pill on a light surface (or near-black on dark) keeps a visible edge.
+// Shared by the item pill (CategoryText) and the Settings preview swatch.
 export function categoryPillStyle(color: string): React.CSSProperties {
-  const text = contrastText(color)
-  return { backgroundColor: color, color: text, boxShadow: `inset 0 0 0 1px ${text}33` }
+  return {
+    backgroundColor: `color-mix(in srgb, ${color} 30%, var(--bg-surface))`,
+    color: 'var(--text-1)',
+    boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 70%, var(--text-1))`,
+  }
 }
 
 export function extractPriorityPrefix(value: string): { priority: Priority; rest: string } | null {

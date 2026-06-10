@@ -17,9 +17,10 @@ const TYPE_OPTIONS: { type: ItemType; bullet: string; label: string }[] = [
 ]
 
 const STATE_OPTIONS: { state: ItemState; bullet: string; label: string }[] = [
-  { state: 'todo',  bullet: '○', label: 'Todo'  },
-  { state: 'doing', bullet: '◑', label: 'Doing' },
-  { state: 'done',  bullet: '✓', label: 'Done'  },
+  { state: 'todo',      bullet: '○', label: 'Todo'      },
+  { state: 'doing',     bullet: '◑', label: 'Doing'     },
+  { state: 'done',      bullet: '✓', label: 'Done'      },
+  { state: 'cancelled', bullet: '✕', label: 'Cancelled' },
 ]
 
 export default function ItemMenu({ item, area, onClose, onReschedule }: Props) {
@@ -47,7 +48,7 @@ export default function ItemMenu({ item, area, onClose, onReschedule }: Props) {
     <div
       ref={menuRef}
       className="absolute left-0 top-full mt-1 z-50 bg-white rounded-lg shadow-lg border border-slate-200 py-1"
-      style={{ minWidth: 168 }}
+      style={{ minWidth: 230 }}
       onPointerDown={e => e.stopPropagation()}
     >
       {/* Type picker */}
@@ -73,7 +74,7 @@ export default function ItemMenu({ item, area, onClose, onReschedule }: Props) {
           <button
             key={state}
             onClick={() => { onSetItemState(item.id, state); onClose() }}
-            className={`flex-1 flex items-center justify-center gap-1 py-0.5 rounded text-xs transition-colors
+            className={`flex-1 flex items-center justify-center gap-1 py-0.5 rounded text-xs whitespace-nowrap transition-colors
               ${item.state === state
                 ? 'bg-slate-100 text-slate-700 font-medium'
                 : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'}`}

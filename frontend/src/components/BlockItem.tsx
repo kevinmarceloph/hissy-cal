@@ -46,10 +46,13 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
   })
   const isDone = item.state === 'done'
   const isDoing = item.state === 'doing'
+  const isCancelled = item.state === 'cancelled'
   const selectMode = selectedItemIds.size > 0
   const isSelected = selectedItemIds.has(item.id)
-  // Right-click / middle-click on the accent line (the block's bullet) toggles in-progress.
+  // Right-click on the accent line (the block's bullet) toggles in-progress.
   const toggleDoing = () => onSetItemState(item.id, isDoing ? 'todo' : 'doing')
+  // Middle-click on the accent line toggles the "cancelled" state.
+  const toggleCancelled = () => onSetItemState(item.id, isCancelled ? 'todo' : 'cancelled')
   const [menuOpen, setMenuOpen] = useState(false)
   const [rescheduleOpen, setRescheduleOpen] = useState(false)
 
@@ -66,15 +69,15 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
     data: { type: 'block', blockId: item.id },
   })
 
-  const accentColor = isSelected ? '#6366f1' : (isPast || isDone) ? '#cbd5e1' : color
-  const textColor = (isPast || isDone) ? '#94a3b8' : color
+  const accentColor = isSelected ? '#6366f1' : (isPast || isDone || isCancelled) ? '#cbd5e1' : color
+  const textColor = (isPast || isDone || isCancelled) ? '#94a3b8' : color
 
   return (
     <div
       ref={setBlockRef}
       className="relative"
       style={{
-        backgroundColor: `${isDone ? '#94a3b8' : color}18`,
+        backgroundColor: `${(isDone || isCancelled) ? '#94a3b8' : color}18`,
         outline: isBlockOver ? `2px dashed ${color}60` : isSelected ? '1.5px solid rgba(99,102,241,0.55)' : undefined,
         outlineOffset: -2,
       }}
@@ -167,13 +170,18 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
               onPointerDown={e => e.stopPropagation()}
               onClick={e => { e.stopPropagation(); if (selectMode) onToggleSelected(item.id); else onToggleDone(item.id) }}
               onContextMenu={e => { if (selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
-              onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
+              onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleCancelled() }}
               className="flex-shrink-0 flex items-center justify-center cursor-pointer transition-transform hover:scale-110"
               style={{ width: BULLET_SIZE, height: BULLET_SIZE }}
-              title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : 'Toggle done (right-click: in progress)'}
+              title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : isCancelled ? 'Cancelled — middle-click to clear' : 'Toggle done (right-click: in progress, middle-click: cancelled)'}
             >
               {isDoing && !isDone && (
                 <span style={{ width: 5, height: 5, borderRadius: '50%', backgroundColor: accentColor, display: 'block' }} />
+              )}
+              {isCancelled && (
+                <svg width="9" height="9" viewBox="0 0 8 8" fill="none">
+                  <path d="M1.5 1.5L6.5 6.5M6.5 1.5L1.5 6.5" stroke={accentColor} strokeWidth="1.5" strokeLinecap="round"/>
+                </svg>
               )}
             </button>
           </div>
@@ -203,7 +211,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                 />
               ) : (
                 <span
-                  className={`text-xs font-bold tracking-wider uppercase leading-5 select-none ${isDone ? 'line-through' : ''}`}
+                  className={`text-xs font-bold tracking-wider uppercase leading-5 select-none ${(isDone || isCancelled) ? 'line-through' : ''}`}
                   style={{ color: textColor }}
                 >
                   <CategoryText text={item.text} categories={categories} />
@@ -221,7 +229,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                 startTime={item.startTime}
                 endTime={item.endTime}
                 showEndTime
-                dimmed={isPast || isDone}
+                dimmed={isPast || isDone || isCancelled}
                 onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
                 onClear={() => onClearItemTime(item.id)}
                 onNavigateBack={returnFocusToText}
@@ -231,7 +239,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                 ref={timeFieldRef}
                 showEndTime
                 initiallyEditing
-                dimmed={isPast || isDone}
+                dimmed={isPast || isDone || isCancelled}
                 onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
                 onNavigateBack={() => { setWantsToEditTime(false); returnFocusToText() }}
                 onEditingChange={editing => { if (!editing) setWantsToEditTime(false) }}

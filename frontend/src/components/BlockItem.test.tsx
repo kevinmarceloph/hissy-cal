@@ -56,30 +56,39 @@ function setup(opts: { item?: Partial<CalendarItem>; selected?: string[]; focuse
 describe('BlockItem accent-line bullet', () => {
   it('left-click toggles done', () => {
     const { onToggleDone, onSetItemState } = setup()
-    fireEvent.click(screen.getByTitle('Toggle done (right-click: in progress)'))
+    fireEvent.click(screen.getByTitle('Toggle done (right-click: in progress, middle-click: cancelled)'))
     expect(onToggleDone).toHaveBeenCalledWith('blk')
     expect(onSetItemState).not.toHaveBeenCalled()
   })
 
   it('right-click sets the in-progress (doing) state', () => {
     const { onSetItemState, onToggleDone } = setup()
-    fireEvent.contextMenu(screen.getByTitle('Toggle done (right-click: in progress)'))
+    fireEvent.contextMenu(screen.getByTitle('Toggle done (right-click: in progress, middle-click: cancelled)'))
     expect(onSetItemState).toHaveBeenCalledWith('blk', 'doing')
     expect(onToggleDone).not.toHaveBeenCalled()
   })
 
-  it('middle-click sets the in-progress state', () => {
+  it('middle-click sets the cancelled state', () => {
     const { onSetItemState } = setup()
     fireEvent(
-      screen.getByTitle('Toggle done (right-click: in progress)'),
+      screen.getByTitle('Toggle done (right-click: in progress, middle-click: cancelled)'),
       new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }),
     )
-    expect(onSetItemState).toHaveBeenCalledWith('blk', 'doing')
+    expect(onSetItemState).toHaveBeenCalledWith('blk', 'cancelled')
   })
 
   it('right-click on a doing block clears it back to todo', () => {
     const { onSetItemState } = setup({ item: { state: 'doing' } })
     fireEvent.contextMenu(screen.getByTitle('In progress — right-click to clear'))
+    expect(onSetItemState).toHaveBeenCalledWith('blk', 'todo')
+  })
+
+  it('middle-click on a cancelled block clears it back to todo', () => {
+    const { onSetItemState } = setup({ item: { state: 'cancelled' } })
+    fireEvent(
+      screen.getByTitle('Cancelled — middle-click to clear'),
+      new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }),
+    )
     expect(onSetItemState).toHaveBeenCalledWith('blk', 'todo')
   })
 

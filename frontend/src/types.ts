@@ -1,5 +1,5 @@
 export type ItemType = 'task' | 'note' | 'block'
-export type ItemState = 'todo' | 'doing' | 'done'
+export type ItemState = 'todo' | 'doing' | 'done' | 'cancelled'
 export type Priority = 0 | 1 | 2 | 3
 export type Division = string   // division id; user-configurable, matches DivisionConfig.id
 

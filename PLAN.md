@@ -347,25 +347,26 @@ Make category pills legible for **any** color (the original tint-bg + colored-te
 for near-black/near-white) and turn the Settings color box into a true WYSIWYG preview.
 
 ### Decisions
-- **Solid pill + luminance-picked text.** Replaced the `divisionBg(color)` tint + colored-text pill
-  with a **solid `color` background** and black/white text chosen by WCAG relative luminance
-  (`contrastText`, threshold 0.179) — general contrast that handles black→white / white→black as
-  natural cases rather than special-casing extremes. A faint inset hairline (text color @ ~20%) keeps
-  near-white pills visible on light surfaces and near-black on dark. One helper `categoryPillStyle(color)`
-  drives both the item pill and the Settings swatch, so they can't drift.
+- **Soft, theme-aware fill (`categoryPillStyle`).** Replaced the original `divisionBg` tint +
+  colored-text pill (which was illegible for near-black/near-white) with a **soft fill** — the color
+  mixed ~30% into `--bg-surface` — and the theme ink (`--text-1`) for text, which stays legible on the
+  soft fill for any color, black/white included. (Briefly shipped a fully-solid + black/white
+  luminance-text version first; the user preferred the lighter fill, so `contrastText` was dropped.)
+  A 1px inset hairline = the color pushed 30% toward the ink, so a near-white pill on a light surface
+  (or near-black on dark) keeps a visible edge. All CSS `color-mix` + theme vars → adapts across
+  default/dark/soft with no JS color math. One helper drives both item pill and Settings swatch.
 - **Settings color box → live preview.** The category color "swatch" now *is* the pill (showing the
   shortcode); a transparent `<input type="color">` overlays it so clicking still opens the native picker.
   Divisions keep their plain swatch (no shortcode).
 
 ### Implementation
-- `utils.ts` — `contrastText(hex)` + `categoryPillStyle(color)`.
+- `utils.ts` — `categoryPillStyle(color)` (CSS `color-mix` over `--bg-surface` / `--text-1`).
 - `CategoryText.tsx` — use `categoryPillStyle` (dropped `divisionBg`).
 - `SettingsPanel.tsx` — category rows render the preview pill + transparent color input overlay.
 
 ### Verification
-1. `npm run test:run` (280 passing) + `npm run build` — green. New `utils.test.ts`: `contrastText`
-   (black→white, white→black, light/dark colors, `#`-less input) and `categoryPillStyle` (solid bg +
-   contrast text + hairline).
+1. `npm run test:run` (275 passing) + `npm run build` — green. `utils.test.ts` asserts the
+   `categoryPillStyle` formula (fill / ink text / color hairline).
 2. Browser-verified with the user's real category set (incl. black `IGS`, white `IG1`): all pills legible
    on items **and** in the Settings preview, in both Default and Dark themes; clicking a swatch opens the picker.
 
