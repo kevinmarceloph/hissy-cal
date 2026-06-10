@@ -306,6 +306,35 @@ describe('toggleDone', () => {
   })
 })
 
+// ── setItemState ──────────────────────────────────────────────────────────────
+
+describe('setItemState', () => {
+  it('sets the in-progress (doing) state', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { state: 'todo' })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.setItemState('a', 'doing'))
+    expect(result.current.state.days[TODAY].items[0].state).toBe('doing')
+  })
+
+  it('sets state directly regardless of current value (doing → done)', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { state: 'doing' })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.setItemState('a', 'done'))
+    expect(result.current.state.days[TODAY].items[0].state).toBe('done')
+  })
+
+  it('works on holding items', () => {
+    seedLocalStorage(initialState({ holdingItems: [makeItem('h')] }))
+    const { result } = renderStore()
+    act(() => result.current.setItemState('h', 'doing'))
+    expect(result.current.state.holdingItems[0].state).toBe('doing')
+  })
+})
+
 // ── nestItemInto ──────────────────────────────────────────────────────────────
 
 describe('nestItemInto', () => {
@@ -487,6 +516,37 @@ describe('createItem', () => {
     act(() => { newId = result.current.createItem('a', null) })
     const newItem = result.current.state.holdingItems.find(i => i.id === newId)
     expect(newItem?.type).toBe('task')
+  })
+
+  it('moves children to the new item below when splitting (inheritChildren)', () => {
+    const c1 = makeItem('c1'), c2 = makeItem('c2')
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { children: [c1, c2], expanded: true })] } },
+    }))
+    const { result } = renderStore()
+    let newId = ''
+    act(() => { newId = result.current.createItem('a', null, 'rest', 'task', true) })
+    const items = result.current.state.days[TODAY].items
+    const original = items.find(i => i.id === 'a')!
+    const created = items.find(i => i.id === newId)!
+    // Original keeps its left-side text but loses its children
+    expect(original.children).toHaveLength(0)
+    expect(original.expanded).toBe(false)
+    // New item below adopts the children and the expanded state
+    expect(created.text).toBe('rest')
+    expect(created.children.map(c => c.id)).toEqual(['c1', 'c2'])
+    expect(created.expanded).toBe(true)
+  })
+
+  it('leaves children on the original item when not splitting', () => {
+    const c1 = makeItem('c1')
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { children: [c1], expanded: true })] } },
+    }))
+    const { result } = renderStore()
+    act(() => { result.current.createItem('a', null, '', 'task', false) })
+    const original = result.current.state.days[TODAY].items.find(i => i.id === 'a')!
+    expect(original.children.map(c => c.id)).toEqual(['c1'])
   })
 })
 

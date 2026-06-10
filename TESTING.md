@@ -81,14 +81,14 @@ Shift+Tab promotes a nested item out of its parent.
 Enter creates a new sibling below. Backspace on empty item deletes it. Backspace at the start of a non-empty item merges it into the previous item.
 
 **Acceptance criteria:**
-- Enter at end of text: new empty item inserted below, focus moves to it
-- Enter mid-text: text splits at cursor; suffix becomes new item's text; cursor lands at position 0 of the new item
+- Enter at end of text: new empty item inserted below, focus moves to it; the original item keeps its children
+- Enter mid-text: text splits at cursor; suffix becomes new item's text; cursor lands at position 0 of the new item. The original item's **children move down to the new item** (suffix text and children stay together); the original (prefix) item is left childless
 - Enter at position 0 of a non-empty item: a new empty sibling is inserted *above* it (`createBefore`); the current item keeps its full text **and its children** and is pushed down; focus moves to the new empty item
 - Backspace on empty item: item removed, focus moves to previous item
 - Backspace at position 0 of non-empty item: current item's text appended to previous item, current item deleted, focus lands at the join point in the previous item
 - Backspace at position 0 is a no-op if there is no previous item (first item in list)
 - Cmd+Delete / Cmd+Backspace: always deletes regardless of content, focus moves to previous item
-- **Test type:** Store unit tests — `editItem` + `deleteItem` for merge (see `merge-with-prev via editItem + deleteItem`) and `createBefore` for Enter-at-start; component test for the raw key handling is planned (no `ItemRow.test.tsx` yet)
+- **Test type:** Store unit tests — `editItem` + `deleteItem` for merge (see `merge-with-prev via editItem + deleteItem`), `createBefore` for Enter-at-start, and `createItem(..., inheritChildren)` for the mid-text split child-move (see `createItem` › `moves children to the new item below when splitting`); component test for the raw key handling is planned (no `ItemRow.test.tsx` yet)
 
 ### UC-10: Toggle done
 Cmd+Enter or click bullet marks item done. Click again resets to todo.
@@ -98,6 +98,17 @@ Cmd+Enter or click bullet marks item done. Click again resets to todo.
 - Done items show strikethrough text and dimmed duration line
 - Block title struck through when done
 - **Test type:** Store unit test for `toggleDone`; component test for the `Cmd+Enter` key handling is planned (no `ItemRow.test.tsx` yet)
+
+### UC-10b: In-progress (doing) state
+A third completion state, `doing`, sits between `todo` and `done`. It is set three ways: right-click or middle-click the checkbox, the item-menu state picker (Todo / Doing / Done), or the inline `[.] ` prefix.
+
+**Acceptance criteria:**
+- Right-click or middle-click on a task checkbox toggles `doing` ⇄ `todo` (does not call `toggleDone`); a selection being active suppresses it (the bullet toggles selection instead)
+- A `doing` item's checkbox shows a small filled dot and an accent-colored border; the text is **not** struck through or dimmed (it is not done)
+- The item menu shows a Todo / Doing / Done state picker (replacing the old Complete/Uncomplete row); the current state is highlighted; choosing one calls `setItemState(id, state)` directly
+- Typing `[.] ` at the start of an item's text converts it to a task and marks it `doing` (`stripPrefix` → `markDoing`), mirroring `[x] ` (done) and `[ ] ` (todo)
+- `setItemState(id, state)` sets any state directly, on day, holding, and nested items
+- **Test type:** Store unit test for `setItemState`; `utils.test.ts` for the `[.] ` prefix; `ItemRow.test.tsx` for right-click / middle-click toggling and selection suppression
 
 ### UC-11: Time entry via prefix
 Typing `3pm `, `3pm-9pm `, or `- 9pm ` at the start of an item's text field auto-extracts the time.

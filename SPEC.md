@@ -107,9 +107,11 @@ Every item has a **type** that determines its bullet marker and behavior:
 | `note` | Note | — dash | Free-form text. Has done state (strikethrough) |
 | `block` | Block | ▌ accent bar | Named context container with start/end time and children |
 
-A context menu appears on hover. The first item is a horizontal type-picker. Typing `- `, `* `, `[ ] `, or `[x] ` at the start of an item's text auto-converts type on space/bracket (`[x] ` also marks the task done, `[ ] ` marks it todo). (`# ` is reserved for blocks — but see PLAN.md Future for tag syntax considerations.) See [Keyboard Actions](#keyboard-actions) for the full prefix and shortcut set.
+**Three-state completion.** `state` is `'todo' | 'doing' | 'done'`. `'doing'` is an *in-progress* state sitting between todo and done: the checkbox stays unchecked (no strikethrough, item is not dimmed) but shows a small filled dot inside the box and an accent-colored border. It is set three ways: **right-click or middle-click** the checkbox (toggles `doing` ⇄ `todo`); the **state picker** in the item menu (Todo / Doing / Done segments); or the inline **`[.] ` prefix**. `setItemState(id, state)` in the store sets any state directly (vs. `toggleDone`, which only flips `done` ⇄ `todo`).
 
-**Enter key creates a sibling that inherits the current item's type.** Pressing Enter on a task creates a new task; pressing Enter on a note creates a new note. Exception: pressing Enter in a block header creates a task child (not a sibling), since blocks are containers rather than list items. When Enter splits an item mid-text, the new item's cursor lands at position 0 (start of its text) so that an accidental split can be undone immediately with Backspace. **Enter at the very start of a non-empty item inserts a new empty sibling _above_ it** (via `createBefore`), leaving the current item — including its children — fully intact and pushed down; focus moves to the new empty item. This is distinct from the mid-text split, which would otherwise move only the text after the cursor (here, all of it) and orphan the children.
+A context menu appears on hover. The first item is a horizontal type-picker; below it a state-picker (Todo / Doing / Done). Typing `- `, `* `, `[ ] `, `[.] `, or `[x] ` at the start of an item's text auto-converts type on space/bracket (`[x] ` also marks the task done, `[.] ` marks it in-progress, `[ ] ` marks it todo). (`# ` is reserved for blocks — but see PLAN.md Future for tag syntax considerations.) See [Keyboard Actions](#keyboard-actions) for the full prefix and shortcut set.
+
+**Enter key creates a sibling that inherits the current item's type.** Pressing Enter on a task creates a new task; pressing Enter on a note creates a new note. Exception: pressing Enter in a block header creates a task child (not a sibling), since blocks are containers rather than list items. When Enter splits an item mid-text, the new item's cursor lands at position 0 (start of its text) so that an accidental split can be undone immediately with Backspace. **A mid-text split (text on the right of the cursor) also moves the current item's children down to the new item** — the suffix text and the children stay together below the split point; the original (prefix) item is left childless. A plain Enter at the *end* of an item (no text on the right) creates an empty sibling and leaves the children on the original item. **Enter at the very start of a non-empty item inserts a new empty sibling _above_ it** (via `createBefore`), leaving the current item — including its children — fully intact and pushed down; focus moves to the new empty item.
 
 **Backspace at the start of a non-empty item merges it into the previous item.** The current item's text is appended to the previous item's text, the current item is deleted, and focus moves to the previous item with the cursor placed at the join point. This is the inverse of an Enter-split.
 
@@ -127,7 +129,7 @@ The keyboard is the primary editing surface (the app is a bullet-list editor fir
 - `→` at the end of the time field — commit the time and return to the text (cursor at 0).
 
 **Creation & structure**
-- `Enter` — at end of text: insert a new empty sibling below; mid-text: split at the cursor (the suffix becomes the new sibling, cursor lands at position 0 so an accidental split undoes with Backspace). The new sibling inherits the current item's type. Enter at the very *start* of a non-empty item is a distinct case — see [Item Types](#item-types).
+- `Enter` — at end of text: insert a new empty sibling below (children stay on the original); mid-text: split at the cursor (the suffix **and the current item's children** become the new sibling, cursor lands at position 0 so an accidental split undoes with Backspace). The new sibling inherits the current item's type. Enter at the very *start* of a non-empty item is a distinct case — see [Item Types](#item-types).
 - `Tab` / `Shift+Tab` — indent into the preceding sibling / dedent out to the parent's next sibling. At a day's top level, indent is **blocked across divisions** (the preceding sibling must share `division`). Commits the edit and keeps focus on the item.
 - `> ` / `< ` at line start — same indent / dedent as `Tab` / `Shift+Tab`, typed inline: a leading `>` or `<` followed by `Space` (cursor immediately after the prefix char) consumes the prefix char and indents / dedents instead of inserting a space. Works on empty and non-empty items alike.
 - `Cmd+Shift+↑` / `Cmd+Shift+↓` — move the item up / down among its siblings; at a band edge (day top level) it crosses into the adjacent division in division order (`moveItemSibling`).
@@ -139,16 +141,17 @@ The keyboard is the primary editing surface (the app is a bullet-list editor fir
 
 **State & time**
 - `Cmd+Enter` — toggle done.
+- Right-click / middle-click the checkbox — toggle the in-progress (`doing`) state.
 - `Escape` — commit and blur the text editor (inside the time field, cancels the edit instead).
 
 **Inline prefix shorthands** — transformed live in `onChange` as you type, then stripped from the text:
-- *Type:* `# ` → block, `- ` → note, `* ` → task, `[ ] ` → task (marks todo), `[x] ` → task (marks done). (`stripPrefix`)
+- *Type:* `# ` → block, `- ` → note, `* ` → task, `[ ] ` → task (marks todo), `[.] ` → task (marks in-progress), `[x] ` → task (marks done). (`stripPrefix`)
 - *Priority:* `! ` → 1, `!! ` → 2, `!!! ` → 3, `0! ` → clear to 0. (`extractPriorityPrefix`)
 - *Time:* `3pm `, `3pm-5pm `, `- 5pm ` → set `startTime` / `endTime`; ambiguous bare times like `3:00` (no am/pm) are rejected. (`extractTimePrefixFromInput`)
 
 **Time field** (`TimeField`) — `Enter` commits, `Escape` cancels, `→` at end commits and returns to the text; committing an **empty** value clears the item's time (`clearItemTime`).
 
-**Block header differences** (`BlockItem`) — `Enter` creates a task **child** (appended last, or first if the block is empty) rather than a sibling; there is no empty-Backspace delete and no merge-with-prev (only `Cmd+Delete` / `Cmd+Backspace` removes a block); the header recognizes type and time prefixes but **not** priority or `[x]`/`[ ]` done-marking.
+**Block header differences** (`BlockItem`) — `Enter` creates a task **child** (appended last, or first if the block is empty) rather than a sibling; there is no empty-Backspace delete and no merge-with-prev (only `Cmd+Delete` / `Cmd+Backspace` removes a block); the header recognizes type and time prefixes but **not** priority or `[x]`/`[.]`/`[ ]` state-marking.
 
 **iOS keyboard autocapitalize re-arm** — when `Enter` creates a new item, the new empty `<input>` is focused programmatically while the on-screen keyboard is already up. iOS Safari (WebKit) keeps the *previous* field's shift state in that case, so the new item would start lowercase instead of auto-capitalizing its first letter. The focus effects in `ItemRow.tsx` / `BlockItem.tsx` re-arm the shift key on focusing an **empty** editing input via `reArmIosAutocapitalize` (`iosKeyboard.ts`): it `blur()`s the input and immediately `focus()`es it again in the same synchronous tick, forcing WebKit to start a fresh input session (which re-evaluates the empty line-start field) while keeping the keyboard visible. Because the programmatic `blur()` fires a real `focusout`, each component sets an `isReArmingRef` flag that its `commitEdit`/onBlur handler early-returns on, so the blur doesn't commit text or exit edit mode. All editing inputs also declare `autoCapitalize="sentences"` explicitly. (Two earlier attempts did **not** work: toggling the `autocapitalize` attribute off→sentences — WebKit doesn't re-query it mid-session — and `execCommand` insert+delete to simulate typing.)
 
@@ -158,8 +161,9 @@ The hover ⋯ menu (`ItemMenu`) is the discoverable, mouse-driven path to the sa
 
 | Action | Keyboard | Item Menu |
 |---|---|---|
-| Change type (task / note / block) | `# ` / `- ` / `* ` / `[ ] ` / `[x] ` prefix | Type picker ✓ |
-| Toggle done | `Cmd+Enter` | Complete / Uncomplete ✓ (shows `⌘↩`) |
+| Change type (task / note / block) | `# ` / `- ` / `* ` / `[ ] ` / `[.] ` / `[x] ` prefix | Type picker ✓ |
+| Toggle done | `Cmd+Enter` | State picker ✓ (Todo / Doing / Done) |
+| Set in-progress (doing) | Right-click / middle-click checkbox, or `[.] ` prefix | State picker ✓ (Doing) |
 | Move to Inbox / Move to Today | — (drag only) | Move to Inbox ✓ (scheduled item) / Move to Today ✓ (Inbox item) |
 | Re-schedule (move to a day / division) | — (drag only) | Re-schedule… ✓ (opens modal) |
 | Set priority | `! ` / `!! ` / `!!! ` / `0! ` prefix | — (keyboard only) |
@@ -228,7 +232,7 @@ Behavioral contracts the test suite verifies.
 | **Time parsing is explicit** | Ambiguous time strings (e.g. `"3:00"` without AM/PM) are rejected, not guessed. |
 | **startTime survives structural moves** | Moving an item to a new division or nesting it does not clear its `startTime`. Only `moveItemToHolding` clears it. |
 | **Empty item + Backspace = delete** | An item with no text is deleted on Backspace, and focus moves to the previous item. |
-| **Enter splits or creates** | Enter at end = new sibling below. Enter mid-text = split at cursor. Enter at start of a non-empty item = new empty sibling above (`createBefore`), pushing the current item and its children down. New sibling inherits the current item's type (task→task, note→note). Exception: Enter in a block header creates a task child. |
+| **Enter splits or creates** | Enter at end = new sibling below (children stay on the original). Enter mid-text = split at cursor; the suffix text **and the current item's children** move down to the new item (original left childless). Enter at start of a non-empty item = new empty sibling above (`createBefore`), pushing the current item and its children down. New sibling inherits the current item's type (task→task, note→note). Exception: Enter in a block header creates a task child. |
 | **Tab is cross-band-blocked** | At the top level of a day, Tab (indent) only works if the item and its preceding sibling share the same `division`. |
 | **Item appears exactly once** | No item ID can appear in both `holdingItems` and any `DayData.items`, or appear in two different days. |
 
