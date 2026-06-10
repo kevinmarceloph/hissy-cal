@@ -107,7 +107,7 @@ Multiple Claude Code sessions may run in this repo at once. **Parallel work uses
 
 - **Spin up a worktree** with [`scripts/worktree.sh`](scripts/worktree.sh): `new <task>` creates `../hissy-cal-<task>` on branch `feat/<task>` and runs `npm install` (deps aren't shared across worktrees); `list` / `rm <task>` manage them. Start the session by `cd`-ing into that directory.
 - **Branch-per-task → merge to main to deploy.** Do the work on `feat/<task>`, push the branch, then merge to `main` — **push to `main` is what auto-deploys to Render**, so a feature branch can't half-build `main`. Solo (non-parallel) work can still happen directly on `main`.
-- **Two dev servers collide on `:5173`** — run a worktree's with `npm run dev -- --port 5174`. All worktrees share the same origin/`localStorage`/backend: worktrees isolate *code*, not *runtime state*.
+- **Two dev servers collide on `:5173`** — the preview MCP tools handle this automatically: `.claude/launch.json` sets `autoPort: true`, so a second concurrent `preview_start` gets a free port (Vite reads `PORT` in `vite.config.ts`). For a manual `npm run dev` (outside the preview tool), pass `PORT=5174 npm run dev` or `-- --port 5174`. All worktrees share the same origin/`localStorage`/backend: worktrees isolate *code*, not *runtime state*.
 
 If you do end up sharing a tree with another session (no worktree), assume it isn't clean and you didn't author every change:
 

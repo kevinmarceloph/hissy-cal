@@ -1,9 +1,10 @@
 import type React from 'react'
 import { createContext, useContext } from 'react'
-import type { Division, ItemType, Priority } from '../types'
+import type { Division, ItemState, ItemType, Priority } from '../types'
 
 export interface ItemCallbacksContextValue {
   onToggleDone: (id: string) => void
+  onSetItemState: (id: string, state: ItemState) => void
   onToggleExpanded: (id: string) => void
   onEdit: (id: string, text: string) => void
   activeDragId: string | null
@@ -16,7 +17,7 @@ export interface ItemCallbacksContextValue {
   focusCursorAtRef: React.MutableRefObject<number | null>  // cursor pos to apply on next focus; null = end
   onFocusItem: (id: string | null, cursorPos?: number) => void
   onMergeWithPrev: (itemId: string, currentText: string) => { prevId: string; cursorPos: number } | null
-  onCreateAfter: (afterId: string, parentId: string | null, text?: string, type?: ItemType) => string
+  onCreateAfter: (afterId: string, parentId: string | null, text?: string, type?: ItemType, inheritChildren?: boolean) => string
   onCreateBefore: (beforeId: string, parentId: string | null, text?: string, type?: ItemType) => string
   onAddItemToDivision: (divisionId: string | null) => string
   onSetItemTime: (itemId: string, opts: { start?: string; end?: string }) => void

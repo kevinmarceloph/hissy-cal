@@ -314,6 +314,35 @@ describe('toggleDone', () => {
   })
 })
 
+// ── setItemState ──────────────────────────────────────────────────────────────
+
+describe('setItemState', () => {
+  it('sets the in-progress (doing) state', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { state: 'todo' })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.setItemState('a', 'doing'))
+    expect(result.current.state.days[TODAY].items[0].state).toBe('doing')
+  })
+
+  it('sets state directly regardless of current value (doing → done)', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { state: 'doing' })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.setItemState('a', 'done'))
+    expect(result.current.state.days[TODAY].items[0].state).toBe('done')
+  })
+
+  it('works on holding items', () => {
+    seedLocalStorage(initialState({ holdingItems: [makeItem('h')] }))
+    const { result } = renderStore()
+    act(() => result.current.setItemState('h', 'doing'))
+    expect(result.current.state.holdingItems[0].state).toBe('doing')
+  })
+})
+
 // ── nestItemInto ──────────────────────────────────────────────────────────────
 
 describe('nestItemInto', () => {
@@ -495,6 +524,37 @@ describe('createItem', () => {
     act(() => { newId = result.current.createItem('a', null) })
     const newItem = result.current.state.holdingItems.find(i => i.id === newId)
     expect(newItem?.type).toBe('task')
+  })
+
+  it('moves children to the new item below when splitting (inheritChildren)', () => {
+    const c1 = makeItem('c1'), c2 = makeItem('c2')
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { children: [c1, c2], expanded: true })] } },
+    }))
+    const { result } = renderStore()
+    let newId = ''
+    act(() => { newId = result.current.createItem('a', null, 'rest', 'task', true) })
+    const items = result.current.state.days[TODAY].items
+    const original = items.find(i => i.id === 'a')!
+    const created = items.find(i => i.id === newId)!
+    // Original keeps its left-side text but loses its children
+    expect(original.children).toHaveLength(0)
+    expect(original.expanded).toBe(false)
+    // New item below adopts the children and the expanded state
+    expect(created.text).toBe('rest')
+    expect(created.children.map(c => c.id)).toEqual(['c1', 'c2'])
+    expect(created.expanded).toBe(true)
+  })
+
+  it('leaves children on the original item when not splitting', () => {
+    const c1 = makeItem('c1')
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { children: [c1], expanded: true })] } },
+    }))
+    const { result } = renderStore()
+    act(() => { result.current.createItem('a', null, '', 'task', false) })
+    const original = result.current.state.days[TODAY].items.find(i => i.id === 'a')!
+    expect(original.children.map(c => c.id)).toEqual(['c1'])
   })
 })
 
@@ -901,20 +961,18 @@ describe('convertItemType', () => {
   })
 })
 
-// ── Backspace merge (editItem + deleteItem) ───────────────────────────────────
-// The merge-with-prev action in App.tsx calls editItem then deleteItem.
-// These tests verify that combination produces the correct merged state.
+// ── Backspace merge (mergeIntoPrev) ───────────────────────────────────────────
+// Backspace at the start of a non-empty item merges it into the previous item via
+// the atomic mergeIntoPrev action (App.tsx's onMergeWithPrev). It carries the merged
+// item's children up so it's the exact inverse of an Enter-split.
 
-describe('merge-with-prev via editItem + deleteItem', () => {
+describe('mergeIntoPrev', () => {
   it('merges two day items into the first', () => {
     seedLocalStorage(initialState({
       days: { [TODAY]: { items: [makeItem('a', { text: 'Hello' }), makeItem('b', { text: ' world' })] } },
     }))
     const { result } = renderStore()
-    act(() => {
-      result.current.editItem('a', 'Hello world')
-      result.current.deleteItem('b')
-    })
+    act(() => { result.current.mergeIntoPrev('a', 'b', 'Hello world') })
     expect(result.current.state.days[TODAY].items).toHaveLength(1)
     expect(result.current.state.days[TODAY].items[0].text).toBe('Hello world')
   })
@@ -924,10 +982,7 @@ describe('merge-with-prev via editItem + deleteItem', () => {
       holdingItems: [makeItem('a', { text: 'foo' }), makeItem('b', { text: 'bar' })],
     }))
     const { result } = renderStore()
-    act(() => {
-      result.current.editItem('a', 'foobar')
-      result.current.deleteItem('b')
-    })
+    act(() => { result.current.mergeIntoPrev('a', 'b', 'foobar') })
     expect(result.current.state.holdingItems).toHaveLength(1)
     expect(result.current.state.holdingItems[0].text).toBe('foobar')
   })
@@ -936,16 +991,45 @@ describe('merge-with-prev via editItem + deleteItem', () => {
     const child1 = makeItem('c1', { text: 'first' })
     const child2 = makeItem('c2', { text: 'second' })
     const parent = makeItem('p', { children: [child1, child2], expanded: true })
-    seedLocalStorage(initialState({
-      days: { [TODAY]: { items: [parent] } },
-    }))
+    seedLocalStorage(initialState({ days: { [TODAY]: { items: [parent] } } }))
     const { result } = renderStore()
-    act(() => {
-      result.current.editItem('c1', 'firstsecond')
-      result.current.deleteItem('c2')
-    })
+    act(() => { result.current.mergeIntoPrev('c1', 'c2', 'firstsecond') })
     expect(result.current.state.days[TODAY].items[0].children).toHaveLength(1)
     expect(result.current.state.days[TODAY].items[0].children[0].text).toBe('firstsecond')
+  })
+
+  it('carries the merged item\'s children up to the previous item (undo of a split)', () => {
+    const k1 = makeItem('k1'), k2 = makeItem('k2')
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [
+        makeItem('a', { text: 'Alpha' }),
+        makeItem('b', { text: 'Bravo', children: [k1, k2], expanded: true }),
+      ] } },
+    }))
+    const { result } = renderStore()
+    // Backspace at start of 'Bravo' merges it back into childless 'Alpha'.
+    act(() => { result.current.mergeIntoPrev('a', 'b', 'AlphaBravo') })
+    const items = result.current.state.days[TODAY].items
+    expect(items).toHaveLength(1)
+    expect(items[0].id).toBe('a')
+    expect(items[0].text).toBe('AlphaBravo')
+    expect(items[0].children.map(c => c.id)).toEqual(['k1', 'k2'])
+    expect(items[0].expanded).toBe(true)
+  })
+
+  it('concatenates children when both items have them (naive merge — see Future)', () => {
+    const p1 = makeItem('p1'), c1 = makeItem('c1')
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [
+        makeItem('a', { text: 'A', children: [p1], expanded: true }),
+        makeItem('b', { text: 'B', children: [c1], expanded: true }),
+      ] } },
+    }))
+    const { result } = renderStore()
+    act(() => { result.current.mergeIntoPrev('a', 'b', 'AB') })
+    const items = result.current.state.days[TODAY].items
+    expect(items).toHaveLength(1)
+    expect(items[0].children.map(c => c.id)).toEqual(['p1', 'c1'])
   })
 })
 

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import type { AppState, CalendarItem, Division, DayData, ItemType, DayTemplate } from './types'
+import type { AppState, CalendarItem, Division, DayData, ItemType, ItemState, DayTemplate } from './types'
 import { cloneItemsWithNewIds, newId, stripViewState, collectExpanded, applyExpanded } from './utils'
 import { sampleData } from './sampleData'
 import { useSettings } from './hooks/useSettings'
@@ -405,6 +405,10 @@ export function useCalendarStore() {
     })))
   }, [])
 
+  const setItemState = useCallback((itemId: string, state: ItemState) => {
+    setState(s => updateAnywhere(s, itemId, item => ({ ...item, state })))
+  }, [])
+
   const toggleExpanded = useCallback((itemId: string) => {
     setState(s => updateAnywhere(s, itemId, item => ({
       ...item,
@@ -480,14 +484,24 @@ export function useCalendarStore() {
   // ── Keyboard editing actions ─────────────────────────────────────────────────
 
   // Insert a new item after `afterId` (inside `parentId`'s children if given, else at top-level).
-  // Returns the new item's ID so the caller can focus it.
-  const createItem = useCallback((afterId: string, parentId: string | null, text = '', type?: ItemType): string => {
+  // Returns the new item's ID so the caller can focus it. When `inheritChildren` is set (the
+  // split case: Enter with text on the right), the new item below adopts `afterId`'s children
+  // — the text after the cursor and the children move down together — leaving `afterId` childless.
+  const createItem = useCallback((afterId: string, parentId: string | null, text = '', type?: ItemType, inheritChildren = false): string => {
     const id = newId('item')
-    const newItem = makeNewItem(id, { text, ...(type ? { type } : {}) })
-    function insertAfterInList(items: CalendarItem[]): CalendarItem[] | null {
+    function insertAfterInList(items: CalendarItem[], division?: string): CalendarItem[] | null {
       const idx = items.findIndex(i => i.id === afterId)
       if (idx === -1) return null
+      const source = items[idx]
+      const adopt = inheritChildren && source.children.length > 0
+      const newItem = makeNewItem(id, {
+        text,
+        ...(type ? { type } : {}),
+        ...(division ? { division } : {}),
+        ...(adopt ? { children: source.children, expanded: source.expanded } : {}),
+      })
       const next = [...items]
+      if (adopt) next[idx] = { ...source, children: [], expanded: false }
       next.splice(idx + 1, 0, newItem)
       return next
     }
@@ -495,7 +509,7 @@ export function useCalendarStore() {
       if (parentId) {
         return updateAnywhere(s, parentId, parent => {
           // Special case: afterId === parentId means "prepend to parent's children"
-          if (afterId === parentId) return { ...parent, children: [newItem, ...parent.children], expanded: true }
+          if (afterId === parentId) return { ...parent, children: [makeNewItem(id, { text, ...(type ? { type } : {}) }), ...parent.children], expanded: true }
           const updated = insertAfterInList(parent.children)
           return updated ? { ...parent, children: updated } : parent
         })
@@ -506,8 +520,7 @@ export function useCalendarStore() {
       const idx = dayData.items.findIndex(i => i.id === afterId)
       if (idx !== -1) {
         // Inherit division so the new item renders in the same band as its sibling
-        const next = [...dayData.items]
-        next.splice(idx + 1, 0, { ...newItem, division: dayData.items[idx].division })
+        const next = insertAfterInList(dayData.items, dayData.items[idx].division)!
         return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: next } } }
       }
       return s
@@ -750,6 +763,25 @@ export function useCalendarStore() {
     setState(s => updateAnywhere(s, itemId, item => ({ ...item, text })))
   }, [])
 
+  // Merge `itemId` into the previous item (`prevId`): `prevId` takes `mergedText` and adopts
+  // `itemId`'s children (appended after any it already has), then `itemId` is removed. Atomic
+  // so the children never momentarily live under two parents. Inverse of an Enter-split — a
+  // split moves children down to the new item, so this carries them back up on Backspace.
+  // NOTE: when *both* items already have children this just concatenates the two lists; the
+  // richer "merge two items both with children" semantics are deferred (see PLAN.md Future).
+  const mergeIntoPrev = useCallback((prevId: string, itemId: string, mergedText: string) => {
+    setState(s => {
+      const [s2, removed] = extractFromAnywhere(s, itemId)
+      if (!removed) return s
+      return updateAnywhere(s2, prevId, prev => ({
+        ...prev,
+        text: mergedText,
+        children: [...prev.children, ...removed.children],
+        expanded: prev.children.length + removed.children.length > 0 ? true : prev.expanded,
+      }))
+    })
+  }, [])
+
   const convertItemType = useCallback((itemId: string, type: CalendarItem['type']) => {
     setState(s => updateAnywhere(s, itemId, item => ({ ...item, type })))
   }, [])
@@ -865,6 +897,7 @@ export function useCalendarStore() {
     rescheduleItems,
     setItemTime,
     toggleDone,
+    setItemState,
     toggleExpanded,
     nestItem,
     nestItemInto,
@@ -873,6 +906,7 @@ export function useCalendarStore() {
     reorderHolding,
     reorderDivisionItems,
     editItem,
+    mergeIntoPrev,
     createItem,
     createBefore,
     addItemToDivision,

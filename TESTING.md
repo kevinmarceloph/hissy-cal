@@ -81,14 +81,14 @@ Shift+Tab promotes a nested item out of its parent.
 Enter creates a new sibling below. Backspace on empty item deletes it. Backspace at the start of a non-empty item merges it into the previous item.
 
 **Acceptance criteria:**
-- Enter at end of text: new empty item inserted below, focus moves to it
-- Enter mid-text: text splits at cursor; suffix becomes new item's text; cursor lands at position 0 of the new item
+- Enter at end of text: new empty item inserted below, focus moves to it; the original item keeps its children
+- Enter mid-text: text splits at cursor; suffix becomes new item's text; cursor lands at position 0 of the new item. The original item's **children move down to the new item** (suffix text and children stay together); the original (prefix) item is left childless
 - Enter at position 0 of a non-empty item: a new empty sibling is inserted *above* it (`createBefore`); the current item keeps its full text **and its children** and is pushed down; focus moves to the new empty item
 - Backspace on empty item: item removed, focus moves to previous item
-- Backspace at position 0 of non-empty item: current item's text appended to previous item, current item deleted, focus lands at the join point in the previous item
+- Backspace at position 0 of non-empty item: current item's text appended to previous item, **the current item's children carried up to the previous item** (appended after any it already has), current item removed, focus lands at the join point in the previous item — the exact inverse of a mid-text split (split pushes children down; Backspace combines them back up)
 - Backspace at position 0 is a no-op if there is no previous item (first item in list)
 - Cmd+Delete / Cmd+Backspace: always deletes regardless of content, focus moves to previous item
-- **Test type:** Store unit tests — `editItem` + `deleteItem` for merge (see `merge-with-prev via editItem + deleteItem`) and `createBefore` for Enter-at-start; component test for the raw key handling is planned (no `ItemRow.test.tsx` yet)
+- **Test type:** Store unit tests — `mergeIntoPrev` for merge incl. the children-carry-up undo case (see `mergeIntoPrev` › `carries the merged item's children up to the previous item`), `createBefore` for Enter-at-start, and `createItem(..., inheritChildren)` for the mid-text split child-move (see `createItem` › `moves children to the new item below when splitting`); component test for the raw key handling is planned (no `ItemRow.test.tsx` yet)
 
 ### UC-10: Toggle done
 Cmd+Enter or click bullet marks item done. Click again resets to todo.
@@ -98,6 +98,17 @@ Cmd+Enter or click bullet marks item done. Click again resets to todo.
 - Done items show strikethrough text and dimmed duration line
 - Block title struck through when done
 - **Test type:** Store unit test for `toggleDone`; component test for the `Cmd+Enter` key handling is planned (no `ItemRow.test.tsx` yet)
+
+### UC-10b: In-progress (doing) state
+A third completion state, `doing`, sits between `todo` and `done`. It is set three ways: right-click or middle-click the checkbox, the item-menu state picker (Todo / Doing / Done), or the inline `[.] ` prefix.
+
+**Acceptance criteria:**
+- Right-click or middle-click on a task checkbox toggles `doing` ⇄ `todo` (does not call `toggleDone`); a selection being active suppresses it (the bullet toggles selection instead)
+- A `doing` item's checkbox shows a small filled dot and an accent-colored border; the text is **not** struck through or dimmed (it is not done)
+- The item menu shows a Todo / Doing / Done state picker (replacing the old Complete/Uncomplete row); the current state is highlighted; choosing one calls `setItemState(id, state)` directly
+- Typing `[.] ` at the start of an item's text converts it to a task and marks it `doing` (`stripPrefix` → `markDoing`), mirroring `[x] ` (done) and `[ ] ` (todo)
+- `setItemState(id, state)` sets any state directly, on day, holding, and nested items
+- **Test type:** Store unit test for `setItemState`; `utils.test.ts` for the `[.] ` prefix; `ItemRow.test.tsx` for right-click / middle-click toggling and selection suppression
 
 ### UC-11: Time entry via prefix
 Typing `3pm `, `3pm-9pm `, or `- 9pm ` at the start of an item's text field auto-extracts the time.
@@ -208,9 +219,21 @@ On iOS Safari, pressing `Enter` to create a new item should leave the keyboard a
 
 **Acceptance criteria:**
 - Every inline editing input (task/note row, block header, Inbox "New item…") declares `autoCapitalize="sentences"`.
-- When a new empty item is focused programmatically (e.g. `Enter` creates a sibling/child), the focus effect flips `autocapitalize` to `off` synchronously and restores `sentences` on the next animation frame, forcing WebKit to re-evaluate the keyboard shift state; an input that already has text is left untouched.
-- **Manual (device) check:** on an iPhone, type an item, press `Enter`, and confirm the keyboard's shift key is armed (first letter of the new item capitalizes) without having to type-and-delete a character first.
-- **Test type:** Component test (`ItemRow.test.tsx` — attribute present, empty input toggles off→sentences across a frame, non-empty input untouched); browser-verified manually on iOS.
+- When a new empty item is focused programmatically (e.g. `Enter` creates a sibling/child), the focus effect re-arms the iOS shift key via `reArmIosAutocapitalize` — `blur()` then immediate `focus()` in the same tick, forcing a fresh WebKit input session; an input that already has text is left untouched.
+- The programmatic `blur()` must **not** commit text or exit edit mode: each component guards its `commitEdit`/onBlur with an `isReArmingRef` flag (verified by a test where `focusedItemId === item.id` so an unguarded blur would call `onEditingChange(false)`).
+- (Rejected approaches: toggling the `autocapitalize` attribute off→sentences mid-session — WebKit doesn't re-query it; `execCommand` insert+delete — no effect on the keyboard shift state.)
+- **Manual (device) check:** on an iPhone, type an item, press `Enter`, and confirm the keyboard's shift key is armed (first letter of the new item capitalizes) without having to type-and-delete a character first, and that the keyboard does **not** visibly dismiss/re-present.
+- **Test type:** Component test (`ItemRow.test.tsx` — attribute present, empty input blurs+refocuses, guarded onBlur doesn't exit edit mode, non-empty input untouched); browser-verified manually on iOS.
+
+### UC-23: Right-aligned item times
+Each item's `startTime`/`endTime` render as a combined label pinned to the **right edge** of the row, mirroring the division header's right-aligned clock. The left column is a narrow gutter holding only the `⋯` menu.
+
+**Acceptance criteria:**
+- A task/note/block with both times shows the combined range (e.g. `8am-9am`, `1pm-3pm`); with only a start it shows the start alone; with no time it shows a hover "Set time" clock button (gutter rows only).
+- The right-side label aligns horizontally with the division header's live clock time. Bullet/text start near the left edge; the block accent bar and connector lines still align with child bullets (`MENU_COL_WIDTH` is the single source of the left-column width across `ItemRow`, `BlockItem`, `CalendarItem`, `AddItemRow`).
+- Clicking the right-side time edits it inline; committing updates the label; clearing returns the hover clock button.
+- Inbox (holding) rows are unchanged — no time column, `⋯` menu still reachable.
+- **Test type:** Component (`ItemRow.test.tsx` range / start-only / "Set time" affordance); browser-verified end-to-end (timed task, block with range, inline edit, Inbox).
 
 ### UC-14: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.

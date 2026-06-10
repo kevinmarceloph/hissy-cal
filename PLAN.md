@@ -293,7 +293,7 @@ Items in this section are ideas noted during development — not yet planned for
 
 9. **Are user-configurable Day Divisions versioned?** Any edits to division config should not retroactively affect previous dates. Decide whether division configs are per-day snapshots or global with a history.
 
-10. **Phase 6b — Left column cleanup.** Menu on hover (also change item type) and/or expand/collapse icon; merge start/end into original start time (audit `TimeField`, `ItemRow`, `DurationLine` for specific component names); combine nested times to the left; vertical lines.
+10. **Phase 6b — Left column cleanup.** Menu on hover (also change item type) and/or expand/collapse icon; merge start/end into original start time (audit `TimeField`, `ItemRow`, `DurationLine` for specific component names); combine nested times to the left; vertical lines. *(Partly done 2026-06-10: start/end now render as a combined range pinned to the row's right edge; the left column shrank to a narrow `⋯`-menu gutter — `MENU_COL_WIDTH`. Remaining: menu-changes-type, "combine nested times".)*
 
 11. **Phase 6c — Theme experiments.** Use the Frontend Design skill to explore Persona-style themes and color systems.
 
@@ -329,6 +329,10 @@ Items in this section are ideas noted during development — not yet planned for
 25. **More bulk actions on a multi-select.** Phase 10 ships only bulk "Move to Inbox / Move to Today". Natural follow-ups: bulk Re-schedule… (modal), bulk Complete, bulk Delete, bulk priority. Also revisit **block selection** (blocks currently aren't selectable — they have no bullet to toggle with) and a "select all in division" gesture.
 
 26. **Mark-end button for detail-less blocks.** For blocks like Sleep or Driving that don't need typed times, a one-tap "end now" button that stamps the actual end (ties into actual-end tracking #22). Natural fit for OS integration — Apple Focus modes could trigger it automatically (see [Vision](#vision)). *(From the original NOTES vision.)*
+
+27. **Flip time-field keyboard nav now that time is on the right.** Time labels moved to the row's right edge (2026-06-10), but the keyboard binding still uses `←` (ArrowLeft at text position 0) to enter the time field and `→` to return to text — directions that now read backwards relative to the layout. Consider flipping to `→`-at-end → time, `←`-at-start → text (`ItemRow`/`BlockItem` `handleKeyDown` + `TimeField.onNavigateRight`), and update the SPEC Keyboard Actions section to match.
+
+28. **Merging two items that both have children.** Backspace-merge (`mergeIntoPrev`) carries the merged item's children up to the previous item by **naive concatenation** — they're appended after the previous item's existing children at the same level. This is exactly right for the common case (undoing a split, where the previous item is childless), but when *both* items already have children the flattened result may not be what the user wants. Design Qs: should the merged item's children instead **nest under** the previous item's last child, become a labelled group, interleave by `startTime`, or prompt the user to choose? How does it interact with `expanded` state and with block headers (which have no merge today)? Decide a coherent rule and replace the concatenation. *(Carved out when the split/merge child-handling shipped — 2026-06-10.)*
 
 ---
 

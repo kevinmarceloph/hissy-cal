@@ -38,8 +38,10 @@ export default function App() {
     rescheduleItems,
     setItemTime,
     toggleDone,
+    setItemState,
     toggleExpanded,
     editItem,
+    mergeIntoPrev,
     createItem,
     createBefore,
     deleteItem,
@@ -175,8 +177,7 @@ export default function App() {
       const prevItem = findItemById(selectedDayItems, prevId)
       if (!prevItem) return null
       const joinPos = prevItem.text.length
-      editItem(prevId, prevItem.text + currentText)
-      deleteItem(itemId)
+      mergeIntoPrev(prevId, itemId, prevItem.text + currentText)
       return { prevId, cursorPos: joinPos }
     }
     const holdingIdx = holdingFlatOrder.indexOf(itemId)
@@ -185,12 +186,11 @@ export default function App() {
       const prevItem = findItemById(state.holdingItems, prevId)
       if (!prevItem) return null
       const joinPos = prevItem.text.length
-      editItem(prevId, prevItem.text + currentText)
-      deleteItem(itemId)
+      mergeIntoPrev(prevId, itemId, prevItem.text + currentText)
       return { prevId, cursorPos: joinPos }
     }
     return null
-  }, [dayFlatOrder, holdingFlatOrder, selectedDayItems, state.holdingItems, editItem, deleteItem])
+  }, [dayFlatOrder, holdingFlatOrder, selectedDayItems, state.holdingItems, mergeIntoPrev])
 
   const [activeDragId, setActiveDragId] = useState<string | null>(null)
   const [overContainerId, setOverContainerId] = useState<string | null>(null)
@@ -489,6 +489,7 @@ export default function App() {
       <div className="flex flex-1 overflow-hidden">
         <ItemCallbacksContext.Provider value={{
           onToggleDone: toggleDone,
+          onSetItemState: setItemState,
           onToggleExpanded: toggleExpanded,
           onEdit: editItem,
           activeDragId,
