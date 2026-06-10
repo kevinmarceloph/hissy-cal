@@ -84,11 +84,12 @@ Enter creates a new sibling below. Backspace on empty item deletes it. Backspace
 - Enter at end of text: new empty item inserted below, focus moves to it; the original item keeps its children
 - Enter mid-text: text splits at cursor; suffix becomes new item's text; cursor lands at position 0 of the new item. The original item's **children move down to the new item** (suffix text and children stay together); the original (prefix) item is left childless
 - Enter at position 0 of a non-empty item: a new empty sibling is inserted *above* it (`createBefore`); the current item keeps its full text **and its children** and is pushed down; focus moves to the new empty item
+- Enter at position 0 commits any typed-but-unsaved input text to the store *before* inserting the sibling above — moving focus unmounts the input before `onBlur` can read it, so without the eager commit a freshly typed (never-committed) item would lose its text entirely (both items end up blank)
 - Backspace on empty item: item removed, focus moves to previous item
 - Backspace at position 0 of non-empty item: current item's text appended to previous item, **the current item's children carried up to the previous item** (appended after any it already has), current item removed, focus lands at the join point in the previous item — the exact inverse of a mid-text split (split pushes children down; Backspace combines them back up)
 - Backspace at position 0 is a no-op if there is no previous item (first item in list)
 - Cmd+Delete / Cmd+Backspace: always deletes regardless of content, focus moves to previous item
-- **Test type:** Store unit tests — `mergeIntoPrev` for merge incl. the children-carry-up undo case (see `mergeIntoPrev` › `carries the merged item's children up to the previous item`), `createBefore` for Enter-at-start, and `createItem(..., inheritChildren)` for the mid-text split child-move (see `createItem` › `moves children to the new item below when splitting`); component test for the raw key handling is planned (no `ItemRow.test.tsx` yet)
+- **Test type:** Store unit tests — `mergeIntoPrev` for merge incl. the children-carry-up undo case (see `mergeIntoPrev` › `carries the merged item's children up to the previous item`), `createBefore` for Enter-at-start, and `createItem(..., inheritChildren)` for the mid-text split child-move (see `createItem` › `moves children to the new item below when splitting`); component tests in `ItemRow.test.tsx` › `ItemRow Enter at start of text` for the eager text commit on Enter-at-position-0
 
 ### UC-10: Toggle done
 Cmd+Enter or click bullet marks item done. Click again resets to todo.

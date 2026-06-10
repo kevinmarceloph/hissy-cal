@@ -115,23 +115,27 @@ export default function ItemRow({
       e.preventDefault()
       const input = inputRef.current!
       const cursor = input.selectionStart ?? input.value.length
+      // Save this item's text now — inputRef.current may be nullified by React
+      // before onBlur fires when onFocusItem triggers a re-render that unmounts this input.
+      const commitRaw = (raw: string) => {
+        const { stripped, newType, markDone, markUndone, markDoing } = stripPrefix(raw)
+        if (stripped !== item.text) onEdit(item.id, stripped)
+        if (newType && newType !== item.type) onConvertType(item.id, newType)
+        if (markDone && item.state !== 'done') onToggleDone(item.id)
+        if (markUndone && item.state === 'done') onToggleDone(item.id)
+        if (markDoing && item.state !== 'doing') onSetItemState(item.id, 'doing')
+      }
       // At the very start of a non-empty item — insert a new empty sibling above,
       // leaving this item (text + children) intact and pushed down.
       if (cursor === 0 && input.value !== '') {
+        commitRaw(input.value.trim())
         const newId = onCreateBefore(item.id, parentId ?? null, '', item.type)
         onFocusItem(newId, 0)
         return
       }
       const before = input.value.slice(0, cursor)
       const after = input.value.slice(cursor).trim()
-      // Save the current item's text now — inputRef.current may be nullified by React
-      // before onBlur fires when onFocusItem triggers a re-render that unmounts this input.
-      const { stripped, newType, markDone, markUndone, markDoing } = stripPrefix(before.trim())
-      if (stripped !== item.text) onEdit(item.id, stripped)
-      if (newType && newType !== item.type) onConvertType(item.id, newType)
-      if (markDone && item.state !== 'done') onToggleDone(item.id)
-      if (markUndone && item.state === 'done') onToggleDone(item.id)
-      if (markDoing && item.state !== 'doing') onSetItemState(item.id, 'doing')
+      commitRaw(before.trim())
       // When there's text on the right, this is a true split: the new item below
       // adopts the current item's children (they belong with the text that moved down).
       const newId = onCreateAfter(item.id, parentId ?? null, after, item.type, after !== '')
