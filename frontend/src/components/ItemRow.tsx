@@ -123,7 +123,9 @@ export default function ItemRow({
       if (newType && newType !== item.type) onConvertType(item.id, newType)
       if (markDone && item.state !== 'done') onToggleDone(item.id)
       if (markUndone && item.state === 'done') onToggleDone(item.id)
-      const newId = onCreateAfter(item.id, parentId ?? null, after, item.type)
+      // When there's text on the right, this is a true split: the new item below
+      // adopts the current item's children (they belong with the text that moved down).
+      const newId = onCreateAfter(item.id, parentId ?? null, after, item.type, after !== '')
       onFocusItem(newId, 0)
       return
     }

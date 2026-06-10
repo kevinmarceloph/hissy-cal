@@ -436,14 +436,24 @@ export function useCalendarStore() {
   // ── Keyboard editing actions ─────────────────────────────────────────────────
 
   // Insert a new item after `afterId` (inside `parentId`'s children if given, else at top-level).
-  // Returns the new item's ID so the caller can focus it.
-  const createItem = useCallback((afterId: string, parentId: string | null, text = '', type?: ItemType): string => {
+  // Returns the new item's ID so the caller can focus it. When `inheritChildren` is set (the
+  // split case: Enter with text on the right), the new item below adopts `afterId`'s children
+  // — the text after the cursor and the children move down together — leaving `afterId` childless.
+  const createItem = useCallback((afterId: string, parentId: string | null, text = '', type?: ItemType, inheritChildren = false): string => {
     const id = newId('item')
-    const newItem = makeNewItem(id, { text, ...(type ? { type } : {}) })
-    function insertAfterInList(items: CalendarItem[]): CalendarItem[] | null {
+    function insertAfterInList(items: CalendarItem[], division?: string): CalendarItem[] | null {
       const idx = items.findIndex(i => i.id === afterId)
       if (idx === -1) return null
+      const source = items[idx]
+      const adopt = inheritChildren && source.children.length > 0
+      const newItem = makeNewItem(id, {
+        text,
+        ...(type ? { type } : {}),
+        ...(division ? { division } : {}),
+        ...(adopt ? { children: source.children, expanded: source.expanded } : {}),
+      })
       const next = [...items]
+      if (adopt) next[idx] = { ...source, children: [], expanded: false }
       next.splice(idx + 1, 0, newItem)
       return next
     }
@@ -451,7 +461,7 @@ export function useCalendarStore() {
       if (parentId) {
         return updateAnywhere(s, parentId, parent => {
           // Special case: afterId === parentId means "prepend to parent's children"
-          if (afterId === parentId) return { ...parent, children: [newItem, ...parent.children], expanded: true }
+          if (afterId === parentId) return { ...parent, children: [makeNewItem(id, { text, ...(type ? { type } : {}) }), ...parent.children], expanded: true }
           const updated = insertAfterInList(parent.children)
           return updated ? { ...parent, children: updated } : parent
         })
@@ -462,8 +472,7 @@ export function useCalendarStore() {
       const idx = dayData.items.findIndex(i => i.id === afterId)
       if (idx !== -1) {
         // Inherit division so the new item renders in the same band as its sibling
-        const next = [...dayData.items]
-        next.splice(idx + 1, 0, { ...newItem, division: dayData.items[idx].division })
+        const next = insertAfterInList(dayData.items, dayData.items[idx].division)!
         return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: next } } }
       }
       return s
