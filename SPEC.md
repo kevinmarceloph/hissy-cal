@@ -163,7 +163,7 @@ The hover ⋯ menu (`ItemMenu`) is the discoverable, mouse-driven path to the sa
 | Set / clear time | `←` to time field, or time prefix | — (click the clock; keyboard only) |
 | Indent / dedent | `Tab` / `Shift+Tab` | — (drag only) |
 | Move among siblings | `Cmd+Shift+↑/↓` | — (drag only) |
-| Delete | `Cmd+Delete`, or `Backspace` on empty | — |
+| Delete | `Cmd+Delete`, or `Backspace` on empty | Delete ✓ (no confirmation) |
 
 **Re-schedule modal** (`RescheduleModal`) — opened from the item menu's "Re-schedule…" row. Two paths to move an item (from any day or holding) onto a target date and band:
 - **Today's divisions** — the configured divisions in order; clicking one moves the item to **today** in that band. Past divisions (whose window has ended) render with the same diagonal stripe overlay as the day view; the current division is ringed.
@@ -174,6 +174,8 @@ The action (`rescheduleItem`) preserves `startTime` — `division` is display-on
 **Move to Inbox / Move to Today** — a single, area-dependent menu row above "Re-schedule…", the one-click counterpart to dragging between the day and the Inbox. The displayed action depends on where the item currently lives (`area`, propagated through `CalendarItem` → `ItemRow` / `BlockItem`):
 - **Scheduled item** (in a day) → **Move to Inbox** runs `moveItemToHolding`, clearing `startTime` and `division`.
 - **Inbox item** (in holding) → **Move to Today** runs `rescheduleItem(id, todayISO())` with no division, landing it in today's "Anytime" band (preserving `startTime`).
+
+**Delete** — the bottom menu row (red, below a divider) runs `deleteItem(id)` immediately with no confirmation, the one-click counterpart to the keyboard `Cmd+Delete`. Removes the item (and, for a block, its children) from wherever it lives.
 
 ---
 

@@ -12,18 +12,20 @@ const item: CalendarItem = {
 function setup(area: 'day' | 'holding') {
   const onMoveToHolding = vi.fn()
   const onRescheduleTo = vi.fn()
+  const onDeleteItem = vi.fn()
   const ctx = {
     onToggleDone: vi.fn(),
     onConvertType: vi.fn(),
     onMoveToHolding,
     onReschedule: onRescheduleTo,
+    onDeleteItem,
   } as unknown as ItemCallbacksContextValue
   render(
     <ItemCallbacksContext.Provider value={ctx}>
       <ItemMenu item={item} area={area} onClose={vi.fn()} onReschedule={vi.fn()} />
     </ItemCallbacksContext.Provider>,
   )
-  return { onMoveToHolding, onRescheduleTo }
+  return { onMoveToHolding, onRescheduleTo, onDeleteItem }
 }
 
 describe('ItemMenu Move action', () => {
@@ -41,5 +43,13 @@ describe('ItemMenu Move action', () => {
     const d = new Date()
     const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     expect(onRescheduleTo).toHaveBeenCalledWith('x', today)
+  })
+})
+
+describe('ItemMenu Delete action', () => {
+  it('calls onDeleteItem with the item id (no confirmation)', () => {
+    const { onDeleteItem } = setup('day')
+    fireEvent.click(screen.getByText('Delete'))
+    expect(onDeleteItem).toHaveBeenCalledWith('x')
   })
 })

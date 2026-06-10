@@ -21,7 +21,7 @@ function todayISO(): string {
 }
 
 export default function ItemMenu({ item, area, onClose, onReschedule }: Props) {
-  const { onToggleDone, onConvertType, onMoveToHolding, onReschedule: onRescheduleTo } = useItemCallbacks()
+  const { onToggleDone, onConvertType, onMoveToHolding, onReschedule: onRescheduleTo, onDeleteItem } = useItemCallbacks()
   const menuRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
@@ -88,6 +88,14 @@ export default function ItemMenu({ item, area, onClose, onReschedule }: Props) {
         className="w-full flex items-center px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
       >
         Re-schedule…
+      </button>
+      <div className="h-px bg-slate-100 mx-2" />
+      {/* Delete — no confirmation. */}
+      <button
+        onClick={() => { onDeleteItem(item.id); onClose() }}
+        className="w-full flex items-center px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 transition-colors"
+      >
+        Delete
       </button>
     </div>
   )

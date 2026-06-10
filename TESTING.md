@@ -178,6 +178,15 @@ A single, area-dependent menu row (above "Re-schedule…") is the one-click coun
 - The action mirrors on both surfaces (`ItemRow` and `BlockItem`); `area` is propagated through `CalendarItem` so nested items report their true location.
 - **Test type:** Component — `ItemMenu.test.tsx` asserts the correct label per `area` and that the right callback fires with today's ISO date; the underlying `moveItemToHolding` / `rescheduleItem` actions are covered in `store.test`.
 
+### UC-20: Delete an item (item menu)
+The item menu's bottom row (red, below a divider) deletes the item immediately, with no confirmation — the one-click counterpart to the keyboard `Cmd+Delete`.
+
+**Acceptance criteria:**
+- Clicking **Delete** runs `deleteItem(id)` and closes the menu; the item disappears with no confirmation dialog.
+- Deleting a block removes its children too (covered by the recursive `deleteItem` in `store.test`).
+- The row appears on both surfaces (`ItemRow` and `BlockItem`) and in both areas (day and Inbox).
+- **Test type:** Component — `ItemMenu.test.tsx` asserts clicking "Delete" calls `onDeleteItem` with the item id; the underlying `deleteItem` action (including child removal) is covered in `store.test`.
+
 ### UC-14: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.
 
