@@ -26,7 +26,6 @@ interface Props {
   area?: 'day' | 'holding'
   depth?: number
   showTimeGutter?: boolean
-  hasConflict?: boolean
   isCurrent?: boolean
 }
 
@@ -42,7 +41,6 @@ export default function ItemRow({
   area = 'day',
   depth = 0,
   showTimeGutter = true,
-  hasConflict = false,
   isCurrent = false,
 }: Props) {
   const {
@@ -279,24 +277,18 @@ export default function ItemRow({
   // Time label / clock button — pinned to the right edge of the row (mirrors the
   // division header's right-aligned time). Renders the start–end range when both exist.
   const timeCluster = (
-    <div
-      className="flex-shrink-0 flex items-center justify-end"
-      title={hasConflict ? 'Scheduled time is outside block range' : undefined}
-    >
+    <div className="flex-shrink-0 flex items-center justify-end">
       {item.startTime ? (
-        <>
-          {hasConflict && <span className="text-xs text-red-400 mr-0.5">⚠</span>}
-          <TimeField
-            ref={timeFieldRef}
-            startTime={item.startTime}
-            endTime={timeEndTime}
-            showEndTime
-            dimmed={isDone}
-            onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
-            onClear={() => onClearItemTime(item.id)}
-            onNavigateBack={returnFocusToText}
-          />
-        </>
+        <TimeField
+          ref={timeFieldRef}
+          startTime={item.startTime}
+          endTime={timeEndTime}
+          showEndTime
+          dimmed={isDone}
+          onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
+          onClear={() => onClearItemTime(item.id)}
+          onNavigateBack={returnFocusToText}
+        />
       ) : wantsToEditTime ? (
         <TimeField
           ref={timeFieldRef}
