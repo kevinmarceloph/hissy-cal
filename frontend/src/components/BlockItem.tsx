@@ -39,7 +39,17 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
   useEffect(() => { isMovingRef.current = false })
 
   useEffect(() => {
-    if (isEditing) inputRef.current?.focus()
+    if (isEditing && inputRef.current) {
+      const input = inputRef.current
+      input.focus()
+      // iOS Safari quirk: focus jumping to a freshly-mounted empty input while the
+      // keyboard is already up keeps the previous field's (lowercase) shift state.
+      // Toggling autocapitalize off→sentences forces WebKit to re-evaluate it.
+      if (input.value === '') {
+        input.setAttribute('autocapitalize', 'off')
+        requestAnimationFrame(() => inputRef.current?.setAttribute('autocapitalize', 'sentences'))
+      }
+    }
   }, [isEditing])
 
   const color = item.blockColor ?? '#94a3b8'
@@ -268,6 +278,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
               {isEditing ? (
                 <input
                   ref={inputRef}
+                  autoCapitalize="sentences"
                   defaultValue={item.text}
                   onBlur={commitEdit}
                   onKeyDown={handleKeyDown}

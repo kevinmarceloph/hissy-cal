@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import ItemRow from './ItemRow'
 import type { CalendarItem } from '../types'
 import { ItemCallbacksContext, type ItemCallbacksContextValue } from '../context/ItemCallbacks'
@@ -9,7 +9,8 @@ const item: CalendarItem = {
 }
 
 // Minimal context: spies for what these tests assert, stubs for the rest.
-function setup(opts: { selected?: string[]; focusedId?: string | null } = {}) {
+function setup(opts: { selected?: string[]; focusedId?: string | null; editing?: boolean; text?: string } = {}) {
+  const renderItem: CalendarItem = { ...item, text: opts.text ?? item.text }
   const onToggleDone = vi.fn()
   const onToggleSelected = vi.fn()
   const onModifierSelect = vi.fn()
@@ -30,12 +31,12 @@ function setup(opts: { selected?: string[]; focusedId?: string | null } = {}) {
   render(
     <ItemCallbacksContext.Provider value={ctx}>
       <ItemRow
-        item={item}
+        item={renderItem}
         lineColor="#94a3b8"
         isDone={false}
         listeners={undefined}
         attributes={{} as never}
-        isEditing={false}
+        isEditing={opts.editing ?? false}
         onEditingChange={onEditingChange}
       />
     </ItemCallbacksContext.Provider>,
@@ -155,5 +156,31 @@ describe('ItemRow modifier-click selection (while editing another item)', () => 
     fireEvent.click(target, { shiftKey: true })
     expect(onModifierSelect).not.toHaveBeenCalled()
     expect(onEditingChange).toHaveBeenCalledWith(true)
+  })
+})
+
+describe('ItemRow iOS keyboard autocapitalize coax', () => {
+  const flushRaf = () => act(() => new Promise(r => requestAnimationFrame(() => r(undefined))))
+
+  it('declares autocapitalize=sentences on the editing input', () => {
+    setup({ editing: true, text: 'Hello' })
+    expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
+  })
+
+  it('toggles autocapitalize off→sentences on an empty editing input to force WebKit to re-evaluate shift state', async () => {
+    setup({ editing: true, text: '' })
+    // The focus effect flips it off synchronously so iOS re-reads the shift state…
+    const input = screen.getByRole('textbox')
+    expect(input).toHaveAttribute('autocapitalize', 'off')
+    // …then restores sentences on the next frame.
+    await flushRaf()
+    expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
+  })
+
+  it('does not toggle when the editing input already has text', async () => {
+    setup({ editing: true, text: 'Hello' })
+    expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
+    await flushRaf()
+    expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
   })
 })

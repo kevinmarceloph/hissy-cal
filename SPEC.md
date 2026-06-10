@@ -150,6 +150,8 @@ The keyboard is the primary editing surface (the app is a bullet-list editor fir
 
 **Block header differences** (`BlockItem`) — `Enter` creates a task **child** (appended last, or first if the block is empty) rather than a sibling; there is no empty-Backspace delete and no merge-with-prev (only `Cmd+Delete` / `Cmd+Backspace` removes a block); the header recognizes type and time prefixes but **not** priority or `[x]`/`[ ]` done-marking.
 
+**iOS keyboard autocapitalize coax** — when `Enter` creates a new item, the new empty `<input>` is focused programmatically while the on-screen keyboard is already up. iOS Safari (WebKit) keeps the *previous* field's shift state in that case, so the new item would start lowercase instead of auto-capitalizing its first letter. The focus effects in `ItemRow.tsx` / `BlockItem.tsx` work around this: on focusing an **empty** editing input they flip `autocapitalize` to `off` synchronously and restore `sentences` on the next animation frame, forcing WebKit to re-evaluate the shift state for the now-focused field. All editing inputs also declare `autoCapitalize="sentences"` explicitly.
+
 ### Parity with the Item Menu
 
 The hover ⋯ menu (`ItemMenu`) is the discoverable, mouse-driven path to the same actions the keyboard exposes. Today they overlap only partially; keeping them in sync is the design intent. When an action is added to one surface, mirror it on the other (or note why it is deliberately single-surface).
