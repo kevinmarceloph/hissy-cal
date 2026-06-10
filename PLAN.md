@@ -373,6 +373,81 @@ Phase 11-C complete — see TESTING.md UC-24.
 
 ---
 
+## Phase 12 — Block Parity & Renderer Unification *(in progress)*
+
+### Goal
+Bring `block` to full behavioral parity with `task`/`note`, then collapse the two leaf
+renderers (`ItemRow` + `BlockItem`) into a single one so item *type* drives a handful of
+explicit branches rather than two parallel components. End state: a block is just "a row
+whose bullet is a full-height accent line and whose children form a time window."
+
+### Shipped — three-state completion + behavior parity (2026-06-10)
+- **In-progress (`doing`) state** for all item types (the `ItemState` `'doing'` value was in the
+  type but unused). Set via right-/middle-click the bullet, the item-menu state picker
+  (Todo / Doing / Done, replacing Complete/Uncomplete), or the `[.] ` prefix. New store action
+  `setItemState(id, state)`; `toggleDone` still flips `done` ⇄ `todo` only. Task checkbox shows a
+  dot, note dash renders as `•`. See TESTING.md UC-10b.
+- **Block parity** — the block's **vertical accent line is now its bullet**: left-click = done,
+  right/middle-click = `doing`, select-mode = toggle selection. Blocks also gained **priority**
+  (prefix + badge), **collapse/expand** (`expanded` gates child render; `convertItemType→block`
+  forces `expanded:true`), **multi-select** (accent line + "Select multiple", now offered for
+  blocks; included in Shift-click ranges), **Backspace-on-empty delete**, and
+  **clear-time-by-empty-commit**. See TESTING.md UC-10c.
+- Deliberately *kept* different (for now): Enter adds a child (not a sibling); no Enter-at-start
+  insert-above; no Backspace-merge.
+
+### Planned — renderer unification (two independent efforts)
+
+**(A) Merge `ItemRow` + `BlockItem` behind explicit type branches.**
+- Extract shared inline-editing into a `useInlineItemEditing` hook (`inputRef`, `commitEdit`,
+  `handleKeyDown`, the `onChange` prefix pipeline: autocapitalize → `stripPrefix` → priority →
+  time). This is the main **drift source** — the parity-work merge conflicts (autocapitalize
+  rework, `onNavigateBack` rename, the `markDoing` line) all came from editing this logic in two
+  files at once.
+- `CalendarItem` renders children for **all** types (blocks stop rendering their own
+  `SortableContext`/child loop). The full-height accent line lives in `CalendarItem`'s wrapper for
+  blocks (it naturally spans header + children subtree).
+- **Eliminate block chrome:** remove `PAST_STRIPES` overlay, current-time band, and the bg tint.
+  Keep the full-height accent line and make the **whole line** the bullet click target (it sits
+  left of every descendant's bullet/icons, so no overlap — holds even when blocks nest).
+- Other resolved differences: Enter→child stays a `type==='block'` branch (accepted);
+  Backspace-merge becomes a shared, **type-aware merge rule** (groundwork for disallowing e.g.
+  note↔task merges); Enter-at-start (`createBefore`) is added to blocks but inserts a **default
+  `task`** above.
+
+  *Residual `type==='block'` branches expected after (A):*
+  1. **Bullet/line drawing + interactivity** — block = full-height interactive accent line; task =
+     checkbox / conditional duration line; note = dash.
+  2. **Color source** — `item.blockColor` vs inherited `containerColor`; a block feeds its color to
+     descendants.
+  3. **Title styling** *(decision)* — uppercase/bold/colored block header vs flat task-style row.
+  4. **Child time-window conflict** *(decision)* — only a block has a `[start,end]` window, so the
+     ⚠ "child scheduled outside its block" flag is block-parent logic.
+  5. Small: Enter→child, `createBefore` default type, `data-blockid` marker.
+
+**(B) Unify drag-and-drop** *(heavier, higher-risk — NOT a renderer merge; lives in `App.tsx` +
+`store` + drag overlay).*
+- Today blocks have a dedicated drop model: a `block-${id}` `useDroppable`, the `reorder-in-block`
+  `SplitDropZone` slot, and `blockId` routing in `handleDragOver`/`handleDragEnd` (App.tsx ~234–319).
+  Replace with the generic nest/sortable mechanism so a block is just another parent — drop-into-block
+  becomes nest-into-item. Explicitly **allow block-in-block nesting** (recursion already supports it).
+- `DayView` now-zone auto-scroll queries `[data-blockid]`; keep emitting the marker or generalize it.
+
+### Open decisions
+- **Block title look:** keep the distinct uppercase/bold/colored header, or flatten so a block is
+  visually just a row with a fat accent line? (Drops residual branch #3.)
+- **Child time-window conflict:** keep the ⚠ flag for children scheduled outside the block window,
+  or drop it? (Drops residual branch #4 — leaving the merged renderer nearly type-agnostic.)
+
+### Sequencing
+Do (A) first (extract hook → merge renderers → strip chrome), verify against the existing suite,
+then do (B) as its own change — that's where the drag bugs will be.
+
+### Verification
+TBD as stages land.
+
+---
+
 ## Long-term Product Milestones
 
 | Milestone | Summary |
