@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import ItemRow from './ItemRow'
 import type { CalendarItem } from '../types'
 import { ItemCallbacksContext, type ItemCallbacksContextValue } from '../context/ItemCallbacks'
@@ -10,7 +10,8 @@ const item: CalendarItem = {
 }
 
 // Minimal context: spies for what these tests assert, stubs for the rest.
-function setup(opts: { selected?: string[]; focusedId?: string | null } = {}) {
+function setup(opts: { selected?: string[]; focusedId?: string | null; editing?: boolean; text?: string } = {}) {
+  const renderItem: CalendarItem = { ...item, text: opts.text ?? item.text }
   const onToggleDone = vi.fn()
   const onToggleSelected = vi.fn()
   const onModifierSelect = vi.fn()
@@ -31,12 +32,12 @@ function setup(opts: { selected?: string[]; focusedId?: string | null } = {}) {
   render(
     <ItemCallbacksContext.Provider value={ctx}>
       <ItemRow
-        item={item}
+        item={renderItem}
         lineColor="#94a3b8"
         isDone={false}
         listeners={undefined}
         attributes={{} as never}
-        isEditing={false}
+        isEditing={opts.editing ?? false}
         onEditingChange={onEditingChange}
       />
     </ItemCallbacksContext.Provider>,
@@ -63,6 +64,69 @@ describe('ItemRow bullet in multi-select mode', () => {
     const { onToggleSelected } = setup({ selected: ['x'] })
     fireEvent.click(screen.getByTitle('Unselect'))
     expect(onToggleSelected).toHaveBeenCalledWith('x')
+  })
+})
+
+describe('ItemRow "> " / "< " prefix indents / dedents', () => {
+  function setupEditing() {
+    const onIndentItem = vi.fn()
+    const onDedentItem = vi.fn()
+    const onFocusItem = vi.fn()
+    const onEdit = vi.fn()
+    const ctx = {
+      onToggleDone: vi.fn(),
+      onToggleExpanded: vi.fn(),
+      onConvertType: vi.fn(),
+      onSetPriority: vi.fn(),
+      onCreateAfter: vi.fn(),
+      onFocusItem,
+      onEdit,
+      onIndentItem,
+      onDedentItem,
+      focusedItemIdRef: { current: 'x' },
+      focusCursorAtRef: { current: null },
+      flatDayOrder: [],
+      flatHoldingOrder: [],
+      selectedItemIds: new Set<string>(),
+      onToggleSelected: vi.fn(),
+      onModifierSelect: vi.fn(),
+    } as unknown as ItemCallbacksContextValue
+    render(
+      <ItemCallbacksContext.Provider value={ctx}>
+        <ItemRow item={item} lineColor="#94a3b8" isDone={false} listeners={undefined}
+          attributes={{} as never} isEditing onEditingChange={vi.fn()} />
+      </ItemCallbacksContext.Provider>,
+    )
+    return { input: screen.getByDisplayValue('Hello') as HTMLInputElement, onIndentItem, onDedentItem, onEdit }
+  }
+
+  it('"> " indents and consumes the prefix char', () => {
+    const { input, onIndentItem, onDedentItem, onEdit } = setupEditing()
+    input.value = '>Hello there'
+    input.setSelectionRange(1, 1)
+    fireEvent.keyDown(input, { key: ' ' })
+    expect(onIndentItem).toHaveBeenCalledWith('x')
+    expect(onDedentItem).not.toHaveBeenCalled()
+    // prefix dropped; the surviving text is committed without the ">"
+    expect(onEdit).toHaveBeenCalledWith('x', 'Hello there')
+  })
+
+  it('"< " dedents and consumes the prefix char', () => {
+    const { input, onIndentItem, onDedentItem } = setupEditing()
+    input.value = '<'
+    input.setSelectionRange(1, 1)
+    fireEvent.keyDown(input, { key: ' ' })
+    expect(onDedentItem).toHaveBeenCalledWith('x')
+    expect(onIndentItem).not.toHaveBeenCalled()
+  })
+
+  it('ignores a space when the cursor is not right after a leading > / <', () => {
+    const { input, onIndentItem, onDedentItem } = setupEditing()
+    input.value = 'a>b'
+    input.setSelectionRange(2, 2)
+    fireEvent.keyDown(input, { key: ' ' })
+    expect(onIndentItem).not.toHaveBeenCalled()
+    expect(onDedentItem).not.toHaveBeenCalled()
   })
 })
 
@@ -137,5 +201,31 @@ describe('ItemRow right-aligned time', () => {
   it('offers a "Set time" affordance when the item has no time', () => {
     renderTimed({})
     expect(screen.getByTitle('Set time')).toBeInTheDocument()
+  })
+})
+
+describe('ItemRow iOS keyboard autocapitalize coax', () => {
+  const flushRaf = () => act(() => new Promise(r => requestAnimationFrame(() => r(undefined))))
+
+  it('declares autocapitalize=sentences on the editing input', () => {
+    setup({ editing: true, text: 'Hello' })
+    expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
+  })
+
+  it('toggles autocapitalize off→sentences on an empty editing input to force WebKit to re-evaluate shift state', async () => {
+    setup({ editing: true, text: '' })
+    // The focus effect flips it off synchronously so iOS re-reads the shift state…
+    const input = screen.getByRole('textbox')
+    expect(input).toHaveAttribute('autocapitalize', 'off')
+    // …then restores sentences on the next frame.
+    await flushRaf()
+    expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
+  })
+
+  it('does not toggle when the editing input already has text', async () => {
+    setup({ editing: true, text: 'Hello' })
+    expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
+    await flushRaf()
+    expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
   })
 })

@@ -39,7 +39,17 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
   useEffect(() => { isMovingRef.current = false })
 
   useEffect(() => {
-    if (isEditing) inputRef.current?.focus()
+    if (isEditing && inputRef.current) {
+      const input = inputRef.current
+      input.focus()
+      // iOS Safari quirk: focus jumping to a freshly-mounted empty input while the
+      // keyboard is already up keeps the previous field's (lowercase) shift state.
+      // Toggling autocapitalize off→sentences forces WebKit to re-evaluate it.
+      if (input.value === '') {
+        input.setAttribute('autocapitalize', 'off')
+        requestAnimationFrame(() => inputRef.current?.setAttribute('autocapitalize', 'sentences'))
+      }
+    }
   }, [isEditing])
 
   const color = item.blockColor ?? '#94a3b8'
@@ -97,6 +107,22 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
       commitEdit()
       if (e.shiftKey) onDedentItem(item.id)
       else onIndentItem(item.id)
+      onFocusItem(item.id)
+      return
+    }
+
+    // "> " / "< " at line start — indent / dedent (the prefix char is consumed, not typed)
+    if (
+      e.key === ' ' && !e.metaKey &&
+      inputRef.current?.selectionStart === 1 && inputRef.current?.selectionEnd === 1 &&
+      (inputRef.current.value[0] === '>' || inputRef.current.value[0] === '<')
+    ) {
+      e.preventDefault()
+      const indent = inputRef.current.value[0] === '>'
+      inputRef.current.value = inputRef.current.value.slice(1) // drop the prefix char
+      commitEdit()
+      if (indent) onIndentItem(item.id)
+      else onDedentItem(item.id)
       onFocusItem(item.id)
       return
     }
@@ -216,6 +242,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
               {isEditing ? (
                 <input
                   ref={inputRef}
+                  autoCapitalize="sentences"
                   defaultValue={item.text}
                   onBlur={commitEdit}
                   onKeyDown={handleKeyDown}

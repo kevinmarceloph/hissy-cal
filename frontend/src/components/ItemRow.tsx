@@ -145,6 +145,22 @@ export default function ItemRow({
       return
     }
 
+    // "> " / "< " at line start — indent / dedent (the prefix char is consumed, not typed)
+    if (
+      e.key === ' ' && !e.metaKey &&
+      inputRef.current?.selectionStart === 1 && inputRef.current?.selectionEnd === 1 &&
+      (inputRef.current.value[0] === '>' || inputRef.current.value[0] === '<')
+    ) {
+      e.preventDefault()
+      const indent = inputRef.current.value[0] === '>'
+      inputRef.current.value = inputRef.current.value.slice(1) // drop the prefix char
+      commitEdit()
+      if (indent) onIndentItem(item.id)
+      else onDedentItem(item.id)
+      onFocusItem(item.id)
+      return
+    }
+
     // Backspace on empty item — delete and focus item above
     if (e.key === 'Backspace' && !e.metaKey && inputRef.current?.value === '') {
       e.preventDefault()
@@ -203,11 +219,21 @@ export default function ItemRow({
 
   useEffect(() => {
     if (isEditing && inputRef.current) {
-      inputRef.current.focus()
+      const input = inputRef.current
+      input.focus()
+      // iOS Safari quirk: when focus jumps to a freshly-mounted empty input while
+      // the on-screen keyboard is already up (e.g. pressing Enter to add an item),
+      // WebKit keeps the previous field's shift state, so the new item starts
+      // lowercase instead of auto-capitalizing the first letter. Toggling
+      // autocapitalize off→sentences forces WebKit to re-evaluate the shift state
+      // for the now-focused empty field.
+      if (input.value === '') {
+        input.setAttribute('autocapitalize', 'off')
+        requestAnimationFrame(() => inputRef.current?.setAttribute('autocapitalize', 'sentences'))
+      }
       const pos = focusCursorAtRef.current
       if (pos !== null) {
         focusCursorAtRef.current = null
-        const input = inputRef.current
         requestAnimationFrame(() => input.setSelectionRange(pos, pos))
       }
     }
@@ -422,6 +448,7 @@ export default function ItemRow({
             {isEditing ? (
               <input
                 ref={inputRef}
+                autoCapitalize="sentences"
                 defaultValue={item.text}
                 onBlur={commitEdit}
                 onKeyDown={handleKeyDown}

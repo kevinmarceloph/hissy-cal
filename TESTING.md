@@ -64,7 +64,8 @@ Drag one item onto another to create a parent-child relationship. Tab to indent 
 - Target's `expanded` set to `true`
 - Item is removed from its original position
 - Tab (keyboard): item becomes child of immediately preceding sibling in same division
-- **Test type:** Store unit test for `nestItemInto`, `indentItem`; E2E for drag
+- `> ` (line-start prefix): typing `>` then `Space` with the cursor right after it indents the same way as Tab and consumes the `>` (no literal space inserted); the surviving text is committed
+- **Test type:** Store unit test for `nestItemInto`, `indentItem`; component test (`ItemRow.test.tsx`) for the `> ` prefix; E2E for drag
 
 ### UC-8: Dedent item
 Shift+Tab promotes a nested item out of its parent.
@@ -72,7 +73,8 @@ Shift+Tab promotes a nested item out of its parent.
 **Acceptance criteria:**
 - Item becomes next sibling of former parent in the sibling list
 - Inherits parent's `division` if it had none
-- **Test type:** Store unit test for `dedentItem`
+- `< ` (line-start prefix): typing `<` then `Space` with the cursor right after it dedents the same way as Shift+Tab and consumes the `<`
+- **Test type:** Store unit test for `dedentItem`; component test (`ItemRow.test.tsx`) for the `< ` prefix
 
 ### UC-9: Keyboard creation, deletion, and merge
 Enter creates a new sibling below. Backspace on empty item deletes it. Backspace at the start of a non-empty item merges it into the previous item.
@@ -199,7 +201,16 @@ Select several items (menu "Select multiple" + bullet toggles, or Shift/Ctrl-cli
 - The ⋯ menu button renders on gutter-less rows (the Inbox) so the action is reachable there.
 - **Test type:** Store unit tests (`moveItemsToHolding`, `rescheduleItems`), utils (`rangeBetween`), component (`ItemMenu.test.tsx` labels/visibility/routing, `ItemRow.test.tsx` bullet mode + modifier-click); browser-verified end-to-end.
 
-### UC-22: Right-aligned item times
+### UC-22: iOS keyboard autocapitalizes new items
+On iOS Safari, pressing `Enter` to create a new item should leave the keyboard auto-capitalizing the first letter (shift armed), the same as when you first tap into an empty item.
+
+**Acceptance criteria:**
+- Every inline editing input (task/note row, block header, Inbox "New item…") declares `autoCapitalize="sentences"`.
+- When a new empty item is focused programmatically (e.g. `Enter` creates a sibling/child), the focus effect flips `autocapitalize` to `off` synchronously and restores `sentences` on the next animation frame, forcing WebKit to re-evaluate the keyboard shift state; an input that already has text is left untouched.
+- **Manual (device) check:** on an iPhone, type an item, press `Enter`, and confirm the keyboard's shift key is armed (first letter of the new item capitalizes) without having to type-and-delete a character first.
+- **Test type:** Component test (`ItemRow.test.tsx` — attribute present, empty input toggles off→sentences across a frame, non-empty input untouched); browser-verified manually on iOS.
+
+### UC-23: Right-aligned item times
 Each item's `startTime`/`endTime` render as a combined label pinned to the **right edge** of the row, mirroring the division header's right-aligned clock. The left column is a narrow gutter holding only the `⋯` menu.
 
 **Acceptance criteria:**

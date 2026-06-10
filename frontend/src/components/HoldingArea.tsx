@@ -106,6 +106,7 @@ export default function HoldingArea({ items, onAddItem, onCollapse }: Props) {
               style={{ width: BULLET_SIZE, height: BULLET_SIZE }} />
             <input
               ref={newInputRef}
+              autoCapitalize="sentences"
               value={newText}
               onChange={e => setNewText(e.target.value)}
               onBlur={commitAdd}
