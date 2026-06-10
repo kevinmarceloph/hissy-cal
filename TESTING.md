@@ -235,6 +235,17 @@ Each item's `startTime`/`endTime` render as a combined label pinned to the **rig
 - Inbox (holding) rows are unchanged — no time column, `⋯` menu still reachable.
 - **Test type:** Component (`ItemRow.test.tsx` range / start-only / "Set time" affordance); browser-verified end-to-end (timed task, block with range, inline edit, Inbox).
 
+### UC-24: Categories (prefix tags) (Phase 11)
+Define categories (shortcode + name + color) in Settings; an item whose text **starts** with `shortcode + space` shows that shortcode as a colored pill, while the shortcode stays editable as normal text.
+
+**Acceptance criteria:**
+- The ⚙ settings panel has a **Categories** section mirroring the divisions editor: color picker, shortcode field, name field, reorder (▲▼), add, delete. Edits persist to `localStorage['hissycal-prefs-v1']` via `useSettings` and apply live. A seeded `HC` / HissyCal / yellow category ships by default; deleting all categories persists an empty list (no fallback to the seed).
+- An item titled `HC ship it` renders `HC` as a pill (background `divisionBg(color)`, text = category color, `title` = category name) followed by `ship it`; this works for tasks, notes, **and** block headers.
+- Matching is **case-sensitive** and exact-prefix: `hc ship it`, `HCship`, and a mid-string `do HC later` render plainly (no pill). First matching category wins.
+- The shortcode is **literal text in `item.text`** — entering edit mode shows the raw `HC ship it` in the `<input>` (no pill), and the `HC ` characters can be navigated into and deleted like any text; there is no change to `CalendarItem` and no category store action.
+- Deleting a category stops its pill from rendering but does not alter any item text.
+- **Test type:** Utils unit test (`matchCategoryPrefix` — case-sensitivity, trailing-space requirement, mid-string non-match, first-match, empty text / empty list, empty-rest); component (`SettingsPanel.test.tsx` render/edit-shortcode/reorder/add/delete; `ItemRow.test.tsx` pill on match, plain on non-match, raw shortcode in input while editing); browser-verified end-to-end.
+
 ### UC-14: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.
 

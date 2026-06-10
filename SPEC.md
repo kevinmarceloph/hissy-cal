@@ -81,6 +81,16 @@ The division list is ordered. `Cmd+Shift+↑/↓` moves items across division bo
 
 **Editing (Phase 7, shipped):** The ⚙ header button opens a settings panel to add/remove/reorder/rename/recolor divisions, edit each start/end window, and set the global day-start hour (where the view scrolls open on a non-today day). All edits apply live and persist to `hissycal-prefs-v1`. Use case: a graveyard-shift worker can put Afternoon first, set their day to start at 2 PM, and define past-midnight windows up to `30:00`.
 
+### Categories (Prefix Tags) — Phase 11
+
+A **category** is a user-defined prefix tag: a `shortcode` (e.g. `HC`), a `name` (`HissyCal`), and a `color`. When an item's `text` **starts** with `shortcode + space`, that shortcode renders as a colored pill — extending the app's prefix magic (`# `, `! `, `[x] `, time prefixes) to user content.
+
+- **Display transform only — no data-model change.** Categories are *not* a field on `CalendarItem` and there are no category store actions. The shortcode stays **literal in `item.text`**, so it's navigable, editable, and deletable like any other characters; the pill is derived at render time from the text + the configured category list. This is a deliberate simplification over the unbuilt `segments` design (PLAN.md Phase 8).
+- **Config in the prefs blob.** Like divisions, the category list lives in `localStorage['hissycal-prefs-v1']` via `useSettings` — device/user settings, **not** synced item content. An empty list is allowed and persists (deleting every category sticks, rather than falling back to the seed); when the value is absent/malformed it falls back to `DEFAULT_CATEGORIES` (one seeded example: `HC` / HissyCal / yellow), defined in `utils.ts`.
+- **Matching** (`matchCategoryPrefix` in `utils.ts`) is **case-sensitive** and exact (`HC ` matches, `hc ` / `HCfoo` / mid-string `HC` do not), first match wins — consistent with the other exact prefixes.
+- **Display-only pill.** Rendered by `CategoryText` in the read-mode spans of `ItemRow` and `BlockItem` (so it applies to tasks, notes, **and** block headers). While editing, the `<input>` shows the raw shortcode as plain text, leaving all cursor-nav / prefix-detection / iOS keyboard handling untouched. The pill background reuses `divisionBg(color)` (theme-aware tint) with the category color as the pill text.
+- `categories` reaches the rows through the `ItemCallbacks` context from App's single `useSettings()` instance (so pills update live when settings change). The ⚙ settings panel has a **Categories** section — color / shortcode / name, with reorder, add, and delete — mirroring the divisions editor. Deleting a category needs no item mutation: its pill simply stops rendering.
+
 ### Loose Placement
 
 All items are "loose" — there is no pinned or scheduled mode. An item's `startTime` and `division` are both optional annotations that influence where it appears visually, but neither locks it to that position. An item in the Morning division with `startTime: "09:00"` is displayed at the top of the Morning band with a time label; nothing prevents another item from also having `startTime: "09:00"`. The user resolves conflicts manually.

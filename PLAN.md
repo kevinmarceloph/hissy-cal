@@ -117,7 +117,12 @@ Phase 7 complete — see [Completed Phases](#completed-phases) and TESTING.md UC
 
 ---
 
-## Phase 8 — Tags
+## Phase 8 — Tags *(superseded by Phase 11)*
+
+> **Not built as designed.** Phase 11 (Categories) ships a simpler, prefix-only take: a
+> user-configured shortcode at the *start* of an item renders as a colored pill, with **no**
+> `segments` data-model change (the shortcode stays literal in `text`). The richer
+> inline-anywhere `segments` design below is retained as a future option, not the shipped path.
 
 ### Goal
 
@@ -242,6 +247,53 @@ Select several items at once and act on all of them in one go — starting with 
   - *Verify:* ItemMenu.test (Select-multiple visibility, bulk labels + routing), ItemRow.test (bullet toggles done vs selection by mode, Shift→range / Ctrl→pair, no-anchor falls back to edit). Browser-confirmed end-to-end: menu entry → bullet toggles → "Move 3 items to Inbox" → order + cleared times; Inbox menu → "Move 2 items to Today" → Anytime; Shift-click range and Ctrl-click pair while editing; mode exits after last unselect.
 
 Phase 10 complete — see TESTING.md UC-21.
+
+---
+
+## Phase 11 — Categories *(shipped)*
+
+### Goal
+User-defined **categories** (prefix tags) managed like day divisions. A category has a
+**shortcode** (e.g. `HC`), a **name** (`HissyCal`), and a **color**. When an item's text
+*starts* with `shortcode + space`, the shortcode renders as a colored pill — extending the
+app's existing prefix magic (`# `, `! `, `[x] `, time prefixes) to user content.
+
+### Decisions
+- **Pure display transform — no data-model change.** The shortcode stays literal in `item.text`
+  (navigable/editable/deletable like any text); `CalendarItem` is untouched and there are no new
+  store actions. The pill is derived at render time from `text` + the category list. (This is the
+  key simplification over the unbuilt Phase 8 `segments` design.)
+- **Config lives in the prefs blob**, alongside divisions — device/user settings, **not** synced
+  item content. Read via `useSettings`; empty list is allowed and persists (deleting all categories
+  sticks instead of falling back to the seed). One example category (`HC` / HissyCal / yellow) is
+  seeded for discoverability.
+- **Display-only pill.** Shown in read mode; while editing, the `<input>` holds the raw shortcode
+  as plain text — keeps all existing cursor-nav / prefix-detection / iOS keyboard handling untouched.
+- **Case-sensitive exact prefix match**, consistent with the other exact prefixes; first match wins.
+- **Applies to all item types** — tasks, notes, and block headers.
+- Deleting a category needs no item mutation (unlike `onDeleteDivision`): its pill just stops
+  rendering; the literal text remains.
+
+### Implementation
+- **`utils.ts`** — `CategoryConfig` type, `DEFAULT_CATEGORIES` seed, `matchCategoryPrefix(text, categories)`
+  helper. Pill background reuses `divisionBg(color)` (theme-aware tint) with `color` as the pill text.
+- **`hooks/useSettings.ts`** — `categories` + `setCategories` (empty-array-allowed read), shared prefs blob.
+- **`components/CategoryText.tsx`** — renders the leading shortcode as a pill + the rest as text; plain text when no match.
+- **`context/ItemCallbacks.tsx` + `App.tsx`** — `categories` threaded through the context from App's single
+  `useSettings()` instance (so pills update live; per-row `useSettings()` would not stay in sync). `SettingsPanel`
+  gets a **Categories** section (color / shortcode / name, reorder, add, delete) mirroring the divisions UI.
+- Swapped the view-mode `{item.text}` spans in `ItemRow.tsx` and `BlockItem.tsx` for `<CategoryText>`.
+
+### Verification
+1. `npm run test:run` (249 passing) + `npm run build` — green.
+2. `matchCategoryPrefix` unit tests (case-sensitivity, trailing-space requirement, mid-string non-match,
+   first-match, empty text / empty list, empty-rest). SettingsPanel tests (render/edit/reorder/add/delete
+   categories). ItemRow tests (pill on match, plain on non-match, raw shortcode in input while editing).
+3. Browser-confirmed: `HC ` task / note / block header all render a yellow `HC` pill + remaining text;
+   `hc ` (lowercase) stays plain; clicking an item shows the raw `HC ship the feature` in the input (no pill);
+   Settings shows the Categories section with the seeded HC row. No console errors.
+
+Phase 11 complete — see TESTING.md UC-24.
 
 ---
 

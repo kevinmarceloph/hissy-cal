@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DEFAULT_DIVISIONS, type DivisionConfig } from '../utils'
+import { DEFAULT_DIVISIONS, DEFAULT_CATEGORIES, type DivisionConfig, type CategoryConfig } from '../utils'
 
 // Shared with useTheme — both read/modify/write the same prefs blob, each touching
 // only its own field, so they never clobber one another.
@@ -27,6 +27,22 @@ function readDivisions(): DivisionConfig[] {
   return DEFAULT_DIVISIONS
 }
 
+function isCategoryConfig(c: unknown): c is CategoryConfig {
+  return !!c && typeof c === 'object'
+    && typeof (c as CategoryConfig).id === 'string'
+    && typeof (c as CategoryConfig).shortcode === 'string'
+    && typeof (c as CategoryConfig).name === 'string'
+    && typeof (c as CategoryConfig).color === 'string'
+}
+
+// Empty array is allowed (and persists) — deleting all categories should stick, not
+// fall back to the seed. Only an absent/malformed value falls back to DEFAULT_CATEGORIES.
+function readCategories(): CategoryConfig[] {
+  const raw = readPrefs().categories
+  if (Array.isArray(raw) && raw.every(isCategoryConfig)) return raw
+  return DEFAULT_CATEGORIES
+}
+
 function readDayStartHour(): number {
   const raw = readPrefs().dayStartHour
   return typeof raw === 'number' && raw >= 0 && raw <= 23 ? raw : DEFAULT_DAY_START_HOUR
@@ -38,6 +54,7 @@ function writePref(key: string, value: unknown) {
 
 export function useSettings() {
   const [divisions, setDivisionsState] = useState<DivisionConfig[]>(readDivisions)
+  const [categories, setCategoriesState] = useState<CategoryConfig[]>(readCategories)
   const [dayStartHour, setDayStartHourState] = useState<number>(readDayStartHour)
 
   function setDivisions(next: DivisionConfig[]) {
@@ -45,10 +62,15 @@ export function useSettings() {
     setDivisionsState(next)
   }
 
+  function setCategories(next: CategoryConfig[]) {
+    writePref('categories', next)
+    setCategoriesState(next)
+  }
+
   function setDayStartHour(h: number) {
     writePref('dayStartHour', h)
     setDayStartHourState(h)
   }
 
-  return { divisions, dayStartHour, setDivisions, setDayStartHour }
+  return { divisions, categories, dayStartHour, setDivisions, setCategories, setDayStartHour }
 }

@@ -76,7 +76,7 @@ export default function App() {
 
 
   const { theme, setTheme } = useTheme()
-  const { divisions, dayStartHour, setDivisions, setDayStartHour } = useSettings()
+  const { divisions, categories, dayStartHour, setDivisions, setCategories, setDayStartHour } = useSettings()
   const DIVISION_IDS = useMemo(() => new Set([...divisions.map(d => d.id), 'anytime']), [divisions])
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false)
@@ -516,6 +516,7 @@ export default function App() {
           onMoveToHolding: moveItemToHolding,
           flatDayOrder: dayFlatOrder,
           flatHoldingOrder: holdingFlatOrder,
+          categories,
           selectedItemIds,
           onToggleSelected,
           onModifierSelect,
@@ -583,8 +584,10 @@ export default function App() {
       {settingsOpen && (
         <SettingsPanel
           divisions={divisions}
+          categories={categories}
           dayStartHour={dayStartHour}
           onChangeDivisions={setDivisions}
+          onChangeCategories={setCategories}
           onChangeDayStartHour={setDayStartHour}
           onDeleteDivision={handleDeleteDivision}
           onClose={() => setSettingsOpen(false)}

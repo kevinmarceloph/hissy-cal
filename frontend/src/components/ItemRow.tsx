@@ -7,6 +7,7 @@ import { stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix } from '
 import TimeField, { type TimeFieldHandle } from './TimeField'
 import ItemMenu from './ItemMenu'
 import RescheduleModal from './RescheduleModal'
+import CategoryText from './CategoryText'
 import { reArmIosAutocapitalize } from '../iosKeyboard'
 
 const priorityLabel: Record<number, string> = { 0: '', 1: '!', 2: '!!', 3: '!!!' }
@@ -51,6 +52,7 @@ export default function ItemRow({
     onMoveItemSibling, onSetItemTime, onMergeWithPrev,
     flatDayOrder, flatHoldingOrder,
     selectedItemIds, onToggleSelected, onModifierSelect,
+    categories,
   } = useItemCallbacks()
   const selectMode = selectedItemIds.size > 0
   const isSelected = selectedItemIds.has(item.id)
@@ -497,7 +499,7 @@ export default function ItemRow({
               />
             ) : (
               <span className={`text-sm leading-5 break-words ${isDone ? 'line-through text-slate-400' : item.type === 'note' ? 'text-slate-400' : 'text-slate-800'}`}>
-                {item.text}
+                <CategoryText text={item.text} categories={categories} />
               </span>
             )}
           </div>
