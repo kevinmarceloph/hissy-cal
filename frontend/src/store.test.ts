@@ -306,6 +306,35 @@ describe('toggleDone', () => {
   })
 })
 
+// ── setItemState ──────────────────────────────────────────────────────────────
+
+describe('setItemState', () => {
+  it('sets the in-progress (doing) state', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { state: 'todo' })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.setItemState('a', 'doing'))
+    expect(result.current.state.days[TODAY].items[0].state).toBe('doing')
+  })
+
+  it('sets state directly regardless of current value (doing → done)', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { state: 'doing' })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.setItemState('a', 'done'))
+    expect(result.current.state.days[TODAY].items[0].state).toBe('done')
+  })
+
+  it('works on holding items', () => {
+    seedLocalStorage(initialState({ holdingItems: [makeItem('h')] }))
+    const { result } = renderStore()
+    act(() => result.current.setItemState('h', 'doing'))
+    expect(result.current.state.holdingItems[0].state).toBe('doing')
+  })
+})
+
 // ── nestItemInto ──────────────────────────────────────────────────────────────
 
 describe('nestItemInto', () => {

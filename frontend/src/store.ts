@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import type { AppState, CalendarItem, Division, DayData, ItemType, DayTemplate } from './types'
+import type { AppState, CalendarItem, Division, DayData, ItemType, ItemState, DayTemplate } from './types'
 import { cloneItemsWithNewIds, newId, stripViewState, collectExpanded, applyExpanded } from './utils'
 import { sampleData } from './sampleData'
 import { useSettings } from './hooks/useSettings'
@@ -359,6 +359,10 @@ export function useCalendarStore() {
       ...item,
       state: item.state === 'done' ? 'todo' : 'done',
     })))
+  }, [])
+
+  const setItemState = useCallback((itemId: string, state: ItemState) => {
+    setState(s => updateAnywhere(s, itemId, item => ({ ...item, state })))
   }, [])
 
   const toggleExpanded = useCallback((itemId: string) => {
@@ -821,6 +825,7 @@ export function useCalendarStore() {
     rescheduleItems,
     setItemTime,
     toggleDone,
+    setItemState,
     toggleExpanded,
     nestItem,
     nestItemInto,
