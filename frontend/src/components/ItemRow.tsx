@@ -280,7 +280,7 @@ export default function ItemRow({
                 <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
               </svg>
             </button>
-            {menuOpen && <ItemMenu item={item} onClose={() => setMenuOpen(false)} onReschedule={() => setRescheduleOpen(true)} />}
+            {menuOpen && <ItemMenu item={item} area={area} onClose={() => setMenuOpen(false)} onReschedule={() => setRescheduleOpen(true)} />}
           </div>
         </div>
       )}

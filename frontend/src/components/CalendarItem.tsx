@@ -76,6 +76,7 @@ export default function CalendarItemComponent({
           listeners={listeners}
           attributes={attributes}
           todayMinutes={todayMinutes}
+          area={itemArea}
         />
       </div>
     )

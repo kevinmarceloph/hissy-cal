@@ -157,6 +157,7 @@ The hover ⋯ menu (`ItemMenu`) is the discoverable, mouse-driven path to the sa
 |---|---|---|
 | Change type (task / note / block) | `# ` / `- ` / `* ` / `[ ] ` / `[x] ` prefix | Type picker ✓ |
 | Toggle done | `Cmd+Enter` | Complete / Uncomplete ✓ (shows `⌘↩`) |
+| Move to Inbox / Move to Today | — (drag only) | Move to Inbox ✓ (scheduled item) / Move to Today ✓ (Inbox item) |
 | Re-schedule (move to a day / division) | — (drag only) | Re-schedule… ✓ (opens modal) |
 | Set priority | `! ` / `!! ` / `!!! ` / `0! ` prefix | — (keyboard only) |
 | Set / clear time | `←` to time field, or time prefix | — (click the clock; keyboard only) |
@@ -169,6 +170,10 @@ The hover ⋯ menu (`ItemMenu`) is the discoverable, mouse-driven path to the sa
 - **Pick a date** — a month-grid calendar plus a free-text date field (`YYYY-MM-DD` or any `Date`-parseable string; they stay in sync), an optional division `<select>` (default "No division (Anytime)"), and a confirm button.
 
 The action (`rescheduleItem`) preserves `startTime` — `division` is display-only and coexists with it, exactly like `moveItemToDivision`. A missing division lands the item in the day's "Anytime" band. The modal is portaled to `<body>` so its fixed overlay escapes the dragged item's CSS transform; its open state lives on the parent row (`ItemRow` / `BlockItem`), so it survives the menu closing.
+
+**Move to Inbox / Move to Today** — a single, area-dependent menu row above "Re-schedule…", the one-click counterpart to dragging between the day and the Inbox. The displayed action depends on where the item currently lives (`area`, propagated through `CalendarItem` → `ItemRow` / `BlockItem`):
+- **Scheduled item** (in a day) → **Move to Inbox** runs `moveItemToHolding`, clearing `startTime` and `division`.
+- **Inbox item** (in holding) → **Move to Today** runs `rescheduleItem(id, todayISO())` with no division, landing it in today's "Anytime" band (preserving `startTime`).
 
 ---
 

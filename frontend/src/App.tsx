@@ -434,6 +434,7 @@ export default function App() {
           onSetPriority: setPriority,
           onClearItemTime: clearItemTime,
           onReschedule: rescheduleItem,
+          onMoveToHolding: moveItemToHolding,
           flatDayOrder: dayFlatOrder,
           flatHoldingOrder: holdingFlatOrder,
         }}>

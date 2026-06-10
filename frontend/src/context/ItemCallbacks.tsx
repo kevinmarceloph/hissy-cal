@@ -28,6 +28,7 @@ export interface ItemCallbacksContextValue {
   onSetPriority: (id: string, priority: Priority) => void
   onClearItemTime: (id: string) => void
   onReschedule: (id: string, date: string, division?: Division) => void
+  onMoveToHolding: (id: string) => void
   flatDayOrder: string[]
   flatHoldingOrder: string[]
 }

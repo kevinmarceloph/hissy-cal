@@ -169,6 +169,15 @@ The item menu's "Re-schedule…" row opens a modal that moves the item (from any
 - Modal is portaled to `<body>`; its open state lives on the parent row so it survives the menu closing
 - **Test type:** Store — `rescheduleItem` (cross-day + division, division-cleared, from-holding) in `store.test`; manual/E2E for the modal UI (verified: past-band striping, calendar/text sync, both confirm paths)
 
+### UC-19: Move to Inbox / Move to Today (item menu)
+A single, area-dependent menu row (above "Re-schedule…") is the one-click counterpart to dragging an item between the day and the Inbox.
+
+**Acceptance criteria:**
+- A **scheduled** item (in a day) shows **Move to Inbox**; clicking it runs `moveItemToHolding`, which clears `startTime` and `division` and appends the item to `holdingItems`. "Move to Today" is not shown.
+- An **Inbox** item (in holding) shows **Move to Today**; clicking it runs `rescheduleItem(id, todayISO())` with no division, landing the item in today's "Anytime" band (preserving `startTime`). "Move to Inbox" is not shown.
+- The action mirrors on both surfaces (`ItemRow` and `BlockItem`); `area` is propagated through `CalendarItem` so nested items report their true location.
+- **Test type:** Component — `ItemMenu.test.tsx` asserts the correct label per `area` and that the right callback fires with today's ISO date; the underlying `moveItemToHolding` / `rescheduleItem` actions are covered in `store.test`.
+
 ### UC-14: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.
 

@@ -4,6 +4,7 @@ import { useItemCallbacks } from '../context/ItemCallbacks'
 
 interface Props {
   item: CalendarItem
+  area: 'day' | 'holding'
   onClose: () => void
   onReschedule: () => void
 }
@@ -14,8 +15,13 @@ const TYPE_OPTIONS: { type: ItemType; bullet: string; label: string }[] = [
   { type: 'block', bullet: '#', label: 'Block' },
 ]
 
-export default function ItemMenu({ item, onClose, onReschedule }: Props) {
-  const { onToggleDone, onConvertType } = useItemCallbacks()
+function todayISO(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+export default function ItemMenu({ item, area, onClose, onReschedule }: Props) {
+  const { onToggleDone, onConvertType, onMoveToHolding, onReschedule: onRescheduleTo } = useItemCallbacks()
   const menuRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
@@ -60,6 +66,22 @@ export default function ItemMenu({ item, onClose, onReschedule }: Props) {
         <span>{item.state === 'done' ? 'Uncomplete' : 'Complete'}</span>
         <kbd className="text-xs text-slate-400 font-sans">⌘↩</kbd>
       </button>
+      {/* Move to Inbox (scheduled item) / Move to Today (Inbox item). */}
+      {area === 'holding' ? (
+        <button
+          onClick={() => { onRescheduleTo(item.id, todayISO()); onClose() }}
+          className="w-full flex items-center px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
+        >
+          Move to Today
+        </button>
+      ) : (
+        <button
+          onClick={() => { onMoveToHolding(item.id); onClose() }}
+          className="w-full flex items-center px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
+        >
+          Move to Inbox
+        </button>
+      )}
       {/* Re-schedule — opens a modal owned by the parent row (survives this menu closing). */}
       <button
         onClick={() => { onReschedule(); onClose() }}
