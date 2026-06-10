@@ -7,6 +7,8 @@ import { stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix } from '
 import TimeField, { type TimeFieldHandle } from './TimeField'
 import ItemMenu from './ItemMenu'
 import RescheduleModal from './RescheduleModal'
+import CategoryText from './CategoryText'
+import { reArmIosAutocapitalize } from '../iosKeyboard'
 
 const priorityLabel: Record<number, string> = { 0: '', 1: '!', 2: '!!', 3: '!!!' }
 const priorityColor: Record<number, string> = { 1: '#f97316', 2: '#ef4444', 3: '#dc2626' }
@@ -45,14 +47,18 @@ export default function ItemRow({
   isCurrent = false,
 }: Props) {
   const {
-    onToggleDone, onToggleExpanded, onEdit, onConvertType, onSetPriority, onClearItemTime,
+    onToggleDone, onSetItemState, onToggleExpanded, onEdit, onConvertType, onSetPriority, onClearItemTime,
     onFocusItem, focusedItemIdRef, focusCursorAtRef, onCreateAfter, onCreateBefore, onDeleteItem, onIndentItem, onDedentItem,
     onMoveItemSibling, onSetItemTime, onMergeWithPrev,
     flatDayOrder, flatHoldingOrder,
     selectedItemIds, onToggleSelected, onModifierSelect,
+    categories,
   } = useItemCallbacks()
   const selectMode = selectedItemIds.size > 0
   const isSelected = selectedItemIds.has(item.id)
+  const isDoing = item.state === 'doing'
+  // Right-click / middle-click on the checkbox toggles the in-progress ("doing") state.
+  const toggleDoing = () => onSetItemState(item.id, isDoing ? 'todo' : 'doing')
   // Set when a modifier-click was consumed as a selection at pointerdown, so the
   // following click doesn't also enter edit mode.
   const modifierSelectRef = useRef(false)
@@ -65,6 +71,9 @@ export default function ItemRow({
   // Reset after each render (the item has re-mounted by then).
   const isMovingRef = useRef(false)
   useEffect(() => { isMovingRef.current = false })
+  // Set to true while the iOS autocapitalize re-arm blurs+refocuses, so the resulting
+  // onBlur doesn't commit/exit edit mode (see reArmIosAutocapitalize).
+  const isReArmingRef = useRef(false)
 
   function startEditing() {
     onEditingChange(true)
@@ -76,12 +85,14 @@ export default function ItemRow({
   }
 
   function commitEdit() {
+    if (isReArmingRef.current) return
     const raw = inputRef.current?.value.trim() ?? ''
-    const { stripped, newType, markDone, markUndone } = stripPrefix(raw)
+    const { stripped, newType, markDone, markUndone, markDoing } = stripPrefix(raw)
     if (stripped && stripped !== item.text) onEdit(item.id, stripped)
     if (newType && newType !== item.type) onConvertType(item.id, newType)
     if (markDone && item.state !== 'done') onToggleDone(item.id)
     if (markUndone && item.state === 'done') onToggleDone(item.id)
+    if (markDoing && item.state !== 'doing') onSetItemState(item.id, 'doing')
     // Guard: if focus already moved to another item (e.g. via Enter/↑/↓), or we're moving
     // this item to a new position (sibling move — will re-mount), don't stomp focus.
     if (focusedItemIdRef.current === item.id && !isMovingRef.current) onEditingChange(false)
@@ -122,12 +133,15 @@ export default function ItemRow({
       const after = input.value.slice(cursor).trim()
       // Save the current item's text now — inputRef.current may be nullified by React
       // before onBlur fires when onFocusItem triggers a re-render that unmounts this input.
-      const { stripped, newType, markDone, markUndone } = stripPrefix(before.trim())
+      const { stripped, newType, markDone, markUndone, markDoing } = stripPrefix(before.trim())
       if (stripped !== item.text) onEdit(item.id, stripped)
       if (newType && newType !== item.type) onConvertType(item.id, newType)
       if (markDone && item.state !== 'done') onToggleDone(item.id)
       if (markUndone && item.state === 'done') onToggleDone(item.id)
-      const newId = onCreateAfter(item.id, parentId ?? null, after, item.type)
+      if (markDoing && item.state !== 'doing') onSetItemState(item.id, 'doing')
+      // When there's text on the right, this is a true split: the new item below
+      // adopts the current item's children (they belong with the text that moved down).
+      const newId = onCreateAfter(item.id, parentId ?? null, after, item.type, after !== '')
       onFocusItem(newId, 0)
       return
     }
@@ -228,12 +242,13 @@ export default function ItemRow({
       // iOS Safari quirk: when focus jumps to a freshly-mounted empty input while
       // the on-screen keyboard is already up (e.g. pressing Enter to add an item),
       // WebKit keeps the previous field's shift state, so the new item starts
-      // lowercase instead of auto-capitalizing the first letter. Toggling
-      // autocapitalize off→sentences forces WebKit to re-evaluate the shift state
-      // for the now-focused empty field.
+      // lowercase instead of auto-capitalizing the first letter. Blur+refocus forces
+      // a fresh input session that re-arms the shift key; guard the resulting onBlur
+      // so it doesn't commit/exit edit mode.
       if (input.value === '') {
-        input.setAttribute('autocapitalize', 'off')
-        requestAnimationFrame(() => inputRef.current?.setAttribute('autocapitalize', 'sentences'))
+        isReArmingRef.current = true
+        reArmIosAutocapitalize(input)
+        isReArmingRef.current = false
       }
       const pos = focusCursorAtRef.current
       if (pos !== null) {
@@ -401,23 +416,27 @@ export default function ItemRow({
           ) : (
             <button
               onClick={e => { e.stopPropagation(); if (selectMode) onToggleSelected(item.id); else onToggleDone(item.id) }}
+              onContextMenu={e => { if (selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
+              onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
               className="transition-all hover:scale-110 flex items-center justify-center"
               style={{
                 width: BULLET_SIZE,
                 height: BULLET_SIZE,
                 borderRadius: 3,
                 backgroundColor: isSelected ? '#6366f1' : isDone ? lineColor : 'transparent',
-                border: `1.5px solid ${isSelected ? '#6366f1' : isDone ? lineColor : '#94a3b8'}`,
+                border: `1.5px solid ${isSelected ? '#6366f1' : (isDone || isDoing) ? lineColor : '#94a3b8'}`,
                 opacity: isDone && !isSelected ? 0.7 : 1,
                 flexShrink: 0,
               }}
-              title={selectMode ? (isSelected ? 'Unselect' : 'Select') : 'Toggle done'}
+              title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : 'Toggle done (right-click: in progress)'}
             >
-              {(isDone || isSelected) && (
+              {(isDone || isSelected) ? (
                 <svg width="8" height="6" viewBox="0 0 8 6" fill="none">
                   <path d="M1 3L3 5L7 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>
-              )}
+              ) : isDoing ? (
+                <span style={{ width: 4, height: 4, borderRadius: '50%', backgroundColor: lineColor, display: 'block' }} />
+              ) : null}
             </button>
           )}
         </div>
@@ -461,11 +480,12 @@ export default function ItemRow({
                 onBlur={commitEdit}
                 onKeyDown={handleKeyDown}
                 onChange={e => {
-                  const { stripped, newType, markDone, markUndone } = stripPrefix(e.target.value)
+                  const { stripped, newType, markDone, markUndone, markDoing } = stripPrefix(e.target.value)
                   if (newType !== null) {
                     if (newType !== item.type) onConvertType(item.id, newType)
                     if (markDone && item.state !== 'done') onToggleDone(item.id)
                     if (markUndone && item.state === 'done') onToggleDone(item.id)
+                    if (markDoing && item.state !== 'doing') onSetItemState(item.id, 'doing')
                     // Save text immediately — a type change can remount this component
                     // (e.g. task→block), losing unsaved input text before onBlur fires.
                     if (stripped !== item.text) onEdit(item.id, stripped)
@@ -487,7 +507,7 @@ export default function ItemRow({
               />
             ) : (
               <span className={`text-sm leading-5 break-words ${isDone ? 'line-through text-slate-400' : item.type === 'note' ? 'text-slate-400' : 'text-slate-800'}`}>
-                {item.text}
+                <CategoryText text={item.text} categories={categories} />
               </span>
             )}
           </div>

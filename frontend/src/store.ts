@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import type { AppState, CalendarItem, Division, DayData, ItemType, DayTemplate } from './types'
+import type { AppState, CalendarItem, Division, DayData, ItemType, ItemState, DayTemplate } from './types'
 import { cloneItemsWithNewIds, newId, stripViewState, collectExpanded, applyExpanded } from './utils'
 import { sampleData } from './sampleData'
 import { useSettings } from './hooks/useSettings'
-import { isBackendEnabled, fetchState, saveState } from './api/state'
+import { isBackendEnabled, fetchState, saveState, SaveConflictError } from './api/state'
 
 const STORAGE_KEY = 'hissycal-state-v8'
 const DEMO_KEY = 'hissycal-demo-v8'
@@ -170,10 +170,20 @@ export function useCalendarStore() {
   const lastSyncedRef = useRef<string>('')
   if (!lastSyncedRef.current) lastSyncedRef.current = JSON.stringify(stripViewState(state))
 
+  // The server `updated_at` this device last saw — sent as the optimistic-concurrency
+  // base on every PUT. null until the first successful GET/PUT (treated as "no base").
+  const serverUpdatedAtRef = useRef<string | null>(null)
+  // Set when a PUT is rejected because another device wrote in between. Holds the server's
+  // current state; while non-null, auto-save is paused until the user resolves (load/keep).
+  const [conflict, setConflict] = useState<{ data: AppState | null; updated_at: string | null } | null>(null)
+  const conflictRef = useRef(false)
+  conflictRef.current = conflict !== null
+
   // Merge server content into local state. Server payloads are content-only (no expanded),
   // so we re-apply this device's expand state and keep the currently-viewed date. Shared by
   // the initial mount hydrate and the manual/auto refresh.
-  const applyServerData = useCallback((data: AppState) => {
+  const applyServerData = useCallback((data: AppState, updatedAt: string | null) => {
+    serverUpdatedAtRef.current = updatedAt
     setState(prev => {
       const expanded = collectExpanded(prev)
       const days: Record<string, DayData> = {}
@@ -188,9 +198,11 @@ export function useCalendarStore() {
     if (!isBackendEnabled()) return
     let cancelled = false
     fetchState()
-      .then(({ data }) => {
-        if (cancelled || !data) return  // null = clean server: keep current (empty) state; never seed sampleData.
-        applyServerData(data)
+      .then(({ data, updated_at }) => {
+        if (cancelled) return
+        serverUpdatedAtRef.current = updated_at
+        if (!data) return  // null = clean server: keep current (empty) state; never seed sampleData.
+        applyServerData(data, updated_at)
       })
       .catch(() => { /* offline: keep the localStorage cache */ })
       .finally(() => { hydratedRef.current = true })
@@ -203,13 +215,17 @@ export function useCalendarStore() {
   const putTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
-    if (!isBackendEnabled() || !hydratedRef.current) return
+    if (!isBackendEnabled() || !hydratedRef.current || conflictRef.current) return
     const payload = stripViewState(state)
     const serialized = JSON.stringify(payload)
     if (serialized === lastSyncedRef.current) return
     lastSyncedRef.current = serialized
     if (putTimer.current) clearTimeout(putTimer.current)
-    putTimer.current = setTimeout(() => { saveState(payload).catch(() => {}) }, 800)
+    putTimer.current = setTimeout(() => {
+      saveState(payload, serverUpdatedAtRef.current)
+        .then(({ updated_at }) => { serverUpdatedAtRef.current = updated_at })
+        .catch(err => { if (err instanceof SaveConflictError) setConflict(err.server) })
+    }, 800)
   }, [state])
 
   // Re-fetch the latest server state. Used by pull-to-refresh and the foreground listener
@@ -222,16 +238,44 @@ export function useCalendarStore() {
     try {
       // Flush a pending debounced PUT first so we don't pull stale server data over newer
       // local edits. lastSyncedRef already holds this payload, so the auto-save won't re-fire.
-      if (putTimer.current) {
+      // Skip the flush while a conflict is open — a refresh then behaves as "load latest".
+      if (putTimer.current && !conflictRef.current) {
         clearTimeout(putTimer.current)
         putTimer.current = null
-        await saveState(stripViewState(stateRef.current)).catch(() => {})
+        try {
+          const { updated_at } = await saveState(stripViewState(stateRef.current), serverUpdatedAtRef.current)
+          serverUpdatedAtRef.current = updated_at
+        } catch (err) {
+          if (err instanceof SaveConflictError) { setConflict(err.server); return }
+        }
       }
-      const { data } = await fetchState()
-      if (data) applyServerData(data)
+      const { data, updated_at } = await fetchState()
+      serverUpdatedAtRef.current = updated_at
+      if (data) applyServerData(data, updated_at)
+      setConflict(null)
     } catch { /* offline: keep current state */ }
     finally { setRefreshing(false) }
   }, [applyServerData])
+
+  // Resolve an open conflict. "Load latest" discards this device's unsaved edits and adopts
+  // the server copy; "keep mine" force-overwrites the server with this device's state.
+  const resolveConflictLoadLatest = useCallback(() => {
+    setConflict(c => {
+      if (c?.data) applyServerData(c.data, c.updated_at)
+      else serverUpdatedAtRef.current = c?.updated_at ?? null
+      return null
+    })
+  }, [applyServerData])
+
+  const resolveConflictKeepMine = useCallback(async () => {
+    const payload = stripViewState(stateRef.current)
+    try {
+      const { updated_at } = await saveState(payload, serverUpdatedAtRef.current, true)
+      serverUpdatedAtRef.current = updated_at
+      lastSyncedRef.current = JSON.stringify(payload)
+      setConflict(null)
+    } catch { /* keep the banner up so the user can retry */ }
+  }, [])
 
   // Re-fetch whenever the app returns to the foreground (PWA reopen, tab switch), so a
   // re-opened standalone app shows current data without a manual gesture.
@@ -361,6 +405,10 @@ export function useCalendarStore() {
     })))
   }, [])
 
+  const setItemState = useCallback((itemId: string, state: ItemState) => {
+    setState(s => updateAnywhere(s, itemId, item => ({ ...item, state })))
+  }, [])
+
   const toggleExpanded = useCallback((itemId: string) => {
     setState(s => updateAnywhere(s, itemId, item => ({
       ...item,
@@ -436,14 +484,24 @@ export function useCalendarStore() {
   // ── Keyboard editing actions ─────────────────────────────────────────────────
 
   // Insert a new item after `afterId` (inside `parentId`'s children if given, else at top-level).
-  // Returns the new item's ID so the caller can focus it.
-  const createItem = useCallback((afterId: string, parentId: string | null, text = '', type?: ItemType): string => {
+  // Returns the new item's ID so the caller can focus it. When `inheritChildren` is set (the
+  // split case: Enter with text on the right), the new item below adopts `afterId`'s children
+  // — the text after the cursor and the children move down together — leaving `afterId` childless.
+  const createItem = useCallback((afterId: string, parentId: string | null, text = '', type?: ItemType, inheritChildren = false): string => {
     const id = newId('item')
-    const newItem = makeNewItem(id, { text, ...(type ? { type } : {}) })
-    function insertAfterInList(items: CalendarItem[]): CalendarItem[] | null {
+    function insertAfterInList(items: CalendarItem[], division?: string): CalendarItem[] | null {
       const idx = items.findIndex(i => i.id === afterId)
       if (idx === -1) return null
+      const source = items[idx]
+      const adopt = inheritChildren && source.children.length > 0
+      const newItem = makeNewItem(id, {
+        text,
+        ...(type ? { type } : {}),
+        ...(division ? { division } : {}),
+        ...(adopt ? { children: source.children, expanded: source.expanded } : {}),
+      })
       const next = [...items]
+      if (adopt) next[idx] = { ...source, children: [], expanded: false }
       next.splice(idx + 1, 0, newItem)
       return next
     }
@@ -451,7 +509,7 @@ export function useCalendarStore() {
       if (parentId) {
         return updateAnywhere(s, parentId, parent => {
           // Special case: afterId === parentId means "prepend to parent's children"
-          if (afterId === parentId) return { ...parent, children: [newItem, ...parent.children], expanded: true }
+          if (afterId === parentId) return { ...parent, children: [makeNewItem(id, { text, ...(type ? { type } : {}) }), ...parent.children], expanded: true }
           const updated = insertAfterInList(parent.children)
           return updated ? { ...parent, children: updated } : parent
         })
@@ -462,8 +520,7 @@ export function useCalendarStore() {
       const idx = dayData.items.findIndex(i => i.id === afterId)
       if (idx !== -1) {
         // Inherit division so the new item renders in the same band as its sibling
-        const next = [...dayData.items]
-        next.splice(idx + 1, 0, { ...newItem, division: dayData.items[idx].division })
+        const next = insertAfterInList(dayData.items, dayData.items[idx].division)!
         return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: next } } }
       }
       return s
@@ -706,6 +763,25 @@ export function useCalendarStore() {
     setState(s => updateAnywhere(s, itemId, item => ({ ...item, text })))
   }, [])
 
+  // Merge `itemId` into the previous item (`prevId`): `prevId` takes `mergedText` and adopts
+  // `itemId`'s children (appended after any it already has), then `itemId` is removed. Atomic
+  // so the children never momentarily live under two parents. Inverse of an Enter-split — a
+  // split moves children down to the new item, so this carries them back up on Backspace.
+  // NOTE: when *both* items already have children this just concatenates the two lists; the
+  // richer "merge two items both with children" semantics are deferred (see PLAN.md Future).
+  const mergeIntoPrev = useCallback((prevId: string, itemId: string, mergedText: string) => {
+    setState(s => {
+      const [s2, removed] = extractFromAnywhere(s, itemId)
+      if (!removed) return s
+      return updateAnywhere(s2, prevId, prev => ({
+        ...prev,
+        text: mergedText,
+        children: [...prev.children, ...removed.children],
+        expanded: prev.children.length + removed.children.length > 0 ? true : prev.expanded,
+      }))
+    })
+  }, [])
+
   const convertItemType = useCallback((itemId: string, type: CalendarItem['type']) => {
     setState(s => updateAnywhere(s, itemId, item => ({ ...item, type })))
   }, [])
@@ -821,6 +897,7 @@ export function useCalendarStore() {
     rescheduleItems,
     setItemTime,
     toggleDone,
+    setItemState,
     toggleExpanded,
     nestItem,
     nestItemInto,
@@ -829,6 +906,7 @@ export function useCalendarStore() {
     reorderHolding,
     reorderDivisionItems,
     editItem,
+    mergeIntoPrev,
     createItem,
     createBefore,
     addItemToDivision,
@@ -853,5 +931,8 @@ export function useCalendarStore() {
     isNestedInHolding,
     refresh,
     refreshing,
+    conflict,
+    resolveConflictLoadLatest,
+    resolveConflictKeepMine,
   }
 }

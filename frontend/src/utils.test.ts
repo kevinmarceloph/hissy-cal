@@ -20,6 +20,8 @@ import {
   collectExpanded,
   applyExpanded,
   DEFAULT_DIVISIONS,
+  matchCategoryPrefix,
+  type CategoryConfig,
 } from './utils'
 import type { AppState, CalendarItem } from './types'
 
@@ -188,6 +190,12 @@ describe('stripPrefix', () => {
   })
   it('[x] bare strips to empty string with markDone', () => {
     expect(stripPrefix('[x] ')).toMatchObject({ stripped: '', newType: 'task', markDone: true })
+  })
+  it('converts "[.] foo" to task with markDoing (in progress)', () => {
+    expect(stripPrefix('[.] foo')).toEqual({ stripped: 'foo', newType: 'task', markDoing: true })
+  })
+  it('[.] bare strips to empty string with markDoing', () => {
+    expect(stripPrefix('[.] ')).toMatchObject({ stripped: '', newType: 'task', markDoing: true })
   })
 })
 
@@ -484,5 +492,42 @@ describe('rangeBetween', () => {
 
   it('falls back to just the anchors when one is not in the order', () => {
     expect(rangeBetween(order, 'a', 'zz')).toEqual(['a', 'zz'])
+  })
+})
+
+describe('matchCategoryPrefix', () => {
+  const cats: CategoryConfig[] = [
+    { id: 'c1', shortcode: 'HC', name: 'HissyCal', color: '#eab308' },
+    { id: 'c2', shortcode: 'WK', name: 'Work', color: '#2563eb' },
+  ]
+
+  it('matches a shortcode followed by a space and returns the rest', () => {
+    expect(matchCategoryPrefix('HC ship it', cats)).toEqual({ category: cats[0], rest: 'ship it' })
+  })
+
+  it('is case-sensitive', () => {
+    expect(matchCategoryPrefix('hc ship it', cats)).toBeNull()
+  })
+
+  it('requires a trailing space', () => {
+    expect(matchCategoryPrefix('HCship', cats)).toBeNull()
+    expect(matchCategoryPrefix('HC', cats)).toBeNull()
+  })
+
+  it('only matches at the start, not mid-string', () => {
+    expect(matchCategoryPrefix('do HC later', cats)).toBeNull()
+  })
+
+  it('returns the first matching category', () => {
+    expect(matchCategoryPrefix('WK standup', cats)?.category).toBe(cats[1])
+  })
+
+  it('returns null for empty text or empty category list', () => {
+    expect(matchCategoryPrefix('', cats)).toBeNull()
+    expect(matchCategoryPrefix('HC ship it', [])).toBeNull()
+  })
+
+  it('keeps an empty rest when only the shortcode and a space are typed', () => {
+    expect(matchCategoryPrefix('HC ', cats)).toEqual({ category: cats[0], rest: '' })
   })
 })

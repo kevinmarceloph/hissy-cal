@@ -52,6 +52,33 @@ export function divisionBg(color: string): string {
   return `color-mix(in srgb, ${color} calc(var(--division-bg-alpha) * 100%), transparent)`
 }
 
+// A category (prefix tag): when an item's text starts with `shortcode + space`, the
+// shortcode renders as a colored pill. Config lives in the prefs blob (device/user
+// settings), NOT on the item — the shortcode stays literal text inside item.text.
+export interface CategoryConfig {
+  id: string
+  shortcode: string   // e.g. "HC" — matched case-sensitively as a "shortcode " prefix
+  name: string        // e.g. "HissyCal"
+  color: string       // accent hex; pill bg derived via divisionBg()
+}
+
+// Seed one example so the feature is discoverable; the user can delete it (empty allowed).
+export const DEFAULT_CATEGORIES: CategoryConfig[] = [
+  { id: 'cat-hc', shortcode: 'HC', name: 'HissyCal', color: '#eab308' },
+]
+
+// Returns the matched category + the text after "shortcode " if `text` begins with a
+// category's shortcode followed by a space. Case-sensitive, first match wins; null otherwise.
+export function matchCategoryPrefix(
+  text: string, categories: CategoryConfig[],
+): { category: CategoryConfig; rest: string } | null {
+  for (const c of categories) {
+    if (c.shortcode && text.startsWith(c.shortcode + ' '))
+      return { category: c, rest: text.slice(c.shortcode.length + 1) }
+  }
+  return null
+}
+
 export function extractPriorityPrefix(value: string): { priority: Priority; rest: string } | null {
   if (value.startsWith('!!! ')) return { priority: 3, rest: value.slice(4) }
   if (value.startsWith('!! '))  return { priority: 2, rest: value.slice(3) }
@@ -60,11 +87,12 @@ export function extractPriorityPrefix(value: string): { priority: Priority; rest
   return null
 }
 
-export function stripPrefix(text: string): { stripped: string; newType: ItemType | null; markDone?: true; markUndone?: true } {
+export function stripPrefix(text: string): { stripped: string; newType: ItemType | null; markDone?: true; markUndone?: true; markDoing?: true } {
   if (text.startsWith('# ')) return { stripped: text.slice(2), newType: 'block' }
   if (text.startsWith('- ')) return { stripped: text.slice(2), newType: 'note' }
   if (text.startsWith('* ')) return { stripped: text.slice(2), newType: 'task' }
   if (text.startsWith('[x] ')) return { stripped: text.slice(4), newType: 'task', markDone: true }
+  if (text.startsWith('[.] ')) return { stripped: text.slice(4), newType: 'task', markDoing: true }
   if (text.startsWith('[ ] ')) return { stripped: text.slice(4), newType: 'task', markUndone: true }
   return { stripped: text, newType: null }
 }

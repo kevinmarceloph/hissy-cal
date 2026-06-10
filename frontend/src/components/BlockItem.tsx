@@ -7,10 +7,12 @@ import CalendarItemComponent from './CalendarItem'
 import SplitDropZone from './SplitDropZone'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 import { timeToMinutes, PAST_STRIPES, stripPrefix, extractTimePrefixFromInput } from '../utils'
+import { reArmIosAutocapitalize } from '../iosKeyboard'
 import { LINE_WIDTH, BULLET_SIZE, MENU_COL_WIDTH, ICON_AREA_W, ITEM_GAP } from './DurationLine'
 import TimeField, { type TimeFieldHandle } from './TimeField'
 import ItemMenu from './ItemMenu'
 import RescheduleModal from './RescheduleModal'
+import CategoryText from './CategoryText'
 
 interface Props {
   item: CalendarItem       // must have type === 'block'
@@ -25,7 +27,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
     overItemId,
     focusedItemId, focusedItemIdRef, onFocusItem, onEdit, onConvertType, onCreateAfter, onDeleteItem,
     onToggleDone, onIndentItem, onDedentItem, onMoveItemSibling, onSetItemTime,
-    flatDayOrder,
+    flatDayOrder, categories,
   } = useItemCallbacks()
 
   const isEditing = focusedItemId === item.id
@@ -37,6 +39,9 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
   const timeFieldRef = useRef<TimeFieldHandle>(null)
   const isMovingRef = useRef(false)
   useEffect(() => { isMovingRef.current = false })
+  // Set to true while the iOS autocapitalize re-arm blurs+refocuses, so the resulting
+  // onBlur doesn't commit/exit edit mode (see reArmIosAutocapitalize).
+  const isReArmingRef = useRef(false)
 
   useEffect(() => {
     if (isEditing && inputRef.current) {
@@ -44,10 +49,12 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
       input.focus()
       // iOS Safari quirk: focus jumping to a freshly-mounted empty input while the
       // keyboard is already up keeps the previous field's (lowercase) shift state.
-      // Toggling autocapitalize off→sentences forces WebKit to re-evaluate it.
+      // Blur+refocus forces a fresh input session that re-arms the shift key; guard
+      // the resulting onBlur so it doesn't commit/exit edit mode.
       if (input.value === '') {
-        input.setAttribute('autocapitalize', 'off')
-        requestAnimationFrame(() => inputRef.current?.setAttribute('autocapitalize', 'sentences'))
+        isReArmingRef.current = true
+        reArmIosAutocapitalize(input)
+        isReArmingRef.current = false
       }
     }
   }, [isEditing])
@@ -82,6 +89,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
   }
 
   function commitEdit() {
+    if (isReArmingRef.current) return
     saveCurrentEdit()
     if (focusedItemIdRef.current === item.id && !isMovingRef.current) onFocusItem(null)
   }
@@ -271,7 +279,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                   className={`text-xs font-bold tracking-wider uppercase leading-5 select-none ${isDone ? 'line-through' : ''}`}
                   style={{ color: textColor }}
                 >
-                  {item.text}
+                  <CategoryText text={item.text} categories={categories} />
                 </span>
               )}
             </div>

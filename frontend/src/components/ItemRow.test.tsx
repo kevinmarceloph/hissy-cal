@@ -1,23 +1,25 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, act } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import ItemRow from './ItemRow'
 import type { CalendarItem } from '../types'
 import { ItemCallbacksContext, type ItemCallbacksContextValue } from '../context/ItemCallbacks'
-import { formatTimeCompact } from '../utils'
+import { formatTimeCompact, type CategoryConfig } from '../utils'
 
 const item: CalendarItem = {
   id: 'x', type: 'task', text: 'Hello', children: [], state: 'todo', priority: 0, expanded: false,
 }
 
 // Minimal context: spies for what these tests assert, stubs for the rest.
-function setup(opts: { selected?: string[]; focusedId?: string | null; editing?: boolean; text?: string } = {}) {
-  const renderItem: CalendarItem = { ...item, text: opts.text ?? item.text }
+function setup(opts: { selected?: string[]; focusedId?: string | null; editing?: boolean; text?: string; state?: CalendarItem['state'] } = {}) {
+  const renderItem: CalendarItem = { ...item, state: opts.state ?? item.state, text: opts.text ?? item.text }
   const onToggleDone = vi.fn()
+  const onSetItemState = vi.fn()
   const onToggleSelected = vi.fn()
   const onModifierSelect = vi.fn()
   const onEditingChange = vi.fn()
   const ctx = {
     onToggleDone,
+    onSetItemState,
     onToggleExpanded: vi.fn(),
     onCreateAfter: vi.fn(),
     onFocusItem: vi.fn(),
@@ -28,6 +30,7 @@ function setup(opts: { selected?: string[]; focusedId?: string | null; editing?:
     selectedItemIds: new Set(opts.selected ?? []),
     onToggleSelected,
     onModifierSelect,
+    categories: [],
   } as unknown as ItemCallbacksContextValue
   render(
     <ItemCallbacksContext.Provider value={ctx}>
@@ -42,13 +45,13 @@ function setup(opts: { selected?: string[]; focusedId?: string | null; editing?:
       />
     </ItemCallbacksContext.Provider>,
   )
-  return { onToggleDone, onToggleSelected, onModifierSelect, onEditingChange }
+  return { onToggleDone, onSetItemState, onToggleSelected, onModifierSelect, onEditingChange }
 }
 
 describe('ItemRow bullet in multi-select mode', () => {
   it('toggles done when no selection is active', () => {
     const { onToggleDone, onToggleSelected } = setup()
-    fireEvent.click(screen.getByTitle('Toggle done'))
+    fireEvent.click(screen.getByTitle('Toggle done (right-click: in progress)'))
     expect(onToggleDone).toHaveBeenCalledWith('x')
     expect(onToggleSelected).not.toHaveBeenCalled()
   })
@@ -64,6 +67,36 @@ describe('ItemRow bullet in multi-select mode', () => {
     const { onToggleSelected } = setup({ selected: ['x'] })
     fireEvent.click(screen.getByTitle('Unselect'))
     expect(onToggleSelected).toHaveBeenCalledWith('x')
+  })
+})
+
+describe('ItemRow in-progress (doing) state', () => {
+  it('right-click on the checkbox sets the doing state', () => {
+    const { onSetItemState, onToggleDone } = setup()
+    fireEvent.contextMenu(screen.getByTitle('Toggle done (right-click: in progress)'))
+    expect(onSetItemState).toHaveBeenCalledWith('x', 'doing')
+    expect(onToggleDone).not.toHaveBeenCalled()
+  })
+
+  it('middle-click on the checkbox sets the doing state', () => {
+    const { onSetItemState } = setup()
+    fireEvent(
+      screen.getByTitle('Toggle done (right-click: in progress)'),
+      new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }),
+    )
+    expect(onSetItemState).toHaveBeenCalledWith('x', 'doing')
+  })
+
+  it('right-click on a doing item clears it back to todo', () => {
+    const { onSetItemState } = setup({ state: 'doing' })
+    fireEvent.contextMenu(screen.getByTitle('In progress — right-click to clear'))
+    expect(onSetItemState).toHaveBeenCalledWith('x', 'todo')
+  })
+
+  it('does not toggle doing while a selection is active', () => {
+    const { onSetItemState } = setup({ selected: ['other'] })
+    fireEvent.contextMenu(screen.getByTitle('Select'))
+    expect(onSetItemState).not.toHaveBeenCalled()
   })
 })
 
@@ -90,6 +123,7 @@ describe('ItemRow "> " / "< " prefix indents / dedents', () => {
       selectedItemIds: new Set<string>(),
       onToggleSelected: vi.fn(),
       onModifierSelect: vi.fn(),
+      categories: [],
     } as unknown as ItemCallbacksContextValue
     render(
       <ItemCallbacksContext.Provider value={ctx}>
@@ -171,6 +205,7 @@ describe('ItemRow right-aligned time', () => {
       selectedItemIds: new Set<string>(),
       onSetItemTime: vi.fn(),
       onClearItemTime: vi.fn(),
+      categories: [],
     } as unknown as ItemCallbacksContextValue
     render(
       <ItemCallbacksContext.Provider value={ctx}>
@@ -224,28 +259,71 @@ describe('ItemRow ArrowRight-at-end opens the time field', () => {
   })
 })
 
-describe('ItemRow iOS keyboard autocapitalize coax', () => {
-  const flushRaf = () => act(() => new Promise(r => requestAnimationFrame(() => r(undefined))))
+describe('ItemRow category pill', () => {
+  const cats: CategoryConfig[] = [{ id: 'c1', shortcode: 'HC', name: 'HissyCal', color: '#eab308' }]
 
+  function renderWithCats(opts: { text: string; editing?: boolean }) {
+    const ctx = {
+      focusedItemIdRef: { current: opts.editing ? 'x' : null },
+      focusCursorAtRef: { current: null },
+      flatDayOrder: [],
+      flatHoldingOrder: [],
+      selectedItemIds: new Set<string>(),
+      categories: cats,
+    } as unknown as ItemCallbacksContextValue
+    render(
+      <ItemCallbacksContext.Provider value={ctx}>
+        <ItemRow item={{ ...item, text: opts.text }} lineColor="#94a3b8" isDone={false}
+          listeners={undefined} attributes={{} as never} isEditing={opts.editing ?? false} onEditingChange={vi.fn()} />
+      </ItemCallbacksContext.Provider>,
+    )
+  }
+
+  it('wraps a matching leading shortcode in a pill and shows the rest as text', () => {
+    renderWithCats({ text: 'HC ship it' })
+    const pill = screen.getByText('HC')
+    expect(pill).toBeInTheDocument()
+    expect(pill.getAttribute('title')).toBe('HissyCal')
+    // the remaining text is still present
+    expect(screen.getByText(/ship it/)).toBeInTheDocument()
+  })
+
+  it('renders non-matching text plainly (no pill)', () => {
+    renderWithCats({ text: 'hc lowercase' })
+    expect(screen.getByText('hc lowercase')).toBeInTheDocument()
+    expect(screen.queryByTitle('HissyCal')).not.toBeInTheDocument()
+  })
+
+  it('shows the full raw shortcode in the input while editing (no pill)', () => {
+    renderWithCats({ text: 'HC ship it', editing: true })
+    expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('HC ship it')
+    expect(screen.queryByTitle('HissyCal')).not.toBeInTheDocument()
+  })
+})
+
+describe('ItemRow iOS keyboard autocapitalize re-arm', () => {
   it('declares autocapitalize=sentences on the editing input', () => {
     setup({ editing: true, text: 'Hello' })
     expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
   })
 
-  it('toggles autocapitalize off→sentences on an empty editing input to force WebKit to re-evaluate shift state', async () => {
-    setup({ editing: true, text: '' })
-    // The focus effect flips it off synchronously so iOS re-reads the shift state…
-    const input = screen.getByRole('textbox')
-    expect(input).toHaveAttribute('autocapitalize', 'off')
-    // …then restores sentences on the next frame.
-    await flushRaf()
-    expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
+  it('re-arms the iOS shift key on an empty editing input by blurring and refocusing', () => {
+    const blurSpy = vi.spyOn(HTMLInputElement.prototype, 'blur')
+    setup({ editing: true, text: '', focusedId: 'x' })
+    expect(blurSpy).toHaveBeenCalled()
+    blurSpy.mockRestore()
   })
 
-  it('does not toggle when the editing input already has text', async () => {
-    setup({ editing: true, text: 'Hello' })
-    expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
-    await flushRaf()
-    expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
+  it('does not commit / exit edit mode during the programmatic blur (guarded onBlur)', () => {
+    // focusedId === item.id, so without the re-arm guard the onBlur would call onEditingChange(false).
+    const { onEditingChange } = setup({ editing: true, text: '', focusedId: 'x' })
+    expect(onEditingChange).not.toHaveBeenCalledWith(false)
+  })
+
+  it('does not re-arm when the editing input already has text', () => {
+    const blurSpy = vi.spyOn(HTMLInputElement.prototype, 'blur')
+    setup({ editing: true, text: 'Hello', focusedId: 'x' })
+    expect(blurSpy).not.toHaveBeenCalled()
+    blurSpy.mockRestore()
   })
 })

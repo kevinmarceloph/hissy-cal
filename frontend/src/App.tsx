@@ -38,8 +38,10 @@ export default function App() {
     rescheduleItems,
     setItemTime,
     toggleDone,
+    setItemState,
     toggleExpanded,
     editItem,
+    mergeIntoPrev,
     createItem,
     createBefore,
     deleteItem,
@@ -67,11 +69,14 @@ export default function App() {
     importDayItems,
     refresh,
     refreshing,
+    conflict,
+    resolveConflictLoadLatest,
+    resolveConflictKeepMine,
   } = useCalendarStore()
 
 
   const { theme, setTheme } = useTheme()
-  const { divisions, dayStartHour, setDivisions, setDayStartHour } = useSettings()
+  const { divisions, categories, dayStartHour, setDivisions, setCategories, setDayStartHour } = useSettings()
   const DIVISION_IDS = useMemo(() => new Set([...divisions.map(d => d.id), 'anytime']), [divisions])
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false)
@@ -172,8 +177,7 @@ export default function App() {
       const prevItem = findItemById(selectedDayItems, prevId)
       if (!prevItem) return null
       const joinPos = prevItem.text.length
-      editItem(prevId, prevItem.text + currentText)
-      deleteItem(itemId)
+      mergeIntoPrev(prevId, itemId, prevItem.text + currentText)
       return { prevId, cursorPos: joinPos }
     }
     const holdingIdx = holdingFlatOrder.indexOf(itemId)
@@ -182,12 +186,11 @@ export default function App() {
       const prevItem = findItemById(state.holdingItems, prevId)
       if (!prevItem) return null
       const joinPos = prevItem.text.length
-      editItem(prevId, prevItem.text + currentText)
-      deleteItem(itemId)
+      mergeIntoPrev(prevId, itemId, prevItem.text + currentText)
       return { prevId, cursorPos: joinPos }
     }
     return null
-  }, [dayFlatOrder, holdingFlatOrder, selectedDayItems, state.holdingItems, editItem, deleteItem])
+  }, [dayFlatOrder, holdingFlatOrder, selectedDayItems, state.holdingItems, mergeIntoPrev])
 
   const [activeDragId, setActiveDragId] = useState<string | null>(null)
   const [overContainerId, setOverContainerId] = useState<string | null>(null)
@@ -458,10 +461,35 @@ export default function App() {
         </div>
       </header>
 
+      {/* Conflict banner: another device wrote in between, so auto-save is paused. */}
+      {conflict && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 sm:px-4 py-2 bg-amber-50 border-b border-amber-300 text-sm text-amber-900 flex-shrink-0">
+          <span className="font-medium">This calendar was changed on another device.</span>
+          <span className="text-amber-800">Saving is paused so your two versions don't overwrite each other.</span>
+          <div className="flex items-center gap-2 ml-auto">
+            <button
+              onClick={resolveConflictLoadLatest}
+              className="px-2.5 py-1 rounded-md border border-amber-400 bg-white text-amber-900 hover:bg-amber-100 font-medium"
+              title="Discard this device's unsaved edits and load the latest from the server"
+            >
+              Load latest
+            </button>
+            <button
+              onClick={resolveConflictKeepMine}
+              className="px-2.5 py-1 rounded-md bg-amber-600 text-white hover:bg-amber-700 font-medium"
+              title="Overwrite the server with this device's version"
+            >
+              Keep mine
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main layout */}
       <div className="flex flex-1 overflow-hidden">
         <ItemCallbacksContext.Provider value={{
           onToggleDone: toggleDone,
+          onSetItemState: setItemState,
           onToggleExpanded: toggleExpanded,
           onEdit: editItem,
           activeDragId,
@@ -488,6 +516,7 @@ export default function App() {
           onMoveToHolding: moveItemToHolding,
           flatDayOrder: dayFlatOrder,
           flatHoldingOrder: holdingFlatOrder,
+          categories,
           selectedItemIds,
           onToggleSelected,
           onModifierSelect,
@@ -555,8 +584,10 @@ export default function App() {
       {settingsOpen && (
         <SettingsPanel
           divisions={divisions}
+          categories={categories}
           dayStartHour={dayStartHour}
           onChangeDivisions={setDivisions}
+          onChangeCategories={setCategories}
           onChangeDayStartHour={setDayStartHour}
           onDeleteDivision={handleDeleteDivision}
           onClose={() => setSettingsOpen(false)}

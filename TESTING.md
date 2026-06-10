@@ -81,14 +81,14 @@ Shift+Tab promotes a nested item out of its parent.
 Enter creates a new sibling below. Backspace on empty item deletes it. Backspace at the start of a non-empty item merges it into the previous item.
 
 **Acceptance criteria:**
-- Enter at end of text: new empty item inserted below, focus moves to it
-- Enter mid-text: text splits at cursor; suffix becomes new item's text; cursor lands at position 0 of the new item
+- Enter at end of text: new empty item inserted below, focus moves to it; the original item keeps its children
+- Enter mid-text: text splits at cursor; suffix becomes new item's text; cursor lands at position 0 of the new item. The original item's **children move down to the new item** (suffix text and children stay together); the original (prefix) item is left childless
 - Enter at position 0 of a non-empty item: a new empty sibling is inserted *above* it (`createBefore`); the current item keeps its full text **and its children** and is pushed down; focus moves to the new empty item
 - Backspace on empty item: item removed, focus moves to previous item
-- Backspace at position 0 of non-empty item: current item's text appended to previous item, current item deleted, focus lands at the join point in the previous item
+- Backspace at position 0 of non-empty item: current item's text appended to previous item, **the current item's children carried up to the previous item** (appended after any it already has), current item removed, focus lands at the join point in the previous item — the exact inverse of a mid-text split (split pushes children down; Backspace combines them back up)
 - Backspace at position 0 is a no-op if there is no previous item (first item in list)
 - Cmd+Delete / Cmd+Backspace: always deletes regardless of content, focus moves to previous item
-- **Test type:** Store unit tests — `editItem` + `deleteItem` for merge (see `merge-with-prev via editItem + deleteItem`) and `createBefore` for Enter-at-start; component test for the raw key handling is planned (no `ItemRow.test.tsx` yet)
+- **Test type:** Store unit tests — `mergeIntoPrev` for merge incl. the children-carry-up undo case (see `mergeIntoPrev` › `carries the merged item's children up to the previous item`), `createBefore` for Enter-at-start, and `createItem(..., inheritChildren)` for the mid-text split child-move (see `createItem` › `moves children to the new item below when splitting`); component test for the raw key handling is planned (no `ItemRow.test.tsx` yet)
 
 ### UC-10: Toggle done
 Cmd+Enter or click bullet marks item done. Click again resets to todo.
@@ -98,6 +98,17 @@ Cmd+Enter or click bullet marks item done. Click again resets to todo.
 - Done items show strikethrough text and dimmed duration line
 - Block title struck through when done
 - **Test type:** Store unit test for `toggleDone`; component test for the `Cmd+Enter` key handling is planned (no `ItemRow.test.tsx` yet)
+
+### UC-10b: In-progress (doing) state
+A third completion state, `doing`, sits between `todo` and `done`. It is set three ways: right-click or middle-click the checkbox, the item-menu state picker (Todo / Doing / Done), or the inline `[.] ` prefix.
+
+**Acceptance criteria:**
+- Right-click or middle-click on a task checkbox toggles `doing` ⇄ `todo` (does not call `toggleDone`); a selection being active suppresses it (the bullet toggles selection instead)
+- A `doing` item's checkbox shows a small filled dot and an accent-colored border; the text is **not** struck through or dimmed (it is not done)
+- The item menu shows a Todo / Doing / Done state picker (replacing the old Complete/Uncomplete row); the current state is highlighted; choosing one calls `setItemState(id, state)` directly
+- Typing `[.] ` at the start of an item's text converts it to a task and marks it `doing` (`stripPrefix` → `markDoing`), mirroring `[x] ` (done) and `[ ] ` (todo)
+- `setItemState(id, state)` sets any state directly, on day, holding, and nested items
+- **Test type:** Store unit test for `setItemState`; `utils.test.ts` for the `[.] ` prefix; `ItemRow.test.tsx` for right-click / middle-click toggling and selection suppression
 
 ### UC-11: Time entry via prefix
 Typing `3pm `, `3pm-9pm `, or `- 9pm ` at the start of an item's text field auto-extracts the time.
@@ -130,9 +141,10 @@ Optional server persistence (`VITE_API_URL`) + moving a day's items between inst
 - Invalid/foreign import files are rejected (`parseDayTemplate`), not applied
 - With `VITE_API_URL` set: app hydrates from `GET /api/state` on mount (selectedDate reset to today), debounce-PUTs changes once hydrated, never PUTs before the initial GET resolves, and falls back to the localStorage cache when offline; a null GET stays empty (no `sampleData`)
 - The synced payload is content-only: toggling `expanded` or changing day does **not** PUT; local `expanded` is re-applied on hydrate
-- Backend: `GET/PUT /api/state` requires a valid `API_TOKEN` (401 otherwise), round-trips the blob, last-write-wins
+- Backend: `GET/PUT /api/state` requires a valid `API_TOKEN` (401 otherwise) and round-trips the blob
+- **Conflict detection (optimistic concurrency):** a PUT whose `base_updated_at` matches the stored row succeeds; a stale base (another device wrote in between) — or a missing base when a row already exists — returns `409` with the current server `{ data, updated_at }`; `force: true` overwrites regardless. The client tracks the last-seen `updated_at`, sends it as the base, and on `409` pauses auto-save and surfaces a **Load latest / Keep mine** banner — *Load latest* adopts the server copy (discarding local edits), *Keep mine* force-PUTs local state. This prevents the silent cross-device clobber (edit desktop → edit stale mobile tab → mobile stomps desktop)
 - Single-service: `GET /` serves the SPA, hashed assets under `/static/`, all on one origin
-- **Test type:** Unit — `cloneItemsWithNewIds`/`parseDayTemplate`/`newId`/`stripViewState`/`collectExpanded`/`applyExpanded` (utils.test), `importDayItems` + backend-sync behaviors with mocked fetch (store.test); Django `APITestCase` (state/tests.py); manual — local single-service gunicorn smoke + Render deploy
+- **Test type:** Unit — `cloneItemsWithNewIds`/`parseDayTemplate`/`newId`/`stripViewState`/`collectExpanded`/`applyExpanded` (utils.test), `importDayItems` + backend-sync + conflict-resolution behaviors with mocked fetch (store.test); Django `APITestCase` (state/tests.py — base match/stale/baseless/force cases); manual — local single-service gunicorn smoke + Render deploy
 
 ### UC-15: Set & clear priority via keyboard
 Typing `! `, `!! `, or `!!! ` at the start of an item sets priority 1/2/3; `0! ` clears it back to 0. The prefix is stripped from the text.
@@ -207,9 +219,11 @@ On iOS Safari, pressing `Enter` to create a new item should leave the keyboard a
 
 **Acceptance criteria:**
 - Every inline editing input (task/note row, block header, Inbox "New item…") declares `autoCapitalize="sentences"`.
-- When a new empty item is focused programmatically (e.g. `Enter` creates a sibling/child), the focus effect flips `autocapitalize` to `off` synchronously and restores `sentences` on the next animation frame, forcing WebKit to re-evaluate the keyboard shift state; an input that already has text is left untouched.
-- **Manual (device) check:** on an iPhone, type an item, press `Enter`, and confirm the keyboard's shift key is armed (first letter of the new item capitalizes) without having to type-and-delete a character first.
-- **Test type:** Component test (`ItemRow.test.tsx` — attribute present, empty input toggles off→sentences across a frame, non-empty input untouched); browser-verified manually on iOS.
+- When a new empty item is focused programmatically (e.g. `Enter` creates a sibling/child), the focus effect re-arms the iOS shift key via `reArmIosAutocapitalize` — `blur()` then immediate `focus()` in the same tick, forcing a fresh WebKit input session; an input that already has text is left untouched.
+- The programmatic `blur()` must **not** commit text or exit edit mode: each component guards its `commitEdit`/onBlur with an `isReArmingRef` flag (verified by a test where `focusedItemId === item.id` so an unguarded blur would call `onEditingChange(false)`).
+- (Rejected approaches: toggling the `autocapitalize` attribute off→sentences mid-session — WebKit doesn't re-query it; `execCommand` insert+delete — no effect on the keyboard shift state.)
+- **Manual (device) check:** on an iPhone, type an item, press `Enter`, and confirm the keyboard's shift key is armed (first letter of the new item capitalizes) without having to type-and-delete a character first, and that the keyboard does **not** visibly dismiss/re-present.
+- **Test type:** Component test (`ItemRow.test.tsx` — attribute present, empty input blurs+refocuses, guarded onBlur doesn't exit edit mode, non-empty input untouched); browser-verified manually on iOS.
 
 ### UC-23: Right-aligned item times
 Each item's `startTime`/`endTime` render as a combined label pinned to the **right edge** of the row, mirroring the division header's right-aligned clock. The left column is a narrow gutter holding only the `⋯` menu.
@@ -221,6 +235,17 @@ Each item's `startTime`/`endTime` render as a combined label pinned to the **rig
 - **Keyboard nav follows the layout:** `→` at the end of the text/title jumps into the time field; `←` at the start of the time field commits and returns focus to the text (caret at the text's end). The field's entry select-all does not count as "at the start" (so a single `←` doesn't bounce straight back out). Mid-text `→` and mid-time `←` behave as normal caret motion.
 - Inbox (holding) rows are unchanged — no time column, `⋯` menu still reachable.
 - **Test type:** Component (`ItemRow.test.tsx` range / start-only / "Set time" affordance / `→`-at-end opens time; `TimeField.test.tsx` `←`-at-start navigates back, select-all does not); browser-verified end-to-end (timed task, block with range, inline edit, keyboard round-trip, Inbox).
+
+### UC-24: Categories (prefix tags) (Phase 11)
+Define categories (shortcode + name + color) in Settings; an item whose text **starts** with `shortcode + space` shows that shortcode as a colored pill, while the shortcode stays editable as normal text.
+
+**Acceptance criteria:**
+- The ⚙ settings panel has a **Categories** section mirroring the divisions editor: color picker, shortcode field, name field, reorder (▲▼), add, delete. Edits persist to `localStorage['hissycal-prefs-v1']` via `useSettings` and apply live. A seeded `HC` / HissyCal / yellow category ships by default; deleting all categories persists an empty list (no fallback to the seed).
+- An item titled `HC ship it` renders `HC` as a pill (background `divisionBg(color)`, text = category color, `title` = category name) followed by `ship it`; this works for tasks, notes, **and** block headers.
+- Matching is **case-sensitive** and exact-prefix: `hc ship it`, `HCship`, and a mid-string `do HC later` render plainly (no pill). First matching category wins.
+- The shortcode is **literal text in `item.text`** — entering edit mode shows the raw `HC ship it` in the `<input>` (no pill), and the `HC ` characters can be navigated into and deleted like any text; there is no change to `CalendarItem` and no category store action.
+- Deleting a category stops its pill from rendering but does not alter any item text.
+- **Test type:** Utils unit test (`matchCategoryPrefix` — case-sensitivity, trailing-space requirement, mid-string non-match, first-match, empty text / empty list, empty-rest); component (`SettingsPanel.test.tsx` render/edit-shortcode/reorder/add/delete; `ItemRow.test.tsx` pill on match, plain on non-match, raw shortcode in input while editing); browser-verified end-to-end.
 
 ### UC-14: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.
