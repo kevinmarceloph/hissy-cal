@@ -213,16 +213,16 @@ Select several items (menu "Select multiple" + bullet toggles, or Shift/Ctrl-cli
 - The ⋯ menu button renders on gutter-less rows (the Inbox) so the action is reachable there.
 - **Test type:** Store unit tests (`moveItemsToHolding`, `rescheduleItems`), utils (`rangeBetween`), component (`ItemMenu.test.tsx` labels/visibility/routing, `ItemRow.test.tsx` bullet mode + modifier-click); browser-verified end-to-end.
 
-### UC-22: iOS keyboard autocapitalizes new items
-On iOS Safari, pressing `Enter` to create a new item should leave the keyboard auto-capitalizing the first letter (shift armed), the same as when you first tap into an empty item.
+### UC-22: First letter of a new item is auto-capitalized
+On iOS Safari, pressing `Enter` to create a new item leaves the keyboard lowercase (it doesn't auto-capitalize a programmatically focused new field). Rather than coax the keyboard (no DOM trick works — see below), the first letter of the typed text is capitalized in JS, so the *result* matches what auto-capitalization would produce.
 
 **Acceptance criteria:**
-- Every inline editing input (task/note row, block header, Inbox "New item…") declares `autoCapitalize="sentences"`.
-- When a new empty item is focused programmatically (e.g. `Enter` creates a sibling/child), the focus effect re-arms the iOS shift key via `reArmIosAutocapitalize` — `blur()` then immediate `focus()` in the same tick, forcing a fresh WebKit input session; an input that already has text is left untouched.
-- The programmatic `blur()` must **not** commit text or exit edit mode: each component guards its `commitEdit`/onBlur with an `isReArmingRef` flag (verified by a test where `focusedItemId === item.id` so an unguarded blur would call `onEditingChange(false)`).
-- (Rejected approaches: toggling the `autocapitalize` attribute off→sentences mid-session — WebKit doesn't re-query it; `execCommand` insert+delete — no effect on the keyboard shift state.)
-- **Manual (device) check:** on an iPhone, type an item, press `Enter`, and confirm the keyboard's shift key is armed (first letter of the new item capitalizes) without having to type-and-delete a character first, and that the keyboard does **not** visibly dismiss/re-present.
-- **Test type:** Component test (`ItemRow.test.tsx` — attribute present, empty input blurs+refocuses, guarded onBlur doesn't exit edit mode, non-empty input untouched); browser-verified manually on iOS.
+- `autoCapitalizeFirst(prev, next)` uppercases the first letter only on the empty→non-empty transition: `('', 'hello') → 'Hello'`, but `('I', 'iPhone') → 'iPhone'` and `('Hello', 'hello world') → 'hello world'`. Only lowercase letters are touched — leading prefixes (`- `, `3pm `), digits, and already-capital text pass through.
+- Applied in the `onChange` of every text input: `ItemRow` and `BlockItem` header (tracking `prev` in a `prevTextRef`), and the controlled Inbox add row (using its `newText` state).
+- Remedy for a deliberately lowercase first letter (e.g. "iPhone"): type the word, then fix the first letter — it is never re-capitalized after the first character. (A single lowercase character is the one case you can't get, matching the real keyboard.)
+- Every inline editing input still declares `autoCapitalize="sentences"` so non-iOS keyboards behave natively.
+- (Rejected approaches, all confirmed not to move the iOS keyboard's shift state: toggling the `autocapitalize` attribute off→sentences mid-session; `execCommand` insert+delete; `blur()`+immediate `focus()` — iOS coalesced it to a no-op.)
+- **Test type:** Unit (`utils.test.ts` — `autoCapitalizeFirst` transitions/edge cases), component (`ItemRow.test.tsx` — first char of empty item uppercased, non-empty untouched, "iPhone" correction sticks); browser-verified in the dev preview and manually on iOS.
 
 ### UC-23: Right-aligned item times
 Each item's `startTime`/`endTime` render as a combined label pinned to the **right edge** of the row, mirroring the division header's right-aligned clock. The left column is a narrow gutter holding only the `⋯` menu.

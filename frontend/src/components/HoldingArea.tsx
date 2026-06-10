@@ -7,6 +7,7 @@ import { useState, useRef, useEffect } from 'react'
 import type { CalendarItem } from '../types'
 import { BULLET_SIZE } from './DurationLine'
 import { useItemCallbacks } from '../context/ItemCallbacks'
+import { autoCapitalizeFirst } from '../utils'
 import CalendarItemComponent from './CalendarItem'
 
 interface Props {
@@ -99,7 +100,7 @@ export default function HoldingArea({ items, onAddItem, onCollapse }: Props) {
               ref={newInputRef}
               autoCapitalize="sentences"
               value={newText}
-              onChange={e => setNewText(e.target.value)}
+              onChange={e => setNewText(autoCapitalizeFirst(newText, e.target.value))}
               onBlur={commitAdd}
               onKeyDown={handleNewKeyDown}
               placeholder="New item…"

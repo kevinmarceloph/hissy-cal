@@ -3,11 +3,10 @@ import { useDraggable } from '@dnd-kit/core'
 import type { CalendarItem } from '../types'
 import { BULLET_SIZE, MENU_COL_WIDTH, ICON_AREA_W, DEPTH_INDENT } from './DurationLine'
 import { useItemCallbacks } from '../context/ItemCallbacks'
-import { stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix } from '../utils'
+import { stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix, autoCapitalizeFirst } from '../utils'
 import TimeField, { type TimeFieldHandle } from './TimeField'
 import ItemMenu from './ItemMenu'
 import RescheduleModal from './RescheduleModal'
-import { reArmIosAutocapitalize } from '../iosKeyboard'
 
 const priorityLabel: Record<number, string> = { 0: '', 1: '!', 2: '!!', 3: '!!!' }
 const priorityColor: Record<number, string> = { 1: '#f97316', 2: '#ef4444', 3: '#dc2626' }
@@ -69,9 +68,8 @@ export default function ItemRow({
   // Reset after each render (the item has re-mounted by then).
   const isMovingRef = useRef(false)
   useEffect(() => { isMovingRef.current = false })
-  // Set to true while the iOS autocapitalize re-arm blurs+refocuses, so the resulting
-  // onBlur doesn't commit/exit edit mode (see reArmIosAutocapitalize).
-  const isReArmingRef = useRef(false)
+  // Previous input value, to detect the empty→first-char transition for auto-capitalize.
+  const prevTextRef = useRef(item.text)
 
   function startEditing() {
     onEditingChange(true)
@@ -83,7 +81,6 @@ export default function ItemRow({
   }
 
   function commitEdit() {
-    if (isReArmingRef.current) return
     const raw = inputRef.current?.value.trim() ?? ''
     const { stripped, newType, markDone, markUndone, markDoing } = stripPrefix(raw)
     if (stripped && stripped !== item.text) onEdit(item.id, stripped)
@@ -233,17 +230,6 @@ export default function ItemRow({
     if (isEditing && inputRef.current) {
       const input = inputRef.current
       input.focus()
-      // iOS Safari quirk: when focus jumps to a freshly-mounted empty input while
-      // the on-screen keyboard is already up (e.g. pressing Enter to add an item),
-      // WebKit keeps the previous field's shift state, so the new item starts
-      // lowercase instead of auto-capitalizing the first letter. Blur+refocus forces
-      // a fresh input session that re-arms the shift key; guard the resulting onBlur
-      // so it doesn't commit/exit edit mode.
-      if (input.value === '') {
-        isReArmingRef.current = true
-        reArmIosAutocapitalize(input)
-        isReArmingRef.current = false
-      }
       const pos = focusCursorAtRef.current
       if (pos !== null) {
         focusCursorAtRef.current = null
@@ -470,6 +456,9 @@ export default function ItemRow({
                 onBlur={commitEdit}
                 onKeyDown={handleKeyDown}
                 onChange={e => {
+                  // Auto-capitalize the first letter of a fresh item (iOS keyboard fails to).
+                  const capped = autoCapitalizeFirst(prevTextRef.current, e.target.value)
+                  if (capped !== e.target.value) e.target.value = capped
                   const { stripped, newType, markDone, markUndone, markDoing } = stripPrefix(e.target.value)
                   if (newType !== null) {
                     if (newType !== item.type) onConvertType(item.id, newType)
@@ -491,6 +480,7 @@ export default function ItemRow({
                     onSetItemTime(item.id, { start: tp.startTime, end: tp.endTime })
                     e.target.value = tp.rest
                   }
+                  prevTextRef.current = e.target.value
                 }}
                 onPointerDown={e => e.stopPropagation()}
                 className={`flex-1 min-w-0 text-sm leading-5 bg-transparent border-b border-indigo-400 outline-none ${item.type === 'note' ? 'text-slate-400' : 'text-slate-800'}`}

@@ -6,8 +6,7 @@ import type { CalendarItem } from '../types'
 import CalendarItemComponent from './CalendarItem'
 import SplitDropZone from './SplitDropZone'
 import { useItemCallbacks } from '../context/ItemCallbacks'
-import { timeToMinutes, PAST_STRIPES, stripPrefix, extractTimePrefixFromInput } from '../utils'
-import { reArmIosAutocapitalize } from '../iosKeyboard'
+import { timeToMinutes, PAST_STRIPES, stripPrefix, extractTimePrefixFromInput, autoCapitalizeFirst } from '../utils'
 import { LINE_WIDTH, BULLET_SIZE, MENU_COL_WIDTH, ICON_AREA_W, ITEM_GAP } from './DurationLine'
 import TimeField, { type TimeFieldHandle } from './TimeField'
 import ItemMenu from './ItemMenu'
@@ -38,24 +37,11 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
   const timeFieldRef = useRef<TimeFieldHandle>(null)
   const isMovingRef = useRef(false)
   useEffect(() => { isMovingRef.current = false })
-  // Set to true while the iOS autocapitalize re-arm blurs+refocuses, so the resulting
-  // onBlur doesn't commit/exit edit mode (see reArmIosAutocapitalize).
-  const isReArmingRef = useRef(false)
+  // Previous input value, to detect the empty→first-char transition for auto-capitalize.
+  const prevTextRef = useRef(item.text)
 
   useEffect(() => {
-    if (isEditing && inputRef.current) {
-      const input = inputRef.current
-      input.focus()
-      // iOS Safari quirk: focus jumping to a freshly-mounted empty input while the
-      // keyboard is already up keeps the previous field's (lowercase) shift state.
-      // Blur+refocus forces a fresh input session that re-arms the shift key; guard
-      // the resulting onBlur so it doesn't commit/exit edit mode.
-      if (input.value === '') {
-        isReArmingRef.current = true
-        reArmIosAutocapitalize(input)
-        isReArmingRef.current = false
-      }
-    }
+    if (isEditing) inputRef.current?.focus()
   }, [isEditing])
 
   const color = item.blockColor ?? '#94a3b8'
@@ -88,7 +74,6 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
   }
 
   function commitEdit() {
-    if (isReArmingRef.current) return
     saveCurrentEdit()
     if (focusedItemIdRef.current === item.id && !isMovingRef.current) onFocusItem(null)
   }
@@ -254,6 +239,8 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                   onBlur={commitEdit}
                   onKeyDown={handleKeyDown}
                   onChange={e => {
+                    const capped = autoCapitalizeFirst(prevTextRef.current, e.target.value)
+                    if (capped !== e.target.value) e.target.value = capped
                     const { stripped, newType } = stripPrefix(e.target.value)
                     if (newType !== null) {
                       if (newType !== item.type) onConvertType(item.id, newType)
@@ -264,6 +251,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                       onSetItemTime(item.id, { start: tp.startTime, end: tp.endTime })
                       e.target.value = tp.rest
                     }
+                    prevTextRef.current = e.target.value
                   }}
                   onPointerDown={e => e.stopPropagation()}
                   className="w-full text-xs font-bold tracking-wider uppercase bg-transparent border-b outline-none leading-5"
