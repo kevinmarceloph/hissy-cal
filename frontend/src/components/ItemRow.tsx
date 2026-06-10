@@ -247,12 +247,16 @@ export default function ItemRow({
   const timeEndTime = item.endTime
 
   const returnFocusToText = () => {
-    inputRef.current?.focus()
-    // Time sits to the right of the text, so coming back lands at the text's end.
-    requestAnimationFrame(() => {
-      const len = inputRef.current?.value.length ?? 0
-      inputRef.current?.setSelectionRange(len, len)
-    })
+    // Time sits to the right of the text, so coming back lands the caret at the text's end.
+    const pos = inputRef.current?.value.length ?? item.text.length
+    if (inputRef.current) {
+      inputRef.current.focus()
+      requestAnimationFrame(() => inputRef.current?.setSelectionRange(pos, pos))
+    } else {
+      // Focusing the time field blurred the text input, which exited edit mode and
+      // unmounted it — re-enter editing at the end via the store's focus machinery.
+      onFocusItem(item.id, pos)
+    }
   }
 
   // Rendered inside the time gutter when shown, or standalone in gutter-less rows
@@ -396,9 +400,12 @@ export default function ItemRow({
           {item.type === 'note' ? (
             <span
               onClick={e => { e.stopPropagation(); if (selectMode) onToggleSelected(item.id); else onToggleDone(item.id) }}
+              onContextMenu={e => { if (selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
+              onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
               className="select-none cursor-pointer transition-opacity hover:opacity-60"
               style={{ fontSize: 13, lineHeight: 1, width: BULLET_SIZE, textAlign: 'center', display: 'block', opacity: isDone ? 0.4 : 1, color: isSelected ? '#6366f1' : '#94a3b8' }}
-            >–</span>
+              title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : 'Toggle done (right-click: in progress)'}
+            >{isDoing && !isDone ? '•' : '–'}</span>
           ) : (
             <button
               onClick={e => { e.stopPropagation(); if (selectMode) onToggleSelected(item.id); else onToggleDone(item.id) }}

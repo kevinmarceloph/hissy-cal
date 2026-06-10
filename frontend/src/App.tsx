@@ -130,15 +130,14 @@ export default function App() {
   }, [])
 
   // Shift-click ('range') selects everything between the edited item and the clicked one;
-  // Ctrl/Cmd-click ('pair') selects just the two. Blocks have no bullet to unselect with,
-  // so a range never picks them up.
+  // Ctrl/Cmd-click ('pair') selects just the two. Blocks participate — their accent line is
+  // the selection bullet, so a range may include them.
   const onModifierSelect = useCallback((anchorId: string, targetId: string, kind: 'range' | 'pair') => {
     const ids = kind === 'pair'
       ? [anchorId, targetId]
       : rangeBetween([...dayFlatOrder, ...holdingFlatOrder], anchorId, targetId)
-        .filter(id => findAnywhere(id)?.type !== 'block')
     setSelectedItemIds(prev => new Set([...prev, ...ids]))
-  }, [dayFlatOrder, holdingFlatOrder, findAnywhere])
+  }, [dayFlatOrder, holdingFlatOrder])
 
   // Drop selected ids that no longer exist in the visible trees (deleted, or the user
   // navigated to another day) so the mode can't get stuck on invisible items.

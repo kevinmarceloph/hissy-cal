@@ -10,8 +10,8 @@ const item: CalendarItem = {
 }
 
 // Minimal context: spies for what these tests assert, stubs for the rest.
-function setup(opts: { selected?: string[]; focusedId?: string | null; editing?: boolean; text?: string; state?: CalendarItem['state'] } = {}) {
-  const renderItem: CalendarItem = { ...item, state: opts.state ?? item.state, text: opts.text ?? item.text }
+function setup(opts: { selected?: string[]; focusedId?: string | null; editing?: boolean; text?: string; state?: CalendarItem['state']; type?: CalendarItem['type'] } = {}) {
+  const renderItem: CalendarItem = { ...item, state: opts.state ?? item.state, text: opts.text ?? item.text, type: opts.type ?? item.type }
   const onToggleDone = vi.fn()
   const onSetItemState = vi.fn()
   const onToggleSelected = vi.fn()
@@ -97,6 +97,12 @@ describe('ItemRow in-progress (doing) state', () => {
     const { onSetItemState } = setup({ selected: ['other'] })
     fireEvent.contextMenu(screen.getByTitle('Select'))
     expect(onSetItemState).not.toHaveBeenCalled()
+  })
+
+  it('right-click on a note dash sets the doing state', () => {
+    const { onSetItemState } = setup({ type: 'note' })
+    fireEvent.contextMenu(screen.getByTitle('Toggle done (right-click: in progress)'))
+    expect(onSetItemState).toHaveBeenCalledWith('x', 'doing')
   })
 })
 
@@ -236,6 +242,40 @@ describe('ItemRow right-aligned time', () => {
   it('offers a "Set time" affordance when the item has no time', () => {
     renderTimed({})
     expect(screen.getByTitle('Set time')).toBeInTheDocument()
+  })
+})
+
+describe('ItemRow navigate-back from time re-enters text editing', () => {
+  // Regression: focusing the time field blurs the text input, which exits edit mode
+  // and unmounts it. Pressing ← in the time field must re-enter editing (via
+  // onFocusItem) rather than focus nothing. isEditing=false models the torn-down text.
+  it('calls onFocusItem at the text end when the text input is no longer mounted', () => {
+    const onFocusItem = vi.fn()
+    const ctx = {
+      focusedItemIdRef: { current: null },
+      focusCursorAtRef: { current: null },
+      flatDayOrder: [],
+      flatHoldingOrder: [],
+      selectedItemIds: new Set<string>(),
+      onFocusItem,
+      onSetItemTime: vi.fn(),
+      onClearItemTime: vi.fn(),
+      categories: [],
+    } as unknown as ItemCallbacksContextValue
+    render(
+      <ItemCallbacksContext.Provider value={ctx}>
+        <ItemRow item={{ ...item, startTime: '09:00' }} lineColor="#94a3b8" isDone={false}
+          listeners={undefined} attributes={{} as never} isEditing={false} onEditingChange={vi.fn()} />
+      </ItemCallbacksContext.Provider>,
+    )
+    // Enter the time field, put the caret at the start, then press ← to navigate back.
+    fireEvent.click(screen.getByText(formatTimeCompact('09:00')))
+    const timeInput = screen.getByRole('textbox') as HTMLInputElement
+    timeInput.setSelectionRange(0, 0)
+    fireEvent.keyDown(timeInput, { key: 'ArrowLeft' })
+    // No text input is mounted (isEditing=false), so it must route through the store
+    // at the end of the text ('Hello'.length === 5).
+    expect(onFocusItem).toHaveBeenCalledWith('x', 5)
   })
 })
 
