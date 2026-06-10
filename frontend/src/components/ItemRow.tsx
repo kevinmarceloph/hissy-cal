@@ -391,9 +391,12 @@ export default function ItemRow({
           {item.type === 'note' ? (
             <span
               onClick={e => { e.stopPropagation(); if (selectMode) onToggleSelected(item.id); else onToggleDone(item.id) }}
+              onContextMenu={e => { if (selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
+              onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
               className="select-none cursor-pointer transition-opacity hover:opacity-60"
               style={{ fontSize: 13, lineHeight: 1, width: BULLET_SIZE, textAlign: 'center', display: 'block', opacity: isDone ? 0.4 : 1, color: isSelected ? '#6366f1' : '#94a3b8' }}
-            >–</span>
+              title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : 'Toggle done (right-click: in progress)'}
+            >{isDoing && !isDone ? '•' : '–'}</span>
           ) : (
             <button
               onClick={e => { e.stopPropagation(); if (selectMode) onToggleSelected(item.id); else onToggleDone(item.id) }}

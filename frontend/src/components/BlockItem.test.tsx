@@ -1,0 +1,121 @@
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/react'
+import { DndContext } from '@dnd-kit/core'
+import BlockItem from './BlockItem'
+import type { CalendarItem } from '../types'
+import { ItemCallbacksContext, type ItemCallbacksContextValue } from '../context/ItemCallbacks'
+
+const block: CalendarItem = {
+  id: 'blk', type: 'block', text: 'Morning', children: [], state: 'todo', priority: 0, expanded: true,
+}
+
+function setup(opts: { item?: Partial<CalendarItem>; selected?: string[]; focusedId?: string | null } = {}) {
+  const renderItem: CalendarItem = { ...block, ...opts.item }
+  const spies = {
+    onToggleDone: vi.fn(),
+    onSetItemState: vi.fn(),
+    onToggleExpanded: vi.fn(),
+    onSetPriority: vi.fn(),
+    onClearItemTime: vi.fn(),
+    onDeleteItem: vi.fn(),
+    onToggleSelected: vi.fn(),
+    onCreateAfter: vi.fn(),
+    onFocusItem: vi.fn(),
+  }
+  const ctx = {
+    ...spies,
+    onEdit: vi.fn(),
+    onConvertType: vi.fn(),
+    onIndentItem: vi.fn(),
+    onDedentItem: vi.fn(),
+    onMoveItemSibling: vi.fn(),
+    onSetItemTime: vi.fn(),
+    onModifierSelect: vi.fn(),
+    onToggleExpanded: spies.onToggleExpanded,
+    focusedItemId: opts.focusedId ?? null,
+    focusedItemIdRef: { current: opts.focusedId ?? null },
+    focusCursorAtRef: { current: null },
+    overItemId: null,
+    activeDragId: null,
+    flatDayOrder: ['blk'],
+    flatHoldingOrder: [],
+    selectedItemIds: new Set(opts.selected ?? []),
+  } as unknown as ItemCallbacksContextValue
+  render(
+    <ItemCallbacksContext.Provider value={ctx}>
+      <DndContext>
+        <BlockItem item={renderItem} todayMinutes={null} />
+      </DndContext>
+    </ItemCallbacksContext.Provider>,
+  )
+  return spies
+}
+
+describe('BlockItem accent-line bullet', () => {
+  it('left-click toggles done', () => {
+    const { onToggleDone, onSetItemState } = setup()
+    fireEvent.click(screen.getByTitle('Toggle done (right-click: in progress)'))
+    expect(onToggleDone).toHaveBeenCalledWith('blk')
+    expect(onSetItemState).not.toHaveBeenCalled()
+  })
+
+  it('right-click sets the in-progress (doing) state', () => {
+    const { onSetItemState, onToggleDone } = setup()
+    fireEvent.contextMenu(screen.getByTitle('Toggle done (right-click: in progress)'))
+    expect(onSetItemState).toHaveBeenCalledWith('blk', 'doing')
+    expect(onToggleDone).not.toHaveBeenCalled()
+  })
+
+  it('middle-click sets the in-progress state', () => {
+    const { onSetItemState } = setup()
+    fireEvent(
+      screen.getByTitle('Toggle done (right-click: in progress)'),
+      new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }),
+    )
+    expect(onSetItemState).toHaveBeenCalledWith('blk', 'doing')
+  })
+
+  it('right-click on a doing block clears it back to todo', () => {
+    const { onSetItemState } = setup({ item: { state: 'doing' } })
+    fireEvent.contextMenu(screen.getByTitle('In progress — right-click to clear'))
+    expect(onSetItemState).toHaveBeenCalledWith('blk', 'todo')
+  })
+
+  it('in select mode the bullet toggles selection instead of done', () => {
+    const { onToggleSelected, onToggleDone } = setup({ selected: ['other'] })
+    fireEvent.click(screen.getByTitle('Select'))
+    expect(onToggleSelected).toHaveBeenCalledWith('blk')
+    expect(onToggleDone).not.toHaveBeenCalled()
+  })
+})
+
+describe('BlockItem collapse + priority', () => {
+  it('the expand toggle calls onToggleExpanded when the block has children', () => {
+    const { onToggleExpanded } = setup({ item: { children: [{ ...block, id: 'c', type: 'task', text: 'child', children: [] }] } })
+    fireEvent.click(screen.getByTitle('Collapse'))
+    expect(onToggleExpanded).toHaveBeenCalledWith('blk')
+  })
+
+  it('hides children when collapsed (expanded: false)', () => {
+    setup({ item: { expanded: false, children: [{ ...block, id: 'c', type: 'task', text: 'child task', children: [] }] } })
+    expect(screen.queryByText('child task')).toBeNull()
+    // collapsed block still offers the expand affordance
+    expect(screen.getByTitle('Expand')).toBeInTheDocument()
+  })
+
+  it('renders a priority badge', () => {
+    setup({ item: { priority: 3 } })
+    expect(screen.getByText('!!!')).toBeInTheDocument()
+  })
+})
+
+describe('BlockItem backspace-on-empty', () => {
+  it('deletes an empty block on Backspace', () => {
+    // jsdom doesn't implement execCommand (used by the iOS autocapitalize re-arm on focus).
+    ;(document as unknown as { execCommand: unknown }).execCommand = vi.fn()
+    const { onDeleteItem } = setup({ item: { text: '' }, focusedId: 'blk' })
+    const input = screen.getByDisplayValue('') as HTMLInputElement
+    fireEvent.keyDown(input, { key: 'Backspace' })
+    expect(onDeleteItem).toHaveBeenCalledWith('blk')
+  })
+})

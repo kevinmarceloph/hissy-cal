@@ -151,7 +151,9 @@ The keyboard is the primary editing surface (the app is a bullet-list editor fir
 
 **Time field** (`TimeField`) — `Enter` commits, `Escape` cancels, `→` at end commits and returns to the text; committing an **empty** value clears the item's time (`clearItemTime`).
 
-**Block header differences** (`BlockItem`) — `Enter` creates a task **child** (appended last, or first if the block is empty) rather than a sibling; there is no empty-Backspace delete and no merge-with-prev (only `Cmd+Delete` / `Cmd+Backspace` removes a block); the header recognizes type and time prefixes but **not** priority or `[x]`/`[.]`/`[ ]` state-marking.
+**Blocks are at near-parity with tasks/notes.** A block's **vertical accent line is its bullet**: left-click toggles done, right/middle-click toggles in-progress (`doing`), and in multi-select mode it toggles selection (blocks join ranges and the "Select multiple" menu action). A `doing` block shows a small dot on the line at the header; a selected block's line turns indigo with a ringed outline. Blocks also support **priority** (`! `/`!! `/`!!! `/`0! ` prefix + badge), **collapse/expand** (toggle in the header icon slot; `expanded` gates child rendering — `convertItemType` forces `expanded: true` when converting to a block), **Backspace-on-empty delete**, and **clear-time-by-empty-commit** — all matching tasks. Notes likewise support right/middle-click → `doing` (the dash renders as `•` while in progress).
+
+**Remaining block header differences** (`BlockItem`, deliberate) — `Enter` creates a task **child** (appended last, or first if the block is empty) rather than a sibling; there is no Enter-at-start insert-above and no Backspace-merge-with-prev (a block title isn't list text). The header recognizes type, priority, and time prefixes but **not** `[x]`/`[.]`/`[ ]` state-marking (those imply task conversion).
 
 **iOS keyboard autocapitalize re-arm** — when `Enter` creates a new item, the new empty `<input>` is focused programmatically while the on-screen keyboard is already up. iOS Safari (WebKit) keeps the *previous* field's shift state in that case, so the new item would start lowercase instead of auto-capitalizing its first letter. The manual workaround a user discovers is to type a letter and delete it, which makes WebKit re-evaluate the (now empty, line-start) field and re-arm the shift key. The focus effects in `ItemRow.tsx` / `BlockItem.tsx` reproduce that on focusing an **empty** editing input via `reArmIosAutocapitalize` (`iosKeyboard.ts`): it pushes one character through WebKit's real editing pipeline with `document.execCommand('insertText')` — plain `.value =` assignment is ignored by the keyboard's shift model — then `execCommand('delete')`, leaving the input empty again. All editing inputs also declare `autoCapitalize="sentences"` explicitly. (An earlier attempt that toggled the `autocapitalize` attribute off→sentences did **not** work — WebKit doesn't re-query the attribute mid-session.)
 
@@ -163,7 +165,7 @@ The hover ⋯ menu (`ItemMenu`) is the discoverable, mouse-driven path to the sa
 |---|---|---|
 | Change type (task / note / block) | `# ` / `- ` / `* ` / `[ ] ` / `[.] ` / `[x] ` prefix | Type picker ✓ |
 | Toggle done | `Cmd+Enter` | State picker ✓ (Todo / Doing / Done) |
-| Set in-progress (doing) | Right-click / middle-click checkbox, or `[.] ` prefix | State picker ✓ (Doing) |
+| Set in-progress (doing) | Right-click / middle-click the bullet (accent line for blocks, dash for notes), or `[.] ` prefix | State picker ✓ (Doing) |
 | Move to Inbox / Move to Today | — (drag only) | Move to Inbox ✓ (scheduled item) / Move to Today ✓ (Inbox item) |
 | Re-schedule (move to a day / division) | — (drag only) | Re-schedule… ✓ (opens modal) |
 | Set priority | `! ` / `!! ` / `!!! ` / `0! ` prefix | — (keyboard only) |
@@ -171,7 +173,7 @@ The hover ⋯ menu (`ItemMenu`) is the discoverable, mouse-driven path to the sa
 | Indent / dedent | `Tab` / `Shift+Tab`, or `> ` / `< ` line-start prefix | — (drag only) |
 | Move among siblings | `Cmd+Shift+↑/↓` | — (drag only) |
 | Delete | `Cmd+Delete`, or `Backspace` on empty | Delete ✓ (no confirmation) |
-| Multi-select | `Shift`/`Ctrl`(`Cmd`)-click another item's text while editing | Select multiple ✓ (then bullets toggle selection) |
+| Multi-select | `Shift`/`Ctrl`(`Cmd`)-click another item's text while editing (tasks, notes, **and blocks**) | Select multiple ✓ (then bullets / block accent lines toggle selection) |
 
 **Re-schedule modal** (`RescheduleModal`) — opened from the item menu's "Re-schedule…" row. Two paths to move an item (from any day or holding) onto a target date and band:
 - **Today's divisions** — the configured divisions in order; clicking one moves the item to **today** in that band. Past divisions (whose window has ended) render with the same diagonal stripe overlay as the day view; the current division is ringed.
