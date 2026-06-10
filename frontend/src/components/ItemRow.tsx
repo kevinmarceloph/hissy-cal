@@ -7,6 +7,7 @@ import { stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix, autoCap
 import TimeField, { type TimeFieldHandle } from './TimeField'
 import ItemMenu from './ItemMenu'
 import RescheduleModal from './RescheduleModal'
+import CategoryText from './CategoryText'
 
 const priorityLabel: Record<number, string> = { 0: '', 1: '!', 2: '!!', 3: '!!!' }
 const priorityColor: Record<number, string> = { 1: '#f97316', 2: '#ef4444', 3: '#dc2626' }
@@ -50,6 +51,7 @@ export default function ItemRow({
     onMoveItemSibling, onSetItemTime, onMergeWithPrev,
     flatDayOrder, flatHoldingOrder,
     selectedItemIds, onToggleSelected, onModifierSelect,
+    categories,
   } = useItemCallbacks()
   const selectMode = selectedItemIds.size > 0
   const isSelected = selectedItemIds.has(item.id)
@@ -94,8 +96,12 @@ export default function ItemRow({
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    // Left at position 0 — navigate to time field
-    if (e.key === 'ArrowLeft' && !e.metaKey && inputRef.current?.selectionStart === 0) {
+    // Right at end of text — navigate to the (right-aligned) time field
+    if (
+      e.key === 'ArrowRight' && !e.metaKey && inputRef.current &&
+      inputRef.current.selectionStart === inputRef.current.value.length &&
+      inputRef.current.selectionEnd === inputRef.current.value.length
+    ) {
       e.preventDefault()
       focusTimeField()
       return
@@ -242,7 +248,11 @@ export default function ItemRow({
 
   const returnFocusToText = () => {
     inputRef.current?.focus()
-    requestAnimationFrame(() => inputRef.current?.setSelectionRange(0, 0))
+    // Time sits to the right of the text, so coming back lands at the text's end.
+    requestAnimationFrame(() => {
+      const len = inputRef.current?.value.length ?? 0
+      inputRef.current?.setSelectionRange(len, len)
+    })
   }
 
   // Rendered inside the time gutter when shown, or standalone in gutter-less rows
@@ -282,7 +292,7 @@ export default function ItemRow({
             dimmed={isDone}
             onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
             onClear={() => onClearItemTime(item.id)}
-            onNavigateRight={returnFocusToText}
+            onNavigateBack={returnFocusToText}
           />
         </>
       ) : wantsToEditTime ? (
@@ -292,7 +302,7 @@ export default function ItemRow({
           initiallyEditing
           dimmed={isDone}
           onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
-          onNavigateRight={() => { setWantsToEditTime(false); returnFocusToText() }}
+          onNavigateBack={() => { setWantsToEditTime(false); returnFocusToText() }}
           onEditingChange={editing => { if (!editing) setWantsToEditTime(false) }}
         />
       ) : (
@@ -487,7 +497,7 @@ export default function ItemRow({
               />
             ) : (
               <span className={`text-sm leading-5 break-words ${isDone ? 'line-through text-slate-400' : item.type === 'note' ? 'text-slate-400' : 'text-slate-800'}`}>
-                {item.text}
+                <CategoryText text={item.text} categories={categories} />
               </span>
             )}
           </div>

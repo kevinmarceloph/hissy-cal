@@ -1,6 +1,7 @@
 import type React from 'react'
 import { createContext, useContext } from 'react'
 import type { Division, ItemState, ItemType, Priority } from '../types'
+import type { CategoryConfig } from '../utils'
 
 export interface ItemCallbacksContextValue {
   onToggleDone: (id: string) => void
@@ -32,6 +33,7 @@ export interface ItemCallbacksContextValue {
   onMoveToHolding: (id: string) => void
   flatDayOrder: string[]
   flatHoldingOrder: string[]
+  categories: CategoryConfig[]
   // Phase 10: multi-select. Mode is active iff selectedItemIds is non-empty.
   selectedItemIds: Set<string>
   onToggleSelected: (id: string) => void

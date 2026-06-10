@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import ItemRow from './ItemRow'
 import type { CalendarItem } from '../types'
 import { ItemCallbacksContext, type ItemCallbacksContextValue } from '../context/ItemCallbacks'
-import { formatTimeCompact } from '../utils'
+import { formatTimeCompact, type CategoryConfig } from '../utils'
 
 const item: CalendarItem = {
   id: 'x', type: 'task', text: 'Hello', children: [], state: 'todo', priority: 0, expanded: false,
@@ -30,6 +30,7 @@ function setup(opts: { selected?: string[]; focusedId?: string | null; editing?:
     selectedItemIds: new Set(opts.selected ?? []),
     onToggleSelected,
     onModifierSelect,
+    categories: [],
   } as unknown as ItemCallbacksContextValue
   render(
     <ItemCallbacksContext.Provider value={ctx}>
@@ -122,6 +123,7 @@ describe('ItemRow "> " / "< " prefix indents / dedents', () => {
       selectedItemIds: new Set<string>(),
       onToggleSelected: vi.fn(),
       onModifierSelect: vi.fn(),
+      categories: [],
     } as unknown as ItemCallbacksContextValue
     render(
       <ItemCallbacksContext.Provider value={ctx}>
@@ -203,6 +205,7 @@ describe('ItemRow right-aligned time', () => {
       selectedItemIds: new Set<string>(),
       onSetItemTime: vi.fn(),
       onClearItemTime: vi.fn(),
+      categories: [],
     } as unknown as ItemCallbacksContextValue
     render(
       <ItemCallbacksContext.Provider value={ctx}>
@@ -233,6 +236,68 @@ describe('ItemRow right-aligned time', () => {
   it('offers a "Set time" affordance when the item has no time', () => {
     renderTimed({})
     expect(screen.getByTitle('Set time')).toBeInTheDocument()
+  })
+})
+
+describe('ItemRow ArrowRight-at-end opens the time field', () => {
+  it('reveals the time editor when the caret is at the end of the text', () => {
+    setup({ editing: true, text: 'Hello' })
+    const input = screen.getByRole('textbox') as HTMLInputElement
+    // Only the text input exists until we navigate right into the time field.
+    expect(screen.getAllByRole('textbox')).toHaveLength(1)
+    input.setSelectionRange(input.value.length, input.value.length)
+    fireEvent.keyDown(input, { key: 'ArrowRight' })
+    expect(screen.getAllByRole('textbox')).toHaveLength(2)
+  })
+
+  it('does not open the time field when the caret is mid-text', () => {
+    setup({ editing: true, text: 'Hello' })
+    const input = screen.getByRole('textbox') as HTMLInputElement
+    input.setSelectionRange(2, 2)
+    fireEvent.keyDown(input, { key: 'ArrowRight' })
+    expect(screen.getAllByRole('textbox')).toHaveLength(1)
+  })
+})
+
+describe('ItemRow category pill', () => {
+  const cats: CategoryConfig[] = [{ id: 'c1', shortcode: 'HC', name: 'HissyCal', color: '#eab308' }]
+
+  function renderWithCats(opts: { text: string; editing?: boolean }) {
+    const ctx = {
+      focusedItemIdRef: { current: opts.editing ? 'x' : null },
+      focusCursorAtRef: { current: null },
+      flatDayOrder: [],
+      flatHoldingOrder: [],
+      selectedItemIds: new Set<string>(),
+      categories: cats,
+    } as unknown as ItemCallbacksContextValue
+    render(
+      <ItemCallbacksContext.Provider value={ctx}>
+        <ItemRow item={{ ...item, text: opts.text }} lineColor="#94a3b8" isDone={false}
+          listeners={undefined} attributes={{} as never} isEditing={opts.editing ?? false} onEditingChange={vi.fn()} />
+      </ItemCallbacksContext.Provider>,
+    )
+  }
+
+  it('wraps a matching leading shortcode in a pill and shows the rest as text', () => {
+    renderWithCats({ text: 'HC ship it' })
+    const pill = screen.getByText('HC')
+    expect(pill).toBeInTheDocument()
+    expect(pill.getAttribute('title')).toBe('HissyCal')
+    // the remaining text is still present
+    expect(screen.getByText(/ship it/)).toBeInTheDocument()
+  })
+
+  it('renders non-matching text plainly (no pill)', () => {
+    renderWithCats({ text: 'hc lowercase' })
+    expect(screen.getByText('hc lowercase')).toBeInTheDocument()
+    expect(screen.queryByTitle('HissyCal')).not.toBeInTheDocument()
+  })
+
+  it('shows the full raw shortcode in the input while editing (no pill)', () => {
+    renderWithCats({ text: 'HC ship it', editing: true })
+    expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('HC ship it')
+    expect(screen.queryByTitle('HissyCal')).not.toBeInTheDocument()
   })
 })
 

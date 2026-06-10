@@ -11,14 +11,14 @@ interface Props {
   showEndTime: boolean
   onCommit: (opts: { start?: string; end?: string }) => void
   onClear?: () => void
-  onNavigateRight: () => void
+  onNavigateBack: () => void
   onEditingChange?: (editing: boolean) => void
   initiallyEditing?: boolean
   dimmed?: boolean
 }
 
 const TimeField = forwardRef<TimeFieldHandle, Props>(function TimeField(
-  { startTime, endTime, showEndTime, onCommit, onClear, onNavigateRight, onEditingChange, initiallyEditing, dimmed },
+  { startTime, endTime, showEndTime, onCommit, onClear, onNavigateBack, onEditingChange, initiallyEditing, dimmed },
   ref
 ) {
   const [isEditing, setIsEditing] = useState(initiallyEditing ?? false)
@@ -69,12 +69,13 @@ const TimeField = forwardRef<TimeFieldHandle, Props>(function TimeField(
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'Enter') { e.preventDefault(); commit(); return }
     if (e.key === 'Escape') { e.preventDefault(); exitEditing(); return }
-    if (e.key === 'ArrowRight') {
+    // Left at the start (caret collapsed, not a full select-all) — back to the text on the left
+    if (e.key === 'ArrowLeft') {
       const input = inputRef.current
-      if (input && input.selectionStart === input.value.length) {
+      if (input && input.selectionStart === 0 && input.selectionEnd === 0) {
         e.preventDefault()
         commit()
-        onNavigateRight()
+        onNavigateBack()
       }
     }
   }

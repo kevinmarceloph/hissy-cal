@@ -1,9 +1,11 @@
-import { minutesToTime, parseDivisionTime, formatTime, type DivisionConfig } from '../utils'
+import { minutesToTime, parseDivisionTime, formatTime, type DivisionConfig, type CategoryConfig } from '../utils'
 
 interface Props {
   divisions: DivisionConfig[]
+  categories: CategoryConfig[]
   dayStartHour: number
   onChangeDivisions: (divisions: DivisionConfig[]) => void
+  onChangeCategories: (categories: CategoryConfig[]) => void
   onChangeDayStartHour: (hour: number) => void
   onDeleteDivision: (id: string) => void
   onClose: () => void
@@ -34,7 +36,7 @@ function TimeInput({ minutes, onCommit }: { minutes: number; onCommit: (m: numbe
 }
 
 export default function SettingsPanel({
-  divisions, dayStartHour, onChangeDivisions, onChangeDayStartHour, onDeleteDivision, onClose,
+  divisions, categories, dayStartHour, onChangeDivisions, onChangeCategories, onChangeDayStartHour, onDeleteDivision, onClose,
   backendEnabled, apiToken, onSaveApiToken,
 }: Props) {
   function update(index: number, patch: Partial<DivisionConfig>) {
@@ -55,6 +57,25 @@ export default function SettingsPanel({
     onChangeDivisions([
       ...divisions,
       { id: `div-${Date.now()}`, name: 'New', color: '#64748b', startMinutes: start, endMinutes: Math.min(start + 60, 1800) },
+    ])
+  }
+
+  function updateCat(index: number, patch: Partial<CategoryConfig>) {
+    onChangeCategories(categories.map((c, i) => (i === index ? { ...c, ...patch } : c)))
+  }
+
+  function moveCat(index: number, dir: -1 | 1) {
+    const target = index + dir
+    if (target < 0 || target >= categories.length) return
+    const next = [...categories]
+    ;[next[index], next[target]] = [next[target], next[index]]
+    onChangeCategories(next)
+  }
+
+  function addCat() {
+    onChangeCategories([
+      ...categories,
+      { id: `cat-${Date.now()}`, shortcode: '', name: 'New', color: '#64748b' },
     ])
   }
 
@@ -116,6 +137,63 @@ export default function SettingsPanel({
             className="text-xs px-3 py-1.5 rounded border border-dashed border-slate-300 text-slate-500 hover:bg-slate-50 hover:border-slate-400"
           >
             + Add division
+          </button>
+        </div>
+
+        <div className="px-5 py-4 border-t border-slate-200 space-y-2">
+          <h3 className="text-sm font-semibold text-slate-800 mb-1">Categories</h3>
+          <p className="text-xs text-slate-400 -mt-1">Type a shortcode + space at the start of an item to tag it (e.g. <span className="font-mono">WK </span>).</p>
+          {categories.map((c, i) => (
+            <div key={c.id} className="flex items-center gap-1.5" data-catrow={c.id}>
+              <div className="flex flex-col">
+                <button
+                  onClick={() => moveCat(i, -1)}
+                  disabled={i === 0}
+                  aria-label="Move category up"
+                  className="text-slate-400 hover:text-slate-700 disabled:opacity-20 text-xs leading-none h-3"
+                >▲</button>
+                <button
+                  onClick={() => moveCat(i, 1)}
+                  disabled={i === categories.length - 1}
+                  aria-label="Move category down"
+                  className="text-slate-400 hover:text-slate-700 disabled:opacity-20 text-xs leading-none h-3"
+                >▼</button>
+              </div>
+              <input
+                type="color"
+                value={c.color}
+                onChange={e => updateCat(i, { color: e.target.value })}
+                aria-label={`${c.name} color`}
+                className="w-7 h-7 rounded border border-slate-200 cursor-pointer bg-transparent p-0.5"
+              />
+              <input
+                type="text"
+                value={c.shortcode}
+                onChange={e => updateCat(i, { shortcode: e.target.value })}
+                aria-label="Category shortcode"
+                placeholder="WK"
+                className="w-16 text-sm font-mono px-2 py-1 rounded border border-slate-200 text-slate-700"
+              />
+              <input
+                type="text"
+                value={c.name}
+                onChange={e => updateCat(i, { name: e.target.value })}
+                aria-label="Category name"
+                className="flex-1 text-sm px-2 py-1 rounded border border-slate-200 text-slate-700"
+              />
+              <button
+                onClick={() => onChangeCategories(categories.filter(x => x.id !== c.id))}
+                aria-label={`Delete ${c.name}`}
+                className="w-6 h-6 flex items-center justify-center rounded hover:bg-red-50 text-slate-300 hover:text-red-500 text-sm"
+              >×</button>
+            </div>
+          ))}
+
+          <button
+            onClick={addCat}
+            className="text-xs px-3 py-1.5 rounded border border-dashed border-slate-300 text-slate-500 hover:bg-slate-50 hover:border-slate-400"
+          >
+            + Add category
           </button>
         </div>
 

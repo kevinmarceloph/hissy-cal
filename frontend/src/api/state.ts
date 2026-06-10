@@ -32,13 +32,32 @@ export async function fetchState(): Promise<{ data: AppState | null; updated_at:
   return res.json()
 }
 
+// Thrown when the server rejects a PUT because another device wrote in between.
+// Carries the current server state so the caller can offer "load latest".
+export class SaveConflictError extends Error {
+  server: { data: AppState | null; updated_at: string | null }
+  constructor(server: { data: AppState | null; updated_at: string | null }) {
+    super('saveState conflict')
+    this.name = 'SaveConflictError'
+    this.server = server
+  }
+}
+
 // Accepts the content-only payload (view-state stripped); see stripViewState in utils.
-export async function saveState(data: Omit<AppState, 'selectedDate'>): Promise<{ updated_at: string }> {
+// `baseUpdatedAt` is the server timestamp this client last saw — the server rejects
+// (409 → SaveConflictError) if the stored row has advanced past it. `force` skips the
+// check to overwrite the server with this client's state ("keep mine").
+export async function saveState(
+  data: Omit<AppState, 'selectedDate'>,
+  baseUpdatedAt: string | null,
+  force = false,
+): Promise<{ updated_at: string }> {
   const res = await fetch(endpoint(), {
     method: 'PUT',
     headers: headers(),
-    body: JSON.stringify({ data }),
+    body: JSON.stringify({ data, base_updated_at: baseUpdatedAt, force }),
   })
+  if (res.status === 409) throw new SaveConflictError(await res.json())
   if (!res.ok) throw new Error(`saveState failed: ${res.status}`)
   return res.json()
 }

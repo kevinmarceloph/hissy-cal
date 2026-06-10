@@ -42,7 +42,7 @@ A named context block grouping a stretch of the day. Blocks are `CalendarItem` o
 
 - Each block has `startTime`, `endTime`, `blockColor`, and `blockBgClass`.
 - Items within a block are its `children[]`.
-- **Time display:** `startTime` and `endTime` shown combined at the **right edge** of the row as `3pm-9pm` (mirroring the division header's right-aligned clock). Click or press Left from the block title to edit. A narrow left column holds only the `⋯` menu.
+- **Time display:** `startTime` and `endTime` shown combined at the **right edge** of the row as `3pm-9pm` (mirroring the division header's right-aligned clock). Click or press Right from the end of the block title to edit. A narrow left column holds only the `⋯` menu.
 - Past/done blocks show a diagonal stripe background.
 - Children whose `startTime` falls outside the parent block's window show a conflict warning (red time label + ⚠).
 - The current block — `now` within its `startTime`–`endTime` — highlights with a background tint (as does the current item). Division-level now/past indicators are described in the Divisions section.
@@ -81,6 +81,16 @@ The division list is ordered. `Cmd+Shift+↑/↓` moves items across division bo
 
 **Editing (Phase 7, shipped):** The ⚙ header button opens a settings panel to add/remove/reorder/rename/recolor divisions, edit each start/end window, and set the global day-start hour (where the view scrolls open on a non-today day). All edits apply live and persist to `hissycal-prefs-v1`. Use case: a graveyard-shift worker can put Afternoon first, set their day to start at 2 PM, and define past-midnight windows up to `30:00`.
 
+### Categories (Prefix Tags) — Phase 11
+
+A **category** is a user-defined prefix tag: a `shortcode` (e.g. `HC`), a `name` (`HissyCal`), and a `color`. When an item's `text` **starts** with `shortcode + space`, that shortcode renders as a colored pill — extending the app's prefix magic (`# `, `! `, `[x] `, time prefixes) to user content.
+
+- **Display transform only — no data-model change.** Categories are *not* a field on `CalendarItem` and there are no category store actions. The shortcode stays **literal in `item.text`**, so it's navigable, editable, and deletable like any other characters; the pill is derived at render time from the text + the configured category list. This is a deliberate simplification over the unbuilt `segments` design (PLAN.md Phase 8).
+- **Config in the prefs blob.** Like divisions, the category list lives in `localStorage['hissycal-prefs-v1']` via `useSettings` — device/user settings, **not** synced item content. An empty list is allowed and persists (deleting every category sticks); when the value is absent/malformed it falls back to `DEFAULT_CATEGORIES`, which is **empty** — categories are opt-in and ship no defaults, since the deployed app is shared/public-facing and a seed would appear for every visitor.
+- **Matching** (`matchCategoryPrefix` in `utils.ts`) is **case-sensitive** and exact (`HC ` matches, `hc ` / `HCfoo` / mid-string `HC` do not), first match wins — consistent with the other exact prefixes.
+- **Display-only pill.** Rendered by `CategoryText` in the read-mode spans of `ItemRow` and `BlockItem` (so it applies to tasks, notes, **and** block headers). While editing, the `<input>` shows the raw shortcode as plain text, leaving all cursor-nav / prefix-detection / iOS keyboard handling untouched. The pill background reuses `divisionBg(color)` (theme-aware tint) with the category color as the pill text.
+- `categories` reaches the rows through the `ItemCallbacks` context from App's single `useSettings()` instance (so pills update live when settings change). The ⚙ settings panel has a **Categories** section — color / shortcode / name, with reorder, add, and delete — mirroring the divisions editor. Deleting a category needs no item mutation: its pill simply stops rendering.
+
 ### Loose Placement
 
 All items are "loose" — there is no pinned or scheduled mode. An item's `startTime` and `division` are both optional annotations that influence where it appears visually, but neither locks it to that position. An item in the Morning division with `startTime: "09:00"` is displayed at the top of the Morning band with a time label; nothing prevents another item from also having `startTime: "09:00"`. The user resolves conflicts manually.
@@ -113,7 +123,7 @@ A context menu appears on hover. The first item is a horizontal type-picker; bel
 
 **Enter key creates a sibling that inherits the current item's type.** Pressing Enter on a task creates a new task; pressing Enter on a note creates a new note. Exception: pressing Enter in a block header creates a task child (not a sibling), since blocks are containers rather than list items. When Enter splits an item mid-text, the new item's cursor lands at position 0 (start of its text) so that an accidental split can be undone immediately with Backspace. **A mid-text split (text on the right of the cursor) also moves the current item's children down to the new item** — the suffix text and the children stay together below the split point; the original (prefix) item is left childless. A plain Enter at the *end* of an item (no text on the right) creates an empty sibling and leaves the children on the original item. **Enter at the very start of a non-empty item inserts a new empty sibling _above_ it** (via `createBefore`), leaving the current item — including its children — fully intact and pushed down; focus moves to the new empty item.
 
-**Backspace at the start of a non-empty item merges it into the previous item.** The current item's text is appended to the previous item's text, the current item is deleted, and focus moves to the previous item with the cursor placed at the join point. This is the inverse of an Enter-split.
+**Backspace at the start of a non-empty item merges it into the previous item.** The current item's text is appended to the previous item's text, **the current item's children are carried up to the previous item** (appended after any it already has), the current item is removed, and focus moves to the previous item with the cursor placed at the join point. This is the exact inverse of an Enter-split: a mid-text split pushes children down to the new item, and Backspace combines them back. The merge runs atomically via the `mergeIntoPrev` store action so children never momentarily live under two parents. (When *both* the previous and current item already have children, the two child lists are simply concatenated — the richer merge semantics for that case are deferred; see [PLAN.md](PLAN.md) Future.)
 
 Nesting depth is **infinite** (Workflowy model). A note sub-item inside a task parent does not inherit the task's checkable behavior.
 
@@ -125,8 +135,8 @@ The keyboard is the primary editing surface (the app is a bullet-list editor fir
 
 **Navigation & focus**
 - `↑` / `↓` — move focus to the previous / next item in visual order (commits the current edit first).
-- `←` at text position 0 — jump into the time field (enters edit mode if a time exists, else opens an empty time input).
-- `→` at the end of the time field — commit the time and return to the text (cursor at 0).
+- `→` at the end of the text — jump into the (right-aligned) time field (enters edit mode if a time exists, else opens an empty time input).
+- `←` at the start of the time field — commit the time and return to the text (cursor at the text's end). A full select-all on entry does not count as "at the start".
 
 **Creation & structure**
 - `Enter` — at end of text: insert a new empty sibling below (children stay on the original); mid-text: split at the cursor (the suffix **and the current item's children** become the new sibling, cursor lands at position 0 so an accidental split undoes with Backspace). The new sibling inherits the current item's type. Enter at the very *start* of a non-empty item is a distinct case — see [Item Types](#item-types).
@@ -136,7 +146,7 @@ The keyboard is the primary editing surface (the app is a bullet-list editor fir
 
 **Deletion & merge**
 - `Backspace` on an empty item — delete it; focus the previous item.
-- `Backspace` at position 0 of a non-empty item — **merge**: append this item's text to the previous item, delete this item, focus lands at the join point (`onMergeWithPrev` in `App.tsx`). No-op if there is no previous item.
+- `Backspace` at position 0 of a non-empty item — **merge**: append this item's text to the previous item, carry this item's children up to the previous item, delete this item, focus lands at the join point (`onMergeWithPrev` in `App.tsx` → `mergeIntoPrev` store action). No-op if there is no previous item.
 - `Cmd+Delete` / `Cmd+Backspace` — delete the item regardless of content; focus the previous item.
 
 **State & time**
@@ -149,7 +159,7 @@ The keyboard is the primary editing surface (the app is a bullet-list editor fir
 - *Priority:* `! ` → 1, `!! ` → 2, `!!! ` → 3, `0! ` → clear to 0. (`extractPriorityPrefix`)
 - *Time:* `3pm `, `3pm-5pm `, `- 5pm ` → set `startTime` / `endTime`; ambiguous bare times like `3:00` (no am/pm) are rejected. (`extractTimePrefixFromInput`)
 
-**Time field** (`TimeField`) — `Enter` commits, `Escape` cancels, `→` at end commits and returns to the text; committing an **empty** value clears the item's time (`clearItemTime`).
+**Time field** (`TimeField`) — `Enter` commits, `Escape` cancels, `←` at the start commits and returns to the text (`onNavigateBack`); committing an **empty** value clears the item's time (`clearItemTime`).
 
 **Block header differences** (`BlockItem`) — `Enter` creates a task **child** (appended last, or first if the block is empty) rather than a sibling; there is no empty-Backspace delete and no merge-with-prev (only `Cmd+Delete` / `Cmd+Backspace` removes a block); the header recognizes type and time prefixes but **not** priority or `[x]`/`[.]`/`[ ]` state-marking.
 
@@ -167,7 +177,7 @@ The hover ⋯ menu (`ItemMenu`) is the discoverable, mouse-driven path to the sa
 | Move to Inbox / Move to Today | — (drag only) | Move to Inbox ✓ (scheduled item) / Move to Today ✓ (Inbox item) |
 | Re-schedule (move to a day / division) | — (drag only) | Re-schedule… ✓ (opens modal) |
 | Set priority | `! ` / `!! ` / `!!! ` / `0! ` prefix | — (keyboard only) |
-| Set / clear time | `←` to time field, or time prefix | — (click the clock; keyboard only) |
+| Set / clear time | `→` (at text end) to time field, or time prefix | — (click the clock; keyboard only) |
 | Indent / dedent | `Tab` / `Shift+Tab`, or `> ` / `< ` line-start prefix | — (drag only) |
 | Move among siblings | `Cmd+Shift+↑/↓` | — (drag only) |
 | Delete | `Cmd+Delete`, or `Backspace` on empty | Delete ✓ (no confirmation) |
@@ -250,7 +260,7 @@ A day's items can be exported to a date-decoupled file and imported into any day
 A Django + DRF backend (`backend/`) persists state server-side so the app can be dogfooded online.
 
 - **State-document model** — one `CalendarState` row holds the whole `AppState` as a `JSONField` (`data`), keyed by a constant `"default"` (the `key` column is kept so multi-user can later derive it from the token owner). No table normalization of the item tree; the server mirrors the localStorage blob.
-- **API** — `GET /api/state` → `{ data, updated_at }`; `PUT /api/state` with `{ data }` upserts the row (last-write-wins, single user). No CSRF (token auth, no `SessionAuthentication`).
+- **API** — `GET /api/state` → `{ data, updated_at }`; `PUT /api/state` with `{ data, base_updated_at, force }` upserts the row under **optimistic concurrency**. The client must echo back the `updated_at` it last saw as `base_updated_at`; if the stored row has advanced past it (another device wrote in between), the PUT is rejected with **`409 Conflict`** carrying the current `{ data, updated_at }` instead of silently clobbering it. A missing/empty base when a row already exists also 409s (an unsynced client must not stomp server state). `force: true` bypasses the check (the "keep mine" overwrite). No CSRF (token auth, no `SessionAuthentication`).
 - **Auth** — a single shared secret in the `API_TOKEN` env var; the client sends `Authorization: Token <secret>` (or `X-API-Key`). No DB users/login. The token is entered once in the UI and stored in `localStorage['hissycal-api-token']`, never baked into the JS bundle.
 - **Hosting** — Render single service: Django serves the built SPA (WhiteNoise, `/static/`) and the API on one origin + managed Postgres.
 - Device-local prefs (`hissycal-prefs-v1`: theme, divisions, day-start hour) are **not** synced — they stay per-device.
@@ -258,3 +268,4 @@ A Django + DRF backend (`backend/`) persists state server-side so the app can be
 - **The synced document is content-only.** View state (`expanded`, `selectedDate`) is stripped from the PUT payload (`stripViewState`) and kept device-local — so collapsing a bullet or changing day on one device never syncs to (or clobbers) another. PUTs are skipped entirely when only view-state changed. On hydrate, the device's `expanded` map is re-applied onto the server's content (`collectExpanded`/`applyExpanded`); items with no local state (a fresh session/device) **default to expanded** so hydrated content is shown rather than hidden. This also matches the eventual normalized/row-sync shape (see [Collaboration & sync evolution](PLAN.md)).
 - **Item ids are globally-unique UUIDs** (`newId(prefix)` → `<prefix>-<uuid>` in `utils.ts`), used by `createItem`/`addItemToDivision`/`addHoldingItem`/import. Not `Date.now()` — UUIDs are collision-free and merge-safe, a prerequisite for any future multi-device/CRDT sync.
 - **Refresh (`store.refresh()` + `refreshing`).** Re-fetches the server document on demand: flushes any pending debounced PUT first (so newer local edits aren't clobbered by stale server data), then `GET`s and re-applies via the shared `applyServerData` (re-applies device-local expand state and **keeps the currently-viewed date**, unlike the mount hydrate which resets to today). No-op when the backend is disabled. Triggered two ways: (1) **auto on foreground** — a `visibilitychange→visible` listener re-fetches whenever the app returns to the foreground (PWA reopen, tab switch); (2) **pull-to-refresh** — in `DayView`, native non-passive touch listeners on the scroll container detect a downward pull from the top (skipped during a dnd drag, threshold ~60px damped) and call `refresh()`. Both exist because iOS standalone PWAs (added to home screen) have no browser chrome and thus no native pull-to-refresh or address-bar reload.
+- **Conflict handling (`store.conflict` + resolvers).** The store tracks the last server `updated_at` (`serverUpdatedAtRef`) and sends it as the PUT base. When a PUT comes back `409` (another device wrote in between), the store stores the server's current state in `conflict` and **pauses auto-save** (no further PUTs fire) so the two divergent versions can't overwrite each other. `App.tsx` renders a banner offering: **Load latest** (`resolveConflictLoadLatest` — adopt the server copy via `applyServerData`, discarding this device's unsaved edits) or **Keep mine** (`resolveConflictKeepMine` — `force` PUT this device's state over the server). A pull-to-refresh while a conflict is open behaves as Load latest. This is the optimistic-concurrency stop, not a merge — the tree's concurrent moves/deletes make automatic merge a CRDT problem (see Stage 1 in [Collaboration & sync evolution](PLAN.md)); the 409 turns silent cross-device data loss into a visible, recoverable choice.

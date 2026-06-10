@@ -117,7 +117,12 @@ Phase 7 complete — see [Completed Phases](#completed-phases) and TESTING.md UC
 
 ---
 
-## Phase 8 — Tags
+## Phase 8 — Tags *(superseded by Phase 11)*
+
+> **Not built as designed.** Phase 11 (Categories) ships a simpler, prefix-only take: a
+> user-configured shortcode at the *start* of an item renders as a colored pill, with **no**
+> `segments` data-model change (the shortcode stays literal in `text`). The richer
+> inline-anywhere `segments` design below is retained as a future option, not the shipped path.
 
 ### Goal
 
@@ -198,7 +203,7 @@ Stand up a backend and deploy online so HissyCal can be dogfooded for real (data
 - **9-C — Django + DRF backend scaffold** ✅
   - `backend/` Django project (`config/`) + `state` app: `CalendarState` (key/data/updated_at) singleton; `StateView` GET/PUT `/api/state`; `SharedTokenAuthentication` (env `API_TOKEN`, `Authorization: Token`/`X-API-Key`, `hmac.compare_digest`) + `IsAuthenticated`; env-driven settings (dj-database-url → Postgres prod/sqlite dev, WhiteNoise, dist→static/template when built); SPA catch-all.
   - Runs on Python 3.14 / Django 5.2 locally (venv); root `.gitignore` updated.
-  - *Verify:* 6 `state` tests (no/wrong token→401, empty→nulls, PUT→GET round-trip, LWW, `X-API-Key`) pass; live `runserver` smoke: 401 without token, PUT returns `updated_at`, GET round-trips the blob.
+  - *Verify:* 10 `state` tests (no/wrong token→401, empty→nulls, PUT→GET round-trip, `X-API-Key`, + optimistic concurrency: first-PUT-no-base, matching-base, stale→409, baseless-row→409, force-overwrite) pass; live `runserver` smoke: 401 without token, PUT returns `updated_at`, GET round-trips the blob.
 - **9-D — Frontend sync wiring (feature-flagged)** ✅
   - `api/state.ts` (`isBackendEnabled`/`fetchState`/`saveState`/`getApiToken`/`setApiToken`, env read at call time) + `vite-env.d.ts`. Store hydrates from GET on mount (keeps cache on failure/null, never seeds sampleData when backend-enabled) and debounce-PUTs changes once a `hydratedRef` gate clears. Token-entry field added to SettingsPanel (backend-only).
   - *Verify:* 5 mocked-fetch tests (GET hydrates w/ today reset; null→empty no-sampleData; debounced PUT + localStorage write; no PUT before GET resolves; GET-reject→cache) — full suite 155 green; `vite build` clean; preview confirms local-only mode unaffected. Live backend round-trip is exercised by the 9-E single-service smoke test.
@@ -245,6 +250,53 @@ Phase 10 complete — see TESTING.md UC-21.
 
 ---
 
+## Phase 11 — Categories *(shipped)*
+
+### Goal
+User-defined **categories** (prefix tags) managed like day divisions. A category has a
+**shortcode** (e.g. `HC`), a **name** (`HissyCal`), and a **color**. When an item's text
+*starts* with `shortcode + space`, the shortcode renders as a colored pill — extending the
+app's existing prefix magic (`# `, `! `, `[x] `, time prefixes) to user content.
+
+### Decisions
+- **Pure display transform — no data-model change.** The shortcode stays literal in `item.text`
+  (navigable/editable/deletable like any text); `CalendarItem` is untouched and there are no new
+  store actions. The pill is derived at render time from `text` + the category list. (This is the
+  key simplification over the unbuilt Phase 8 `segments` design.)
+- **Config lives in the prefs blob**, alongside divisions — device/user settings, **not** synced
+  item content. Read via `useSettings`; empty list is allowed and persists (deleting all categories
+  sticks). **No defaults are seeded** — `DEFAULT_CATEGORIES` is empty: the deployed app is
+  shared/public-facing, so a seed would appear for every visitor. Categories are opt-in, added per user.
+- **Display-only pill.** Shown in read mode; while editing, the `<input>` holds the raw shortcode
+  as plain text — keeps all existing cursor-nav / prefix-detection / iOS keyboard handling untouched.
+- **Case-sensitive exact prefix match**, consistent with the other exact prefixes; first match wins.
+- **Applies to all item types** — tasks, notes, and block headers.
+- Deleting a category needs no item mutation (unlike `onDeleteDivision`): its pill just stops
+  rendering; the literal text remains.
+
+### Implementation
+- **`utils.ts`** — `CategoryConfig` type, `DEFAULT_CATEGORIES` seed, `matchCategoryPrefix(text, categories)`
+  helper. Pill background reuses `divisionBg(color)` (theme-aware tint) with `color` as the pill text.
+- **`hooks/useSettings.ts`** — `categories` + `setCategories` (empty-array-allowed read), shared prefs blob.
+- **`components/CategoryText.tsx`** — renders the leading shortcode as a pill + the rest as text; plain text when no match.
+- **`context/ItemCallbacks.tsx` + `App.tsx`** — `categories` threaded through the context from App's single
+  `useSettings()` instance (so pills update live; per-row `useSettings()` would not stay in sync). `SettingsPanel`
+  gets a **Categories** section (color / shortcode / name, reorder, add, delete) mirroring the divisions UI.
+- Swapped the view-mode `{item.text}` spans in `ItemRow.tsx` and `BlockItem.tsx` for `<CategoryText>`.
+
+### Verification
+1. `npm run test:run` (249 passing) + `npm run build` — green.
+2. `matchCategoryPrefix` unit tests (case-sensitivity, trailing-space requirement, mid-string non-match,
+   first-match, empty text / empty list, empty-rest). SettingsPanel tests (render/edit/reorder/add/delete
+   categories). ItemRow tests (pill on match, plain on non-match, raw shortcode in input while editing).
+3. Browser-confirmed: `HC ` task / note / block header all render a yellow `HC` pill + remaining text;
+   `hc ` (lowercase) stays plain; clicking an item shows the raw `HC ship the feature` in the input (no pill);
+   Settings shows the Categories section (empty by default; add an `HC` category to see pills). No console errors.
+
+Phase 11 complete — see TESTING.md UC-24.
+
+---
+
 ## Long-term Product Milestones
 
 | Milestone | Summary |
@@ -256,9 +308,10 @@ Phase 10 complete — see TESTING.md UC-21.
 
 ### Collaboration & sync evolution
 
-HissyCal's data is a **movable nested tree** (`children[]`, with reorder + re-parent). Trees with concurrent moves are the hard case for every sync strategy, so the path is staged. Phase 9 ships the simplest thing (blob + last-write-wins) but bakes in the cheap forward-compat moves (9-F) so later stages aren't a rewrite.
+HissyCal's data is a **movable nested tree** (`children[]`, with reorder + re-parent). Trees with concurrent moves are the hard case for every sync strategy, so the path is staged. Phase 9 ships the simplest thing (blob) but bakes in the cheap forward-compat moves (9-F) so later stages aren't a rewrite.
 
-- **Stage 0 (Phase 9, shipped):** one-row `AppState` blob, LWW. Forward-compat already in place: UUID ids, view-state (`expanded`/`selectedDate`) kept device-local + stripped from the synced doc, `updated_at` returned.
+- **Stage 0 (Phase 9, shipped):** one-row `AppState` blob. Forward-compat already in place: UUID ids, view-state (`expanded`/`selectedDate`) kept device-local + stripped from the synced doc, `updated_at` returned.
+- **Stage 0.5 (shipped) — optimistic-concurrency guard.** Replaced the original blind last-write-wins with a `409`-on-stale-write check (the client echoes the last-seen `updated_at` as `base_updated_at`; server rejects if the row advanced). The client pauses auto-save and shows a **Load latest / Keep mine** banner. This is *conflict detection*, not merge — it stops the silent cross-device clobber (the failure that motivated it: edit desktop → edit a stale mobile tab → mobile's PUT stomps desktop) without the Stage 1 row-normalization. Cheap (the `updated_at` infra already existed) and a strict improvement; Stage 1 still supersedes it with per-item auto-merge.
 - **Stage 1 — me across devices (no CRDT):** normalize the tree into rows — `Item { id, calendar_id, parent_id (null=root), day (null=holding), position, …content…, updated_at, deleted (tombstone), last_writer }`. Concurrent edits to *different* items then merge automatically; same-item/same-field conflicts resolve by `updated_at` (row/field LWW). Ordering becomes a **fractional-index `position` string** (Figma-style), not an array index. Still plain Django/DRF.
 - **Stage 2 — team calendar (not a CRDT problem):** real `User`/`Calendar`/`Membership` models, per-calendar roles (owner/editor/viewer), authorship; retires the single shared token. Conflict *policy* (surface divergence, per HissyCal's "conflicts are surfaced, never auto-resolved" principle) matters more than mechanism here. Land before any CRDT work.
 - **Stage 3 — live co-editing (CRDT):** only when real-time multi-writer + offline-merge is wanted. Text fields → a text CRDT (`Y.Text`) is nice-to-have (whole-string LWW is fine for short titles); the **tree is the real reason and the trap** — naive CRDTs model a move as delete+insert and can duplicate nodes or create cycles. Use Kleppmann's "highly-available move operation for replicated trees" (HLC + cycle-safe moves) on top of Yjs/Automerge; the server becomes an op-log relay rather than source of truth. Stage 1's `parent_id`+`position`+timestamp+tombstones is exactly the substrate this upgrades into — nothing thrown away.
@@ -292,7 +345,7 @@ Items in this section are ideas noted during development — not yet planned for
 
 9. **Are user-configurable Day Divisions versioned?** Any edits to division config should not retroactively affect previous dates. Decide whether division configs are per-day snapshots or global with a history.
 
-10. **Phase 6b — Left column cleanup.** Menu on hover (also change item type) and/or expand/collapse icon; merge start/end into original start time (audit `TimeField`, `ItemRow`, `DurationLine` for specific component names); combine nested times to the left; vertical lines. *(Partly done 2026-06-10: start/end now render as a combined range pinned to the row's right edge; the left column shrank to a narrow `⋯`-menu gutter — `MENU_COL_WIDTH`. Remaining: menu-changes-type, "combine nested times".)*
+10. **Phase 6b — Left column cleanup.** Menu on hover (also change item type) and/or expand/collapse icon; merge start/end into original start time (audit `TimeField`, `ItemRow`, `DurationLine` for specific component names); combine nested times to the left; vertical lines. *(Partly done 2026-06-10: start/end now render as a combined range pinned to the row's right edge; the left column shrank to a narrow `⋯`-menu gutter — `MENU_COL_WIDTH`; keyboard nav flipped to match — `→`-at-text-end enters the time field, `←`-at-time-start returns to text (`TimeField.onNavigateBack`). Remaining: menu-changes-type, "combine nested times".)*
 
 11. **Phase 6c — Theme experiments.** Use the Frontend Design skill to explore Persona-style themes and color systems.
 
@@ -329,7 +382,7 @@ Items in this section are ideas noted during development — not yet planned for
 
 26. **Mark-end button for detail-less blocks.** For blocks like Sleep or Driving that don't need typed times, a one-tap "end now" button that stamps the actual end (ties into actual-end tracking #22). Natural fit for OS integration — Apple Focus modes could trigger it automatically (see [Vision](#vision)). *(From the original NOTES vision.)*
 
-27. **Flip time-field keyboard nav now that time is on the right.** Time labels moved to the row's right edge (2026-06-10), but the keyboard binding still uses `←` (ArrowLeft at text position 0) to enter the time field and `→` to return to text — directions that now read backwards relative to the layout. Consider flipping to `→`-at-end → time, `←`-at-start → text (`ItemRow`/`BlockItem` `handleKeyDown` + `TimeField.onNavigateRight`), and update the SPEC Keyboard Actions section to match.
+27. **Merging two items that both have children.** Backspace-merge (`mergeIntoPrev`) carries the merged item's children up to the previous item by **naive concatenation** — they're appended after the previous item's existing children at the same level. This is exactly right for the common case (undoing a split, where the previous item is childless), but when *both* items already have children the flattened result may not be what the user wants. Design Qs: should the merged item's children instead **nest under** the previous item's last child, become a labelled group, interleave by `startTime`, or prompt the user to choose? How does it interact with `expanded` state and with block headers (which have no merge today)? Decide a coherent rule and replace the concatenation. *(Carved out when the split/merge child-handling shipped — 2026-06-10.)*
 
 ---
 

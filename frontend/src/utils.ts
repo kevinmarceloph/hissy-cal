@@ -52,6 +52,32 @@ export function divisionBg(color: string): string {
   return `color-mix(in srgb, ${color} calc(var(--division-bg-alpha) * 100%), transparent)`
 }
 
+// A category (prefix tag): when an item's text starts with `shortcode + space`, the
+// shortcode renders as a colored pill. Config lives in the prefs blob (device/user
+// settings), NOT on the item — the shortcode stays literal text inside item.text.
+export interface CategoryConfig {
+  id: string
+  shortcode: string   // e.g. "HC" — matched case-sensitively as a "shortcode " prefix
+  name: string        // e.g. "HissyCal"
+  color: string       // accent hex; pill bg derived via divisionBg()
+}
+
+// No default categories: this is shared, public-facing config, so nothing is seeded for
+// everyone. Categories are opt-in — each user adds their own in Settings.
+export const DEFAULT_CATEGORIES: CategoryConfig[] = []
+
+// Returns the matched category + the text after "shortcode " if `text` begins with a
+// category's shortcode followed by a space. Case-sensitive, first match wins; null otherwise.
+export function matchCategoryPrefix(
+  text: string, categories: CategoryConfig[],
+): { category: CategoryConfig; rest: string } | null {
+  for (const c of categories) {
+    if (c.shortcode && text.startsWith(c.shortcode + ' '))
+      return { category: c, rest: text.slice(c.shortcode.length + 1) }
+  }
+  return null
+}
+
 export function extractPriorityPrefix(value: string): { priority: Priority; rest: string } | null {
   if (value.startsWith('!!! ')) return { priority: 3, rest: value.slice(4) }
   if (value.startsWith('!! '))  return { priority: 2, rest: value.slice(3) }

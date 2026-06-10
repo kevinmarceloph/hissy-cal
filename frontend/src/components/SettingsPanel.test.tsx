@@ -1,18 +1,25 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import SettingsPanel from './SettingsPanel'
-import type { DivisionConfig } from '../utils'
+import type { DivisionConfig, CategoryConfig } from '../utils'
 
 const divisions: DivisionConfig[] = [
   { id: 'a', name: 'Alpha', color: '#ff0000', startMinutes: 360, endMinutes: 720 },
   { id: 'b', name: 'Beta', color: '#00ff00', startMinutes: 720, endMinutes: 1080 },
 ]
 
+const categories: CategoryConfig[] = [
+  { id: 'c1', shortcode: 'HC', name: 'HissyCal', color: '#eab308' },
+  { id: 'c2', shortcode: 'WK', name: 'Work', color: '#2563eb' },
+]
+
 function setup(over: Partial<React.ComponentProps<typeof SettingsPanel>> = {}) {
   const props = {
     divisions,
+    categories,
     dayStartHour: 6,
     onChangeDivisions: vi.fn(),
+    onChangeCategories: vi.fn(),
     onChangeDayStartHour: vi.fn(),
     onDeleteDivision: vi.fn(),
     onClose: vi.fn(),
@@ -82,6 +89,38 @@ describe('SettingsPanel', () => {
     const { onDeleteDivision } = setup()
     fireEvent.click(screen.getByLabelText('Delete Alpha'))
     expect(onDeleteDivision).toHaveBeenCalledWith('a')
+  })
+
+  it('renders categories in order', () => {
+    setup()
+    const names = screen.getAllByLabelText('Category name') as HTMLInputElement[]
+    expect(names.map(n => n.value)).toEqual(['HissyCal', 'Work'])
+  })
+
+  it('editing a shortcode fires onChangeCategories', () => {
+    const { onChangeCategories } = setup()
+    fireEvent.change(screen.getAllByLabelText('Category shortcode')[0], { target: { value: 'HQ' } })
+    expect(onChangeCategories).toHaveBeenCalledWith([{ ...categories[0], shortcode: 'HQ' }, categories[1]])
+  })
+
+  it('moving a category down fires onChangeCategories with swapped order', () => {
+    const { onChangeCategories } = setup()
+    fireEvent.click(screen.getAllByLabelText('Move category down')[0])
+    expect(onChangeCategories).toHaveBeenCalledWith([categories[1], categories[0]])
+  })
+
+  it('adding a category appends an empty-shortcode row', () => {
+    const { onChangeCategories } = setup()
+    fireEvent.click(screen.getByText('+ Add category'))
+    const arg = vi.mocked(onChangeCategories).mock.calls[0][0] as CategoryConfig[]
+    expect(arg).toHaveLength(3)
+    expect(arg[2].shortcode).toBe('')
+  })
+
+  it('deleting a category fires onChangeCategories without it', () => {
+    const { onChangeCategories } = setup()
+    fireEvent.click(screen.getByLabelText('Delete HissyCal'))
+    expect(onChangeCategories).toHaveBeenCalledWith([categories[1]])
   })
 
   it('changing day-start hour fires onChangeDayStartHour', () => {
