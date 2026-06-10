@@ -22,7 +22,6 @@ import {
   applyExpanded,
   DEFAULT_DIVISIONS,
   matchCategoryPrefix,
-  contrastText,
   categoryPillStyle,
   type CategoryConfig,
 } from './utils'
@@ -554,35 +553,17 @@ describe('matchCategoryPrefix', () => {
   })
 })
 
-describe('contrastText', () => {
-  it('picks white text on a black background', () => {
-    expect(contrastText('#000000')).toBe('#ffffff')
-  })
-
-  it('picks black text on a white background', () => {
-    expect(contrastText('#ffffff')).toBe('#000000')
-  })
-
-  it('picks black text on light colors (yellow)', () => {
-    expect(contrastText('#eab308')).toBe('#000000')
-  })
-
-  it('picks white text on dark colors (deep blue)', () => {
-    expect(contrastText('#1e3a8a')).toBe('#ffffff')
-  })
-
-  it('ignores a leading # and is order-independent of case', () => {
-    expect(contrastText('FFFFFF')).toBe('#000000')
-  })
-})
-
 describe('categoryPillStyle', () => {
-  it('uses the color as the solid background with contrast-picked text', () => {
-    expect(categoryPillStyle('#000000')).toMatchObject({ backgroundColor: '#000000', color: '#ffffff' })
-    expect(categoryPillStyle('#ffffff')).toMatchObject({ backgroundColor: '#ffffff', color: '#000000' })
+  it('builds a soft theme-aware fill with ink text and a color hairline', () => {
+    expect(categoryPillStyle('#eab308')).toEqual({
+      backgroundColor: 'color-mix(in srgb, #eab308 30%, var(--bg-surface))',
+      color: 'var(--text-1)',
+      boxShadow: 'inset 0 0 0 1px color-mix(in srgb, #eab308 70%, var(--text-1))',
+    })
   })
 
-  it('adds a faint inset hairline tinted to the text color', () => {
-    expect(categoryPillStyle('#ffffff').boxShadow).toBe('inset 0 0 0 1px #00000033')
+  it('keeps the same theme-aware formula for any color (incl. black/white)', () => {
+    expect(categoryPillStyle('#ffffff').backgroundColor).toBe('color-mix(in srgb, #ffffff 30%, var(--bg-surface))')
+    expect(categoryPillStyle('#000000').color).toBe('var(--text-1)')
   })
 })
