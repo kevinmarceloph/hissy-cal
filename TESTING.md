@@ -207,10 +207,11 @@ On iOS Safari, pressing `Enter` to create a new item should leave the keyboard a
 
 **Acceptance criteria:**
 - Every inline editing input (task/note row, block header, Inbox "New item…") declares `autoCapitalize="sentences"`.
-- When a new empty item is focused programmatically (e.g. `Enter` creates a sibling/child), the focus effect re-arms the iOS shift key via `reArmIosAutocapitalize` — `execCommand('insertText', 'x')` then `execCommand('delete')`, the programmatic equivalent of the manual "type a letter, delete it" fix; an input that already has text is left untouched.
-- (Rejected approach: toggling the `autocapitalize` attribute off→sentences mid-session did not work — WebKit doesn't re-query it without a real edit.)
-- **Manual (device) check:** on an iPhone, type an item, press `Enter`, and confirm the keyboard's shift key is armed (first letter of the new item capitalizes) without having to type-and-delete a character first.
-- **Test type:** Component test (`ItemRow.test.tsx` — attribute present, empty input runs insertText→delete, non-empty input untouched); browser-verified manually on iOS.
+- When a new empty item is focused programmatically (e.g. `Enter` creates a sibling/child), the focus effect re-arms the iOS shift key via `reArmIosAutocapitalize` — `blur()` then immediate `focus()` in the same tick, forcing a fresh WebKit input session; an input that already has text is left untouched.
+- The programmatic `blur()` must **not** commit text or exit edit mode: each component guards its `commitEdit`/onBlur with an `isReArmingRef` flag (verified by a test where `focusedItemId === item.id` so an unguarded blur would call `onEditingChange(false)`).
+- (Rejected approaches: toggling the `autocapitalize` attribute off→sentences mid-session — WebKit doesn't re-query it; `execCommand` insert+delete — no effect on the keyboard shift state.)
+- **Manual (device) check:** on an iPhone, type an item, press `Enter`, and confirm the keyboard's shift key is armed (first letter of the new item capitalizes) without having to type-and-delete a character first, and that the keyboard does **not** visibly dismiss/re-present.
+- **Test type:** Component test (`ItemRow.test.tsx` — attribute present, empty input blurs+refocuses, guarded onBlur doesn't exit edit mode, non-empty input untouched); browser-verified manually on iOS.
 
 ### UC-23: Right-aligned item times
 Each item's `startTime`/`endTime` render as a combined label pinned to the **right edge** of the row, mirroring the division header's right-aligned clock. The left column is a narrow gutter holding only the `⋯` menu.

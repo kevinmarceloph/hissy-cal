@@ -210,23 +210,23 @@ describe('ItemRow iOS keyboard autocapitalize re-arm', () => {
     expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
   })
 
-  // jsdom doesn't implement execCommand; assign a mock (the real path runs only in browsers).
-  function stubExecCommand() {
-    const exec = vi.fn()
-    ;(document as unknown as { execCommand: unknown }).execCommand = exec
-    return exec
-  }
+  it('re-arms the iOS shift key on an empty editing input by blurring and refocusing', () => {
+    const blurSpy = vi.spyOn(HTMLInputElement.prototype, 'blur')
+    setup({ editing: true, text: '', focusedId: 'x' })
+    expect(blurSpy).toHaveBeenCalled()
+    blurSpy.mockRestore()
+  })
 
-  it('re-arms the iOS shift key on an empty editing input by running a char through the edit pipeline and deleting it', () => {
-    const exec = stubExecCommand()
-    setup({ editing: true, text: '' })
-    // Mimics the manual "type a letter, delete it" fix: insert one char, then delete.
-    expect(exec.mock.calls).toEqual([['insertText', false, 'x'], ['delete']])
+  it('does not commit / exit edit mode during the programmatic blur (guarded onBlur)', () => {
+    // focusedId === item.id, so without the re-arm guard the onBlur would call onEditingChange(false).
+    const { onEditingChange } = setup({ editing: true, text: '', focusedId: 'x' })
+    expect(onEditingChange).not.toHaveBeenCalledWith(false)
   })
 
   it('does not re-arm when the editing input already has text', () => {
-    const exec = stubExecCommand()
-    setup({ editing: true, text: 'Hello' })
-    expect(exec).not.toHaveBeenCalled()
+    const blurSpy = vi.spyOn(HTMLInputElement.prototype, 'blur')
+    setup({ editing: true, text: 'Hello', focusedId: 'x' })
+    expect(blurSpy).not.toHaveBeenCalled()
+    blurSpy.mockRestore()
   })
 })

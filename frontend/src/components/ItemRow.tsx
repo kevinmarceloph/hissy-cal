@@ -66,6 +66,9 @@ export default function ItemRow({
   // Reset after each render (the item has re-mounted by then).
   const isMovingRef = useRef(false)
   useEffect(() => { isMovingRef.current = false })
+  // Set to true while the iOS autocapitalize re-arm blurs+refocuses, so the resulting
+  // onBlur doesn't commit/exit edit mode (see reArmIosAutocapitalize).
+  const isReArmingRef = useRef(false)
 
   function startEditing() {
     onEditingChange(true)
@@ -77,6 +80,7 @@ export default function ItemRow({
   }
 
   function commitEdit() {
+    if (isReArmingRef.current) return
     const raw = inputRef.current?.value.trim() ?? ''
     const { stripped, newType, markDone, markUndone } = stripPrefix(raw)
     if (stripped && stripped !== item.text) onEdit(item.id, stripped)
@@ -225,11 +229,14 @@ export default function ItemRow({
       // iOS Safari quirk: when focus jumps to a freshly-mounted empty input while
       // the on-screen keyboard is already up (e.g. pressing Enter to add an item),
       // WebKit keeps the previous field's shift state, so the new item starts
-      // lowercase instead of auto-capitalizing the first letter. Mimic the manual
-      // "type a letter and delete it" fix that re-arms the shift key: push one char
-      // through WebKit's real editing pipeline (execCommand, not `.value =`) and
-      // delete it, leaving an empty field at line-start with the shift re-evaluated.
-      if (input.value === '') reArmIosAutocapitalize(input)
+      // lowercase instead of auto-capitalizing the first letter. Blur+refocus forces
+      // a fresh input session that re-arms the shift key; guard the resulting onBlur
+      // so it doesn't commit/exit edit mode.
+      if (input.value === '') {
+        isReArmingRef.current = true
+        reArmIosAutocapitalize(input)
+        isReArmingRef.current = false
+      }
       const pos = focusCursorAtRef.current
       if (pos !== null) {
         focusCursorAtRef.current = null
