@@ -40,6 +40,7 @@ export default function App() {
     toggleDone,
     toggleExpanded,
     editItem,
+    mergeIntoPrev,
     createItem,
     createBefore,
     deleteItem,
@@ -172,8 +173,7 @@ export default function App() {
       const prevItem = findItemById(selectedDayItems, prevId)
       if (!prevItem) return null
       const joinPos = prevItem.text.length
-      editItem(prevId, prevItem.text + currentText)
-      deleteItem(itemId)
+      mergeIntoPrev(prevId, itemId, prevItem.text + currentText)
       return { prevId, cursorPos: joinPos }
     }
     const holdingIdx = holdingFlatOrder.indexOf(itemId)
@@ -182,12 +182,11 @@ export default function App() {
       const prevItem = findItemById(state.holdingItems, prevId)
       if (!prevItem) return null
       const joinPos = prevItem.text.length
-      editItem(prevId, prevItem.text + currentText)
-      deleteItem(itemId)
+      mergeIntoPrev(prevId, itemId, prevItem.text + currentText)
       return { prevId, cursorPos: joinPos }
     }
     return null
-  }, [dayFlatOrder, holdingFlatOrder, selectedDayItems, state.holdingItems, editItem, deleteItem])
+  }, [dayFlatOrder, holdingFlatOrder, selectedDayItems, state.holdingItems, mergeIntoPrev])
 
   const [activeDragId, setActiveDragId] = useState<string | null>(null)
   const [overContainerId, setOverContainerId] = useState<string | null>(null)

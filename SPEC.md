@@ -111,7 +111,7 @@ A context menu appears on hover. The first item is a horizontal type-picker. Typ
 
 **Enter key creates a sibling that inherits the current item's type.** Pressing Enter on a task creates a new task; pressing Enter on a note creates a new note. Exception: pressing Enter in a block header creates a task child (not a sibling), since blocks are containers rather than list items. When Enter splits an item mid-text, the new item's cursor lands at position 0 (start of its text) so that an accidental split can be undone immediately with Backspace. **A mid-text split (text on the right of the cursor) also moves the current item's children down to the new item** — the suffix text and the children stay together below the split point; the original (prefix) item is left childless. A plain Enter at the *end* of an item (no text on the right) creates an empty sibling and leaves the children on the original item. **Enter at the very start of a non-empty item inserts a new empty sibling _above_ it** (via `createBefore`), leaving the current item — including its children — fully intact and pushed down; focus moves to the new empty item.
 
-**Backspace at the start of a non-empty item merges it into the previous item.** The current item's text is appended to the previous item's text, the current item is deleted, and focus moves to the previous item with the cursor placed at the join point. This is the inverse of an Enter-split.
+**Backspace at the start of a non-empty item merges it into the previous item.** The current item's text is appended to the previous item's text, **the current item's children are carried up to the previous item** (appended after any it already has), the current item is removed, and focus moves to the previous item with the cursor placed at the join point. This is the exact inverse of an Enter-split: a mid-text split pushes children down to the new item, and Backspace combines them back. The merge runs atomically via the `mergeIntoPrev` store action so children never momentarily live under two parents. (When *both* the previous and current item already have children, the two child lists are simply concatenated — the richer merge semantics for that case are deferred; see [PLAN.md](PLAN.md) Future.)
 
 Nesting depth is **infinite** (Workflowy model). A note sub-item inside a task parent does not inherit the task's checkable behavior.
 
@@ -134,7 +134,7 @@ The keyboard is the primary editing surface (the app is a bullet-list editor fir
 
 **Deletion & merge**
 - `Backspace` on an empty item — delete it; focus the previous item.
-- `Backspace` at position 0 of a non-empty item — **merge**: append this item's text to the previous item, delete this item, focus lands at the join point (`onMergeWithPrev` in `App.tsx`). No-op if there is no previous item.
+- `Backspace` at position 0 of a non-empty item — **merge**: append this item's text to the previous item, carry this item's children up to the previous item, delete this item, focus lands at the join point (`onMergeWithPrev` in `App.tsx` → `mergeIntoPrev` store action). No-op if there is no previous item.
 - `Cmd+Delete` / `Cmd+Backspace` — delete the item regardless of content; focus the previous item.
 
 **State & time**

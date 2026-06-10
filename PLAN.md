@@ -331,6 +331,8 @@ Items in this section are ideas noted during development — not yet planned for
 
 27. **Flip time-field keyboard nav now that time is on the right.** Time labels moved to the row's right edge (2026-06-10), but the keyboard binding still uses `←` (ArrowLeft at text position 0) to enter the time field and `→` to return to text — directions that now read backwards relative to the layout. Consider flipping to `→`-at-end → time, `←`-at-start → text (`ItemRow`/`BlockItem` `handleKeyDown` + `TimeField.onNavigateRight`), and update the SPEC Keyboard Actions section to match.
 
+28. **Merging two items that both have children.** Backspace-merge (`mergeIntoPrev`) carries the merged item's children up to the previous item by **naive concatenation** — they're appended after the previous item's existing children at the same level. This is exactly right for the common case (undoing a split, where the previous item is childless), but when *both* items already have children the flattened result may not be what the user wants. Design Qs: should the merged item's children instead **nest under** the previous item's last child, become a labelled group, interleave by `startTime`, or prompt the user to choose? How does it interact with `expanded` state and with block headers (which have no merge today)? Decide a coherent rule and replace the concatenation. *(Carved out when the split/merge child-handling shipped — 2026-06-10.)*
+
 ---
 
 ## Open Questions

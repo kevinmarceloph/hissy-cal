@@ -715,6 +715,25 @@ export function useCalendarStore() {
     setState(s => updateAnywhere(s, itemId, item => ({ ...item, text })))
   }, [])
 
+  // Merge `itemId` into the previous item (`prevId`): `prevId` takes `mergedText` and adopts
+  // `itemId`'s children (appended after any it already has), then `itemId` is removed. Atomic
+  // so the children never momentarily live under two parents. Inverse of an Enter-split — a
+  // split moves children down to the new item, so this carries them back up on Backspace.
+  // NOTE: when *both* items already have children this just concatenates the two lists; the
+  // richer "merge two items both with children" semantics are deferred (see PLAN.md Future).
+  const mergeIntoPrev = useCallback((prevId: string, itemId: string, mergedText: string) => {
+    setState(s => {
+      const [s2, removed] = extractFromAnywhere(s, itemId)
+      if (!removed) return s
+      return updateAnywhere(s2, prevId, prev => ({
+        ...prev,
+        text: mergedText,
+        children: [...prev.children, ...removed.children],
+        expanded: prev.children.length + removed.children.length > 0 ? true : prev.expanded,
+      }))
+    })
+  }, [])
+
   const convertItemType = useCallback((itemId: string, type: CalendarItem['type']) => {
     setState(s => updateAnywhere(s, itemId, item => ({ ...item, type })))
   }, [])
@@ -838,6 +857,7 @@ export function useCalendarStore() {
     reorderHolding,
     reorderDivisionItems,
     editItem,
+    mergeIntoPrev,
     createItem,
     createBefore,
     addItemToDivision,
