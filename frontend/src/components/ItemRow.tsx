@@ -261,12 +261,16 @@ export default function ItemRow({
   const timeEndTime = item.endTime
 
   const returnFocusToText = () => {
-    inputRef.current?.focus()
-    // Time sits to the right of the text, so coming back lands at the text's end.
-    requestAnimationFrame(() => {
-      const len = inputRef.current?.value.length ?? 0
-      inputRef.current?.setSelectionRange(len, len)
-    })
+    // Time sits to the right of the text, so coming back lands the caret at the text's end.
+    const pos = inputRef.current?.value.length ?? item.text.length
+    if (inputRef.current) {
+      inputRef.current.focus()
+      requestAnimationFrame(() => inputRef.current?.setSelectionRange(pos, pos))
+    } else {
+      // Focusing the time field blurred the text input, which exited edit mode and
+      // unmounted it — re-enter editing at the end via the store's focus machinery.
+      onFocusItem(item.id, pos)
+    }
   }
 
   // Rendered inside the time gutter when shown, or standalone in gutter-less rows

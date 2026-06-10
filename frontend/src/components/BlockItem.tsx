@@ -81,6 +81,13 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
     else setWantsToEditTime(true)
   }
 
+  function returnFocusToTitle() {
+    // Focusing the time field may have exited edit mode and unmounted the title input;
+    // re-enter editing via the store when that happened, else just refocus it.
+    if (inputRef.current) inputRef.current.focus()
+    else onFocusItem(item.id)
+  }
+
   function saveCurrentEdit() {
     const raw = inputRef.current?.value.trim() ?? ''
     const { stripped, newType } = stripPrefix(raw)
@@ -295,7 +302,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                 showEndTime
                 dimmed={isPast || isDone}
                 onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
-                onNavigateBack={() => inputRef.current?.focus()}
+                onNavigateBack={returnFocusToTitle}
               />
             ) : wantsToEditTime ? (
               <TimeField
@@ -304,7 +311,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                 initiallyEditing
                 dimmed={isPast || isDone}
                 onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
-                onNavigateBack={() => { setWantsToEditTime(false); inputRef.current?.focus() }}
+                onNavigateBack={() => { setWantsToEditTime(false); returnFocusToTitle() }}
                 onEditingChange={editing => { if (!editing) setWantsToEditTime(false) }}
               />
             ) : (
