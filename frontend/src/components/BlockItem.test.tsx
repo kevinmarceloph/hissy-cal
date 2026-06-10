@@ -20,6 +20,7 @@ function setup(opts: { item?: Partial<CalendarItem>; selected?: string[]; focuse
     onDeleteItem: vi.fn(),
     onToggleSelected: vi.fn(),
     onCreateAfter: vi.fn(),
+    onCreateBefore: vi.fn(),
     onFocusItem: vi.fn(),
   }
   const ctx = {
@@ -112,11 +113,31 @@ describe('BlockItem collapse + priority', () => {
 
 describe('BlockItem backspace-on-empty', () => {
   it('deletes an empty block on Backspace', () => {
-    // jsdom doesn't implement execCommand (used by the iOS autocapitalize re-arm on focus).
-    ;(document as unknown as { execCommand: unknown }).execCommand = vi.fn()
     const { onDeleteItem } = setup({ item: { text: '' }, focusedId: 'blk' })
     const input = screen.getByDisplayValue('') as HTMLInputElement
     fireEvent.keyDown(input, { key: 'Backspace' })
     expect(onDeleteItem).toHaveBeenCalledWith('blk')
+  })
+})
+
+describe('BlockItem Enter key', () => {
+  it('Enter at the start of a non-empty title inserts a default task above', () => {
+    const { onCreateBefore, onCreateAfter, onFocusItem } = setup({ focusedId: 'blk' })
+    const input = screen.getByDisplayValue('Morning') as HTMLInputElement
+    input.setSelectionRange(0, 0)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onCreateBefore).toHaveBeenCalledWith('blk', null, '', 'task')
+    expect(onCreateAfter).not.toHaveBeenCalled()
+    expect(onFocusItem).toHaveBeenCalled()
+  })
+
+  it('Enter elsewhere creates a child (first child when the block is empty)', () => {
+    const { onCreateAfter, onCreateBefore } = setup({ focusedId: 'blk' })
+    const input = screen.getByDisplayValue('Morning') as HTMLInputElement
+    input.setSelectionRange(input.value.length, input.value.length)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    // afterId === parentId signals "prepend / first child" to createItem
+    expect(onCreateAfter).toHaveBeenCalledWith('blk', 'blk', '')
+    expect(onCreateBefore).not.toHaveBeenCalled()
   })
 })

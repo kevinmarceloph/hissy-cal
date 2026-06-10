@@ -1,10 +1,10 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState } from 'react'
 import { useDraggable } from '@dnd-kit/core'
 import type { CalendarItem } from '../types'
 import { BULLET_SIZE, MENU_COL_WIDTH, ICON_AREA_W, DEPTH_INDENT } from './DurationLine'
 import { useItemCallbacks } from '../context/ItemCallbacks'
-import { stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix } from '../utils'
-import TimeField, { type TimeFieldHandle } from './TimeField'
+import { useInlineItemEditing } from '../hooks/useInlineItemEditing'
+import TimeField from './TimeField'
 import ItemMenu from './ItemMenu'
 import RescheduleModal from './RescheduleModal'
 import CategoryText from './CategoryText'
@@ -44,216 +44,23 @@ export default function ItemRow({
   isCurrent = false,
 }: Props) {
   const {
-    onToggleDone, onSetItemState, onToggleExpanded, onEdit, onConvertType, onSetPriority, onClearItemTime,
-    onFocusItem, focusedItemIdRef, focusCursorAtRef, onCreateAfter, onCreateBefore, onDeleteItem, onIndentItem, onDedentItem,
-    onMoveItemSibling, onSetItemTime, onMergeWithPrev,
-    flatDayOrder, flatHoldingOrder,
-    selectedItemIds, onToggleSelected, onModifierSelect,
+    onToggleDone, onSetItemState, onToggleExpanded, onClearItemTime,
+    onFocusItem, onCreateAfter, onSetItemTime,
+    selectedItemIds, onToggleSelected,
     categories,
   } = useItemCallbacks()
+  const {
+    inputRef, timeFieldRef,
+    wantsToEditTime, setWantsToEditTime, returnFocusToText,
+    commitEdit, handleKeyDown, handleChange, textClickProps,
+  } = useInlineItemEditing({ item, parentId, area, isEditing, onEditingChange })
   const selectMode = selectedItemIds.size > 0
   const isSelected = selectedItemIds.has(item.id)
   const isDoing = item.state === 'doing'
   // Right-click / middle-click on the checkbox toggles the in-progress ("doing") state.
   const toggleDoing = () => onSetItemState(item.id, isDoing ? 'todo' : 'doing')
-  // Set when a modifier-click was consumed as a selection at pointerdown, so the
-  // following click doesn't also enter edit mode.
-  const modifierSelectRef = useRef(false)
-  const [wantsToEditTime, setWantsToEditTime] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [rescheduleOpen, setRescheduleOpen] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
-  const timeFieldRef = useRef<TimeFieldHandle>(null)
-  // Set to true before a sibling-move to prevent onBlur from clearing focus during re-mount.
-  // Reset after each render (the item has re-mounted by then).
-  const isMovingRef = useRef(false)
-  useEffect(() => { isMovingRef.current = false })
-
-  function startEditing() {
-    onEditingChange(true)
-  }
-
-  function focusTimeField() {
-    if (item.startTime) timeFieldRef.current?.enterEditMode()
-    else setWantsToEditTime(true)
-  }
-
-  function commitEdit() {
-    const raw = inputRef.current?.value.trim() ?? ''
-    const { stripped, newType, markDone, markUndone, markDoing } = stripPrefix(raw)
-    if (stripped && stripped !== item.text) onEdit(item.id, stripped)
-    if (newType && newType !== item.type) onConvertType(item.id, newType)
-    if (markDone && item.state !== 'done') onToggleDone(item.id)
-    if (markUndone && item.state === 'done') onToggleDone(item.id)
-    if (markDoing && item.state !== 'doing') onSetItemState(item.id, 'doing')
-    // Guard: if focus already moved to another item (e.g. via Enter/↑/↓), or we're moving
-    // this item to a new position (sibling move — will re-mount), don't stomp focus.
-    if (focusedItemIdRef.current === item.id && !isMovingRef.current) onEditingChange(false)
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    // Right at end of text — navigate to the (right-aligned) time field
-    if (
-      e.key === 'ArrowRight' && !e.metaKey && inputRef.current &&
-      inputRef.current.selectionStart === inputRef.current.value.length &&
-      inputRef.current.selectionEnd === inputRef.current.value.length
-    ) {
-      e.preventDefault()
-      focusTimeField()
-      return
-    }
-
-    // Cmd+Enter — toggle done
-    if (e.key === 'Enter' && e.metaKey) {
-      e.preventDefault()
-      onToggleDone(item.id)
-      return
-    }
-
-    // Enter — create sibling or split at cursor
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      const input = inputRef.current!
-      const cursor = input.selectionStart ?? input.value.length
-      // At the very start of a non-empty item — insert a new empty sibling above,
-      // leaving this item (text + children) intact and pushed down.
-      if (cursor === 0 && input.value !== '') {
-        const newId = onCreateBefore(item.id, parentId ?? null, '', item.type)
-        onFocusItem(newId, 0)
-        return
-      }
-      const before = input.value.slice(0, cursor)
-      const after = input.value.slice(cursor).trim()
-      // Save the current item's text now — inputRef.current may be nullified by React
-      // before onBlur fires when onFocusItem triggers a re-render that unmounts this input.
-      const { stripped, newType, markDone, markUndone, markDoing } = stripPrefix(before.trim())
-      if (stripped !== item.text) onEdit(item.id, stripped)
-      if (newType && newType !== item.type) onConvertType(item.id, newType)
-      if (markDone && item.state !== 'done') onToggleDone(item.id)
-      if (markUndone && item.state === 'done') onToggleDone(item.id)
-      if (markDoing && item.state !== 'doing') onSetItemState(item.id, 'doing')
-      // When there's text on the right, this is a true split: the new item below
-      // adopts the current item's children (they belong with the text that moved down).
-      const newId = onCreateAfter(item.id, parentId ?? null, after, item.type, after !== '')
-      onFocusItem(newId, 0)
-      return
-    }
-
-    // Escape — commit and blur
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      commitEdit()
-      return
-    }
-
-    // Tab — indent / dedent
-    if (e.key === 'Tab') {
-      e.preventDefault()
-      commitEdit()
-      if (e.shiftKey) onDedentItem(item.id)
-      else onIndentItem(item.id)
-      onFocusItem(item.id)
-      return
-    }
-
-    // "> " / "< " at line start — indent / dedent (the prefix char is consumed, not typed)
-    if (
-      e.key === ' ' && !e.metaKey &&
-      inputRef.current?.selectionStart === 1 && inputRef.current?.selectionEnd === 1 &&
-      (inputRef.current.value[0] === '>' || inputRef.current.value[0] === '<')
-    ) {
-      e.preventDefault()
-      const indent = inputRef.current.value[0] === '>'
-      inputRef.current.value = inputRef.current.value.slice(1) // drop the prefix char
-      commitEdit()
-      if (indent) onIndentItem(item.id)
-      else onDedentItem(item.id)
-      onFocusItem(item.id)
-      return
-    }
-
-    // Backspace on empty item — delete and focus item above
-    if (e.key === 'Backspace' && !e.metaKey && inputRef.current?.value === '') {
-      e.preventDefault()
-      const order = area === 'holding' ? flatHoldingOrder : flatDayOrder
-      const idx = order.indexOf(item.id)
-      const prevId = idx > 0 ? order[idx - 1] : null
-      onDeleteItem(item.id)
-      onFocusItem(prevId)
-      return
-    }
-
-    // Backspace at start of non-empty item — merge text into the previous item
-    if (
-      e.key === 'Backspace' && !e.metaKey &&
-      inputRef.current?.selectionStart === 0 &&
-      inputRef.current?.selectionEnd === 0 &&
-      inputRef.current?.value !== ''
-    ) {
-      e.preventDefault()
-      const result = onMergeWithPrev(item.id, inputRef.current.value)
-      if (result) onFocusItem(result.prevId, result.cursorPos)
-      return
-    }
-
-    // Cmd+Delete or Cmd+Backspace — delete item, focus item above
-    if ((e.key === 'Delete' || e.key === 'Backspace') && e.metaKey) {
-      e.preventDefault()
-      const order = area === 'holding' ? flatHoldingOrder : flatDayOrder
-      const idx = order.indexOf(item.id)
-      const prevId = idx > 0 ? order[idx - 1] : null
-      onDeleteItem(item.id)
-      onFocusItem(prevId)
-      return
-    }
-
-    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.metaKey && e.shiftKey) {
-      e.preventDefault()
-      isMovingRef.current = true
-      onMoveItemSibling(item.id, e.key === 'ArrowUp' ? 'up' : 'down')
-      onFocusItem(item.id)
-      return
-    }
-
-    // Arrow up/down — navigate visual order
-    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-      e.preventDefault()
-      commitEdit()
-      const order = area === 'holding' ? flatHoldingOrder : flatDayOrder
-      const idx = order.indexOf(item.id)
-      if (idx === -1) return
-      const next = e.key === 'ArrowUp' ? idx - 1 : idx + 1
-      if (next >= 0 && next < order.length) onFocusItem(order[next])
-      return
-    }
-  }
-
-  useEffect(() => {
-    if (isEditing && inputRef.current) {
-      const input = inputRef.current
-      input.focus()
-      const pos = focusCursorAtRef.current
-      if (pos !== null) {
-        focusCursorAtRef.current = null
-        requestAnimationFrame(() => input.setSelectionRange(pos, pos))
-      }
-    }
-  }, [isEditing])
-
-  const timeEndTime = item.endTime
-
-  const returnFocusToText = () => {
-    // Time sits to the right of the text, so coming back lands the caret at the text's end.
-    const pos = inputRef.current?.value.length ?? item.text.length
-    if (inputRef.current) {
-      inputRef.current.focus()
-      requestAnimationFrame(() => inputRef.current?.setSelectionRange(pos, pos))
-    } else {
-      // Focusing the time field blurred the text input, which exited edit mode and
-      // unmounted it — re-enter editing at the end via the store's focus machinery.
-      onFocusItem(item.id, pos)
-    }
-  }
 
   // Rendered inside the time gutter when shown, or standalone in gutter-less rows
   // (the Inbox) so the item menu stays reachable everywhere.
@@ -282,7 +89,7 @@ export default function ItemRow({
         <TimeField
           ref={timeFieldRef}
           startTime={item.startTime}
-          endTime={timeEndTime}
+          endTime={item.endTime}
           showEndTime
           dimmed={isDone}
           onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
@@ -426,26 +233,7 @@ export default function ItemRow({
         </div>{/* end left group */}
 
         {/* Text block — full-width click target so empty items are focusable */}
-        <div
-          className="flex-1 min-w-0 min-h-5 cursor-text"
-          onPointerDown={e => {
-            e.stopPropagation()
-            // Shift/Ctrl/Cmd-click while editing another item — select instead of edit.
-            // Handled at pointerdown (before the editing input blurs); preventDefault
-            // keeps focus (and the edit) on the anchor item.
-            const anchorId = focusedItemIdRef.current
-            if (e.button === 0 && (e.shiftKey || e.ctrlKey || e.metaKey) && anchorId && anchorId !== item.id) {
-              e.preventDefault()
-              modifierSelectRef.current = true
-              onModifierSelect(anchorId, item.id, e.shiftKey ? 'range' : 'pair')
-            }
-          }}
-          onClick={e => {
-            e.stopPropagation()
-            if (modifierSelectRef.current) { modifierSelectRef.current = false; return }
-            if (!isEditing) startEditing()
-          }}
-        >
+        <div className="flex-1 min-w-0 min-h-5 cursor-text" {...textClickProps}>
           <div className="flex items-baseline gap-1 min-w-0 flex-wrap">
             {item.priority > 0 && (
               <span
@@ -462,29 +250,7 @@ export default function ItemRow({
                 defaultValue={item.text}
                 onBlur={commitEdit}
                 onKeyDown={handleKeyDown}
-                onChange={e => {
-                  const { stripped, newType, markDone, markUndone, markDoing } = stripPrefix(e.target.value)
-                  if (newType !== null) {
-                    if (newType !== item.type) onConvertType(item.id, newType)
-                    if (markDone && item.state !== 'done') onToggleDone(item.id)
-                    if (markUndone && item.state === 'done') onToggleDone(item.id)
-                    if (markDoing && item.state !== 'doing') onSetItemState(item.id, 'doing')
-                    // Save text immediately — a type change can remount this component
-                    // (e.g. task→block), losing unsaved input text before onBlur fires.
-                    if (stripped !== item.text) onEdit(item.id, stripped)
-                    e.target.value = stripped
-                  }
-                  const pp = extractPriorityPrefix(e.target.value)
-                  if (pp) {
-                    onSetPriority(item.id, pp.priority)
-                    e.target.value = pp.rest
-                  }
-                  const tp = extractTimePrefixFromInput(e.target.value)
-                  if (tp) {
-                    onSetItemTime(item.id, { start: tp.startTime, end: tp.endTime })
-                    e.target.value = tp.rest
-                  }
-                }}
+                onChange={handleChange}
                 onPointerDown={e => e.stopPropagation()}
                 className={`flex-1 min-w-0 text-sm leading-5 bg-transparent border-b border-indigo-400 outline-none ${item.type === 'note' ? 'text-slate-400' : 'text-slate-800'}`}
               />

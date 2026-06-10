@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState } from 'react'
 import type { DraggableSyntheticListeners, DraggableAttributes } from '@dnd-kit/core'
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -6,9 +6,10 @@ import type { CalendarItem } from '../types'
 import CalendarItemComponent from './CalendarItem'
 import SplitDropZone from './SplitDropZone'
 import { useItemCallbacks } from '../context/ItemCallbacks'
-import { timeToMinutes, PAST_STRIPES, stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix } from '../utils'
+import { useInlineItemEditing } from '../hooks/useInlineItemEditing'
+import { timeToMinutes, PAST_STRIPES } from '../utils'
 import { LINE_WIDTH, BULLET_SIZE, MENU_COL_WIDTH, ICON_AREA_W, ITEM_GAP } from './DurationLine'
-import TimeField, { type TimeFieldHandle } from './TimeField'
+import TimeField from './TimeField'
 import ItemMenu from './ItemMenu'
 import RescheduleModal from './RescheduleModal'
 import CategoryText from './CategoryText'
@@ -27,34 +28,29 @@ interface Props {
 export default function BlockItem({ item, listeners, attributes, todayMinutes, area = 'day' }: Props) {
   const {
     overItemId,
-    focusedItemId, focusedItemIdRef, onFocusItem, onEdit, onConvertType, onCreateAfter, onDeleteItem,
-    onToggleDone, onSetItemState, onToggleExpanded, onSetPriority, onClearItemTime,
-    onIndentItem, onDedentItem, onMoveItemSibling, onSetItemTime,
-    flatDayOrder, categories,
-    selectedItemIds, onToggleSelected, onModifierSelect,
+    focusedItemId, onFocusItem, onCreateAfter,
+    onToggleDone, onSetItemState, onToggleExpanded, onClearItemTime, onSetItemTime,
+    categories,
+    selectedItemIds, onToggleSelected,
   } = useItemCallbacks()
 
   const isEditing = focusedItemId === item.id
+  const {
+    inputRef, timeFieldRef,
+    wantsToEditTime, setWantsToEditTime, returnFocusToText,
+    commitEdit, handleKeyDown, handleChange, textClickProps,
+  } = useInlineItemEditing({
+    item, parentId: null, area, isEditing,
+    onEditingChange: editing => onFocusItem(editing ? item.id : null),
+  })
   const isDone = item.state === 'done'
   const isDoing = item.state === 'doing'
   const selectMode = selectedItemIds.size > 0
   const isSelected = selectedItemIds.has(item.id)
   // Right-click / middle-click on the accent line (the block's bullet) toggles in-progress.
   const toggleDoing = () => onSetItemState(item.id, isDoing ? 'todo' : 'doing')
-  // Set when a modifier-click was consumed as a selection at pointerdown, so the following
-  // click doesn't also enter edit mode (mirrors ItemRow).
-  const modifierSelectRef = useRef(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [rescheduleOpen, setRescheduleOpen] = useState(false)
-  const [wantsToEditTime, setWantsToEditTime] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
-  const timeFieldRef = useRef<TimeFieldHandle>(null)
-  const isMovingRef = useRef(false)
-  useEffect(() => { isMovingRef.current = false })
-
-  useEffect(() => {
-    if (isEditing) inputRef.current?.focus()
-  }, [isEditing])
 
   const color = item.blockColor ?? '#94a3b8'
 
@@ -64,7 +60,6 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
     && todayMinutes >= blockStart && todayMinutes < blockEnd
   const isPast = todayMinutes !== null && blockEnd !== null && blockEnd <= todayMinutes
 
-
   const { isOver: isBlockOver, setNodeRef: setBlockRef } = useDroppable({
     id: `block-${item.id}`,
     data: { type: 'block', blockId: item.id },
@@ -72,131 +67,6 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
 
   const accentColor = isSelected ? '#6366f1' : (isPast || isDone) ? '#cbd5e1' : color
   const textColor = (isPast || isDone) ? '#94a3b8' : color
-
-  function focusTimeField() {
-    if (item.startTime) timeFieldRef.current?.enterEditMode()
-    else setWantsToEditTime(true)
-  }
-
-  function returnFocusToTitle() {
-    // Focusing the time field may have exited edit mode and unmounted the title input;
-    // re-enter editing via the store when that happened, else just refocus it.
-    if (inputRef.current) inputRef.current.focus()
-    else onFocusItem(item.id)
-  }
-
-  function saveCurrentEdit() {
-    const raw = inputRef.current?.value.trim() ?? ''
-    const { stripped, newType } = stripPrefix(raw)
-    if (stripped && stripped !== item.text) onEdit(item.id, stripped)
-    if (newType && newType !== item.type) onConvertType(item.id, newType)
-  }
-
-  function commitEdit() {
-    saveCurrentEdit()
-    if (focusedItemIdRef.current === item.id && !isMovingRef.current) onFocusItem(null)
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    // Right at end of title — navigate to the (right-aligned) time field
-    if (
-      e.key === 'ArrowRight' && !e.metaKey && inputRef.current &&
-      inputRef.current.selectionStart === inputRef.current.value.length &&
-      inputRef.current.selectionEnd === inputRef.current.value.length
-    ) {
-      e.preventDefault()
-      focusTimeField()
-      return
-    }
-
-    // Cmd+Enter — toggle done
-    if (e.key === 'Enter' && e.metaKey) {
-      e.preventDefault()
-      onToggleDone(item.id)
-      return
-    }
-
-    // Tab — indent / dedent
-    if (e.key === 'Tab') {
-      e.preventDefault()
-      commitEdit()
-      if (e.shiftKey) onDedentItem(item.id)
-      else onIndentItem(item.id)
-      onFocusItem(item.id)
-      return
-    }
-
-    // "> " / "< " at line start — indent / dedent (the prefix char is consumed, not typed)
-    if (
-      e.key === ' ' && !e.metaKey &&
-      inputRef.current?.selectionStart === 1 && inputRef.current?.selectionEnd === 1 &&
-      (inputRef.current.value[0] === '>' || inputRef.current.value[0] === '<')
-    ) {
-      e.preventDefault()
-      const indent = inputRef.current.value[0] === '>'
-      inputRef.current.value = inputRef.current.value.slice(1) // drop the prefix char
-      commitEdit()
-      if (indent) onIndentItem(item.id)
-      else onDedentItem(item.id)
-      onFocusItem(item.id)
-      return
-    }
-
-    // Backspace on an empty block — delete it and focus the item above (mirrors ItemRow)
-    if (e.key === 'Backspace' && !e.metaKey && inputRef.current?.value === '') {
-      e.preventDefault()
-      const idx = flatDayOrder.indexOf(item.id)
-      const prevId = idx > 0 ? flatDayOrder[idx - 1] : null
-      onDeleteItem(item.id)
-      onFocusItem(prevId)
-      return
-    }
-
-    // Cmd+Delete / Cmd+Backspace — delete block, focus item above
-    if ((e.key === 'Delete' || e.key === 'Backspace') && e.metaKey) {
-      e.preventDefault()
-      const idx = flatDayOrder.indexOf(item.id)
-      const prevId = idx > 0 ? flatDayOrder[idx - 1] : null
-      onDeleteItem(item.id)
-      onFocusItem(prevId)
-      return
-    }
-
-    // Enter — create a new task as the last child of this block (first if empty)
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      saveCurrentEdit()
-      const lastChild = item.children[item.children.length - 1]
-      // afterId === item.id signals "prepend / first child" to createItem
-      const newId = onCreateAfter(lastChild?.id ?? item.id, item.id, '')
-      onFocusItem(newId)
-      return
-    }
-
-    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.metaKey && e.shiftKey) {
-      e.preventDefault()
-      isMovingRef.current = true
-      onMoveItemSibling(item.id, e.key === 'ArrowUp' ? 'up' : 'down')
-      onFocusItem(item.id)
-      return
-    }
-
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      commitEdit()
-      return
-    }
-
-    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-      e.preventDefault()
-      commitEdit()
-      const idx = flatDayOrder.indexOf(item.id)
-      if (idx === -1) return
-      const next = e.key === 'ArrowUp' ? idx - 1 : idx + 1
-      if (next >= 0 && next < flatDayOrder.length) onFocusItem(flatDayOrder[next])
-      return
-    }
-  }
 
   return (
     <div
@@ -317,24 +187,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                 {priorityLabel[item.priority]}
               </span>
             )}
-            <div
-              className="flex-1 min-w-0 min-h-5 cursor-text"
-              onPointerDown={e => {
-                e.stopPropagation()
-                // Shift/Ctrl/Cmd-click while editing another item — select instead of edit.
-                const anchorId = focusedItemIdRef.current
-                if (e.button === 0 && (e.shiftKey || e.ctrlKey || e.metaKey) && anchorId && anchorId !== item.id) {
-                  e.preventDefault()
-                  modifierSelectRef.current = true
-                  onModifierSelect(anchorId, item.id, e.shiftKey ? 'range' : 'pair')
-                }
-              }}
-              onClick={e => {
-                e.stopPropagation()
-                if (modifierSelectRef.current) { modifierSelectRef.current = false; return }
-                onFocusItem(item.id)
-              }}
-            >
+            <div className="flex-1 min-w-0 min-h-5 cursor-text" {...textClickProps}>
               {isEditing ? (
                 <input
                   ref={inputRef}
@@ -342,23 +195,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                   defaultValue={item.text}
                   onBlur={commitEdit}
                   onKeyDown={handleKeyDown}
-                  onChange={e => {
-                    const { stripped, newType } = stripPrefix(e.target.value)
-                    if (newType !== null) {
-                      if (newType !== item.type) onConvertType(item.id, newType)
-                      e.target.value = stripped
-                    }
-                    const pp = extractPriorityPrefix(e.target.value)
-                    if (pp) {
-                      onSetPriority(item.id, pp.priority)
-                      e.target.value = pp.rest
-                    }
-                    const tp = extractTimePrefixFromInput(e.target.value)
-                    if (tp) {
-                      onSetItemTime(item.id, { start: tp.startTime, end: tp.endTime })
-                      e.target.value = tp.rest
-                    }
-                  }}
+                  onChange={handleChange}
                   onPointerDown={e => e.stopPropagation()}
                   className="w-full text-xs font-bold tracking-wider uppercase bg-transparent border-b outline-none leading-5"
                   style={{ color: textColor, borderBottomColor: `${textColor}60` }}
@@ -385,7 +222,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                 dimmed={isPast || isDone}
                 onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
                 onClear={() => onClearItemTime(item.id)}
-                onNavigateBack={returnFocusToTitle}
+                onNavigateBack={returnFocusToText}
               />
             ) : wantsToEditTime ? (
               <TimeField
@@ -394,7 +231,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                 initiallyEditing
                 dimmed={isPast || isDone}
                 onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
-                onNavigateBack={() => { setWantsToEditTime(false); returnFocusToTitle() }}
+                onNavigateBack={() => { setWantsToEditTime(false); returnFocusToText() }}
                 onEditingChange={editing => { if (!editing) setWantsToEditTime(false) }}
               />
             ) : (
