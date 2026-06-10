@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import ItemRow from './ItemRow'
 import type { CalendarItem } from '../types'
 import { ItemCallbacksContext, type ItemCallbacksContextValue } from '../context/ItemCallbacks'
-import { formatTimeCompact, type CategoryConfig } from '../utils'
+import { formatTimeCompact, todayISO, type CategoryConfig } from '../utils'
 
 const item: CalendarItem = {
   id: 'x', type: 'task', text: 'Hello', children: [], state: 'todo', priority: 0, expanded: false,
@@ -296,6 +296,51 @@ describe('ItemRow ArrowRight-at-end opens the time field', () => {
     input.setSelectionRange(2, 2)
     fireEvent.keyDown(input, { key: 'ArrowRight' })
     expect(screen.getAllByRole('textbox')).toHaveLength(1)
+  })
+})
+
+describe('ItemRow right-edge quick actions (move / re-schedule)', () => {
+  function renderRow(area: 'day' | 'holding') {
+    const onMoveToHolding = vi.fn()
+    const onReschedule = vi.fn()
+    const ctx = {
+      focusedItemIdRef: { current: null },
+      focusCursorAtRef: { current: null },
+      flatDayOrder: [],
+      flatHoldingOrder: [],
+      selectedItemIds: new Set<string>(),
+      onMoveToHolding,
+      onReschedule,
+      categories: [],
+    } as unknown as ItemCallbacksContextValue
+    render(
+      <ItemCallbacksContext.Provider value={ctx}>
+        <ItemRow item={item} lineColor="#94a3b8" isDone={false} listeners={undefined}
+          attributes={{} as never} isEditing={false} onEditingChange={vi.fn()}
+          area={area} showTimeGutter={area === 'day'} />
+      </ItemCallbacksContext.Provider>,
+    )
+    return { onMoveToHolding, onReschedule }
+  }
+
+  it('day item: "Move to Inbox" sends the item to holding', () => {
+    const { onMoveToHolding, onReschedule } = renderRow('day')
+    fireEvent.click(screen.getByTitle('Move to Inbox'))
+    expect(onMoveToHolding).toHaveBeenCalledWith('x')
+    expect(onReschedule).not.toHaveBeenCalled()
+  })
+
+  it('Inbox item: "Move to Today" re-schedules onto today (gutter-less row)', () => {
+    const { onMoveToHolding, onReschedule } = renderRow('holding')
+    fireEvent.click(screen.getByTitle('Move to Today'))
+    expect(onReschedule).toHaveBeenCalledWith('x', todayISO())
+    expect(onMoveToHolding).not.toHaveBeenCalled()
+  })
+
+  it('"Re-schedule" opens the re-schedule modal', () => {
+    renderRow('day')
+    fireEvent.click(screen.getByTitle('Re-schedule'))
+    expect(screen.getByRole('heading', { name: 'Re-schedule' })).toBeInTheDocument()
   })
 })
 

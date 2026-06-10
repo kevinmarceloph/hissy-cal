@@ -12,6 +12,7 @@ import { LINE_WIDTH, BULLET_SIZE, MENU_COL_WIDTH, ICON_AREA_W, ITEM_GAP } from '
 import TimeField from './TimeField'
 import ItemMenu from './ItemMenu'
 import RescheduleModal from './RescheduleModal'
+import RowQuickActions from './RowQuickActions'
 import CategoryText from './CategoryText'
 
 const priorityLabel: Record<number, string> = { 0: '', 1: '!', 2: '!!', 3: '!!!' }
@@ -211,7 +212,8 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
             </div>
           </div>
 
-          {/* Time — start–end range pinned to the right edge of the block header */}
+          {/* Quick actions + time — pinned to the right edge of the block header */}
+          <RowQuickActions item={item} area={area} onReschedule={() => setRescheduleOpen(true)} />
           <div className="flex-shrink-0 flex items-center justify-end">
             {item.startTime ? (
               <TimeField

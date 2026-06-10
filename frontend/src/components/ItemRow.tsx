@@ -6,6 +6,7 @@ import { useItemCallbacks } from '../context/ItemCallbacks'
 import { useInlineItemEditing } from '../hooks/useInlineItemEditing'
 import TimeField from './TimeField'
 import ItemMenu from './ItemMenu'
+import RowQuickActions from './RowQuickActions'
 import RescheduleModal from './RescheduleModal'
 import CategoryText from './CategoryText'
 
@@ -262,7 +263,8 @@ export default function ItemRow({
           </div>
         </div>
 
-        {/* Time — pinned to the right edge of the row */}
+        {/* Quick actions + time — pinned to the right edge of the row */}
+        <RowQuickActions item={item} area={area} onReschedule={() => setRescheduleOpen(true)} />
         {showTimeGutter && timeCluster}
       </div>
     </div>

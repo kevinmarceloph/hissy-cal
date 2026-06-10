@@ -20,6 +20,12 @@ export function minutesToTime(minutes: number): string {
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 }
 
+// Today as a local-time ISO date (YYYY-MM-DD) — not toISOString(), which shifts days in non-UTC zones.
+export function todayISO(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export const PAST_STRIPES: React.CSSProperties = {
   background: 'var(--past-stripes)',
   backgroundAttachment: 'fixed',

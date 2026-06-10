@@ -527,6 +527,8 @@ Items in this section are ideas noted during development — not yet planned for
 
 7. **Rethink SplitDropZone.** Another dedicated drag-and-drop phase to replace/unify `SplitDropZone` with our own coherent design language around drop targets.
 
+8. **Combine the Times and Re-schedule controls.** The row's right edge now has both a time cluster (clock button / time range) and a Re-schedule quick-action button (calendar icon, opens `RescheduleModal`). These could merge into a single control covering both "when today" (time) and "which day / band" (re-schedule) — one affordance instead of two.
+
 8. **Better interface to edit item's start/end dates.** Current `TimeField` is functional but could be improved — scope in a dedicated editing phase.
 
 9. **Are user-configurable Day Divisions versioned?** Any edits to division config should not retroactively affect previous dates. Decide whether division configs are per-day snapshots or global with a history.

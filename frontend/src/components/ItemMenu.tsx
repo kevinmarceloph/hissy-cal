@@ -1,5 +1,6 @@
 import { useRef, useEffect } from 'react'
 import type { CalendarItem, ItemState, ItemType } from '../types'
+import { todayISO } from '../utils'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 
 interface Props {
@@ -20,11 +21,6 @@ const STATE_OPTIONS: { state: ItemState; bullet: string; label: string }[] = [
   { state: 'doing', bullet: '◑', label: 'Doing' },
   { state: 'done',  bullet: '✓', label: 'Done'  },
 ]
-
-function todayISO(): string {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
 
 export default function ItemMenu({ item, area, onClose, onReschedule }: Props) {
   const {

@@ -187,24 +187,26 @@ Committing an empty value in the time field (e.g. `←` into the field, delete t
 - **Test type:** Store — `moveItemSibling` same-band + holding + child swap (store.test); cross-band order covered under UC-12
 
 ### UC-18: Re-schedule an item (item menu)
-The item menu's "Re-schedule…" row opens a modal that moves the item (from any day or holding) onto a target date and optional division.
+The item menu's "Re-schedule…" row — or the calendar quick-action button at the row's right edge — opens a modal that moves the item (from any day or holding) onto a target date and optional division.
 
 **Acceptance criteria:**
+- The hover-revealed calendar button (`RowQuickActions`, beside the time cluster) opens the same modal, on both surfaces (`ItemRow` and `BlockItem`) and in both areas (day and Inbox)
 - Top section lists today's configured divisions in order; clicking one moves the item to **today** in that band and closes the modal
 - Past divisions (window ended) show the diagonal stripe overlay; the current division is ringed
 - Bottom section: a month-grid calendar and a free-text date field stay in sync (calendar click fills the field; typing `YYYY-MM-DD` or any `Date`-parseable string moves the calendar); an optional division `<select>` defaults to "No division (Anytime)"; the confirm button re-schedules to the chosen date + division
 - `rescheduleItem` extracts the item from wherever it lives and appends it to `days[date]`, setting `division` (or clearing it when none chosen) and **preserving `startTime`**
 - Modal is portaled to `<body>`; its open state lives on the parent row so it survives the menu closing
-- **Test type:** Store — `rescheduleItem` (cross-day + division, division-cleared, from-holding) in `store.test`; manual/E2E for the modal UI (verified: past-band striping, calendar/text sync, both confirm paths)
+- **Test type:** Store — `rescheduleItem` (cross-day + division, division-cleared, from-holding) in `store.test`; Component — `ItemRow.test.tsx` asserts the quick-action button opens the modal; manual/E2E for the modal UI (verified: past-band striping, calendar/text sync, both confirm paths)
 
-### UC-19: Move to Inbox / Move to Today (item menu)
-A single, area-dependent menu row (above "Re-schedule…") is the one-click counterpart to dragging an item between the day and the Inbox.
+### UC-19: Move to Inbox / Move to Today (item menu + row quick action)
+A single, area-dependent menu row (above "Re-schedule…") — mirrored by a hover-revealed tray button at the row's right edge (`RowQuickActions`) — is the one-click counterpart to dragging an item between the day and the Inbox.
 
 **Acceptance criteria:**
 - A **scheduled** item (in a day) shows **Move to Inbox**; clicking it runs `moveItemToHolding`, which clears `startTime` and `division` and appends the item to `holdingItems`. "Move to Today" is not shown.
 - An **Inbox** item (in holding) shows **Move to Today**; clicking it runs `rescheduleItem(id, todayISO())` with no division, landing the item in today's "Anytime" band (preserving `startTime`). "Move to Inbox" is not shown.
 - The action mirrors on both surfaces (`ItemRow` and `BlockItem`); `area` is propagated through `CalendarItem` so nested items report their true location.
-- **Test type:** Component — `ItemMenu.test.tsx` asserts the correct label per `area` and that the right callback fires with today's ISO date; the underlying `moveItemToHolding` / `rescheduleItem` actions are covered in `store.test`.
+- The right-edge tray button performs the same area-dependent action for that single item (it never consumes a multi-selection; the menu row handles bulk moves).
+- **Test type:** Component — `ItemMenu.test.tsx` asserts the correct label per `area` and that the right callback fires with today's ISO date; `ItemRow.test.tsx` asserts the same for the quick-action button; the underlying `moveItemToHolding` / `rescheduleItem` actions are covered in `store.test`.
 
 ### UC-20: Delete an item (item menu)
 The item menu's bottom row (red, below a divider) deletes the item immediately, with no confirmation — the one-click counterpart to the keyboard `Cmd+Delete`.
