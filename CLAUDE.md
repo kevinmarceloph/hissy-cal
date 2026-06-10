@@ -18,7 +18,16 @@ The Django backend lives in `backend/` (Phase 9). It's optional for frontend wor
 
 Deployed live at **https://hissycal.onrender.com** — Render single service (Django serves the built SPA + `/api` + Postgres), service `srv-d8d3edcm0tmc73dgj37g`, **auto-deploys on push to `main`**. Config in [`render.yaml`](render.yaml); full guide in [DEPLOY.md](DEPLOY.md).
 
-- Manage via [`scripts/render.sh`](scripts/render.sh): `status` / `deploy` / `logs` / `token` / `url` / `env`. `RENDER_API_KEY` is in `~/.zshenv`, so it's already in the env (no sourcing needed).
+- Manage with the official **Render CLI** (`render`, installed via Homebrew). Auth is a one-time `render login` (device flow); the active workspace is **K's workspace** (`tea-d8d3cte8bjmc739o3clg`). **Always pass `-o text` (or `json`) and `--confirm`** — bare commands panic without a TTY (they default to interactive mode).
+  - **Deploy status:** `render deploys list srv-d8d3edcm0tmc73dgj37g -o text --confirm | head`
+  - **Watch the in-flight deploy until it goes live** (push to `main` auto-triggers the deploy; this polls it):
+    ```sh
+    while :; do s=$(render deploys list srv-d8d3edcm0tmc73dgj37g -o json --confirm \
+      | python3 -c "import sys,json;print(json.load(sys.stdin)[0]['status'])"); echo "$s"; \
+      [ "$s" = live ] && break; case "$s" in *failed|canceled|deactivated) break;; esac; sleep 10; done
+    ```
+  - **Logs:** `render logs -r srv-d8d3edcm0tmc73dgj37g --limit 100 -o text --confirm`
+  - **Manual deploy + wait** (rarely needed — normally just push to `main`): `render deploys create srv-d8d3edcm0tmc73dgj37g --wait --confirm -o text`. Inspecting/setting service env vars is dashboard- or raw-API-only (`https://api.render.com/v1/`).
 - The render build uses `npm install` (not `npm ci`) to tolerate transitive optional-dep lock drift.
 
 ## Architecture

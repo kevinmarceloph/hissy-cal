@@ -84,11 +84,12 @@ Enter creates a new sibling below. Backspace on empty item deletes it. Backspace
 - Enter at end of text: new empty item inserted below, focus moves to it; the original item keeps its children
 - Enter mid-text: text splits at cursor; suffix becomes new item's text; cursor lands at position 0 of the new item. The original item's **children move down to the new item** (suffix text and children stay together); the original (prefix) item is left childless
 - Enter at position 0 of a non-empty item: a new empty sibling is inserted *above* it (`createBefore`); the current item keeps its full text **and its children** and is pushed down; focus moves to the new empty item
+- Enter at position 0 commits any typed-but-unsaved input text to the store *before* inserting the sibling above — moving focus unmounts the input before `onBlur` can read it, so without the eager commit a freshly typed (never-committed) item would lose its text entirely (both items end up blank)
 - Backspace on empty item: item removed, focus moves to previous item
 - Backspace at position 0 of non-empty item: current item's text appended to previous item, **the current item's children carried up to the previous item** (appended after any it already has), current item removed, focus lands at the join point in the previous item — the exact inverse of a mid-text split (split pushes children down; Backspace combines them back up)
 - Backspace at position 0 is a no-op if there is no previous item (first item in list)
 - Cmd+Delete / Cmd+Backspace: always deletes regardless of content, focus moves to previous item
-- **Test type:** Store unit tests — `mergeIntoPrev` for merge incl. the children-carry-up undo case (see `mergeIntoPrev` › `carries the merged item's children up to the previous item`), `createBefore` for Enter-at-start, and `createItem(..., inheritChildren)` for the mid-text split child-move (see `createItem` › `moves children to the new item below when splitting`); component test for the raw key handling is planned (no `ItemRow.test.tsx` yet)
+- **Test type:** Store unit tests — `mergeIntoPrev` for merge incl. the children-carry-up undo case (see `mergeIntoPrev` › `carries the merged item's children up to the previous item`), `createBefore` for Enter-at-start, and `createItem(..., inheritChildren)` for the mid-text split child-move (see `createItem` › `moves children to the new item below when splitting`); component tests in `ItemRow.test.tsx` › `ItemRow Enter at start of text` for the eager text commit on Enter-at-position-0
 
 ### UC-10: Toggle done
 Cmd+Enter or click bullet marks item done. Click again resets to todo.
@@ -162,7 +163,8 @@ Optional server persistence (`VITE_API_URL`) + moving a day's items between inst
 - **Export day** downloads `{ hissycalDayTemplate: 1, items }` for the selected day (holding excluded); **Import day** appends a file's items to the *current* day with regenerated UUID ids (no collisions, even if the file reuses an existing id)
 - Invalid/foreign import files are rejected (`parseDayTemplate`), not applied
 - With `VITE_API_URL` set: app hydrates from `GET /api/state` on mount (selectedDate reset to today), debounce-PUTs changes once hydrated, never PUTs before the initial GET resolves, and falls back to the localStorage cache when offline; a null GET stays empty (no `sampleData`)
-- The synced payload is content-only: toggling `expanded` or changing day does **not** PUT; local `expanded` is re-applied on hydrate
+- The synced payload is content + a `settings` block, not view-state: toggling `expanded` or changing day does **not** PUT; local `expanded` is re-applied on hydrate
+- **Settings sync (Phase 11-B):** the PUT body carries `settings: { divisions, categories, dayStartHour }`; hydrating a document whose `settings` is set adopts it into `useSettings`/the prefs blob without an echo PUT; a settings change fires a PUT; a server blob **without** `settings` (pre-11-B) keeps local settings and pushes them up on the next PUT. Theme is **not** included (stays device-local)
 - Backend: `GET/PUT /api/state` requires a valid `API_TOKEN` (401 otherwise) and round-trips the blob
 - **Conflict detection (optimistic concurrency):** a PUT whose `base_updated_at` matches the stored row succeeds; a stale base (another device wrote in between) — or a missing base when a row already exists — returns `409` with the current server `{ data, updated_at }`; `force: true` overwrites regardless. The client tracks the last-seen `updated_at`, sends it as the base, and on `409` pauses auto-save and surfaces a **Load latest / Keep mine** banner — *Load latest* adopts the server copy (discarding local edits), *Keep mine* force-PUTs local state. This prevents the silent cross-device clobber (edit desktop → edit stale mobile tab → mobile stomps desktop)
 - Single-service: `GET /` serves the SPA, hashed assets under `/static/`, all on one origin
@@ -236,16 +238,14 @@ Select several items (menu "Select multiple" + bullet toggles, or Shift/Ctrl-cli
 - The ⋯ menu button renders on gutter-less rows (the Inbox) so the action is reachable there.
 - **Test type:** Store unit tests (`moveItemsToHolding`, `rescheduleItems`), utils (`rangeBetween`), component (`ItemMenu.test.tsx` labels/visibility/routing, `ItemRow.test.tsx` bullet mode + modifier-click); browser-verified end-to-end.
 
-### UC-22: First letter of a new item is auto-capitalized
-On iOS Safari, pressing `Enter` to create a new item leaves the keyboard lowercase (it doesn't auto-capitalize a programmatically focused new field). Rather than coax the keyboard (no DOM trick works — see below), the first letter of the typed text is capitalized in JS, so the *result* matches what auto-capitalization would produce.
+### UC-22: iOS keyboard auto-capitalization on new items (known limitation, not fixed)
+On iOS Safari, pressing `Enter` to create a new item leaves the keyboard lowercase — it doesn't auto-capitalize a programmatically focused new field. This is **intentionally not worked around**, because it can't be: WebKit only re-evaluates the keyboard shift state on a *real* keystroke.
 
 **Acceptance criteria:**
-- `autoCapitalizeFirst(prev, next)` uppercases the first letter only on the empty→non-empty transition: `('', 'hello') → 'Hello'`, but `('I', 'iPhone') → 'iPhone'` and `('Hello', 'hello world') → 'hello world'`. Only lowercase letters are touched — leading prefixes (`- `, `3pm `), digits, and already-capital text pass through.
-- Applied in the `onChange` of every text input: `ItemRow` and `BlockItem` header (tracking `prev` in a `prevTextRef`), and the controlled Inbox add row (using its `newText` state).
-- Remedy for a deliberately lowercase first letter (e.g. "iPhone"): type the word, then fix the first letter — it is never re-capitalized after the first character. (A single lowercase character is the one case you can't get, matching the real keyboard.)
-- Every inline editing input still declares `autoCapitalize="sentences"` so non-iOS keyboards behave natively.
-- (Rejected approaches, all confirmed not to move the iOS keyboard's shift state: toggling the `autocapitalize` attribute off→sentences mid-session; `execCommand` insert+delete; `blur()`+immediate `focus()` — iOS coalesced it to a no-op.)
-- **Test type:** Unit (`utils.test.ts` — `autoCapitalizeFirst` transitions/edge cases), component (`ItemRow.test.tsx` — first char of empty item uppercased, non-empty untouched, "iPhone" correction sticks); browser-verified in the dev preview and manually on iOS.
+- Inline editing inputs (task/note rows, block header, Inbox add row) declare `autoCapitalize="sentences"` (native behavior; non-iOS keyboards capitalize the first letter). No JS rewrites the user's text.
+- On iOS, the first letter of a brand-new item is **not** auto-capitalized; the user refreshes the shift by typing a character and deleting it, as in any web text field.
+- Rejected approaches, all confirmed not to move the iOS shift state on-device — do not re-attempt without new evidence: toggling the `autocapitalize` attribute off→sentences; `execCommand` insert+delete (programmatic type+delete); `blur()`+immediate `focus()`; and a JS first-letter uppercase in `onChange` (worked, but reverted as unwanted "magic" editing of the user's text).
+- **Test type:** None (no behavior to assert beyond the static attribute). Documented limitation; see SPEC.md → Keyboard Actions.
 
 ### UC-23: Right-aligned item times
 Each item's `startTime`/`endTime` render as a combined label pinned to the **right edge** of the row, mirroring the division header's right-aligned clock. The left column is a narrow gutter holding only the `⋯` menu.
@@ -268,7 +268,8 @@ Define categories (shortcode + name + color) in Settings; an item whose text **s
 - Matching is **case-sensitive** and exact-prefix: `hc ship it`, `HCship`, and a mid-string `do HC later` render plainly (no pill). First matching category wins.
 - The shortcode is **literal text in `item.text`** — entering edit mode shows the raw `HC ship it` in the `<input>` (no pill), and the `HC ` characters can be navigated into and deleted like any text; there is no change to `CalendarItem` and no category store action.
 - Deleting a category stops its pill from rendering but does not alter any item text.
-- **Test type:** Utils unit test (`matchCategoryPrefix` — case-sensitivity, trailing-space requirement, mid-string non-match, first-match, empty text / empty list, empty-rest); component (`SettingsPanel.test.tsx` render/edit-shortcode/reorder/add/delete; `ItemRow.test.tsx` pill on match, plain on non-match, raw shortcode in input while editing); browser-verified end-to-end.
+- **Pill contrast & preview (Phase 11-C):** the pill is a **solid `color` background** with black/white text picked by luminance (`contrastText`, threshold 0.179) — legible for any color, with pure black → white text and pure white → black text; a faint inset hairline keeps near-white/near-black pills visible on the surface. The Settings color box is the live pill preview (shows the shortcode) and clicking it opens the native color picker; item pill and preview share `categoryPillStyle` so they match.
+- **Test type:** Utils unit test (`matchCategoryPrefix`; `contrastText` black/white/light/dark; `categoryPillStyle` solid-bg + contrast text + hairline); component (`SettingsPanel.test.tsx` render/edit-shortcode/reorder/add/delete; `ItemRow.test.tsx` pill on match, plain on non-match, raw shortcode in input while editing); browser-verified end-to-end incl. black/white categories in both themes.
 
 ### UC-14: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.
@@ -308,10 +309,10 @@ Drag one Inbox item above/below another to change its order. The Inbox uses the 
 **Component tests (Vitest + @testing-library/react + @testing-library/user-event)**
 - `SettingsPanel.test.tsx` — division add/reorder/rename/recolor, time commit/revert, day-start, backdrop (exists)
 - `useSettings.test.ts` — prefs round-trip, coexistence with theme, malformed-data fallback (exists; under `hooks/`)
-- `ItemRow.test.tsx` — keyboard behavior (Enter, Backspace, Tab, Cmd+Enter, ↑/↓, inline prefixes) — **planned, not yet written**
-- `BlockItem.test.tsx` — time field editing, conflict detection — **planned, not yet written**
+- `ItemRow.test.tsx` — bullet multi-select mode, `> `/`< ` indent prefixes, modifier-click selection, right-aligned time, iOS autocapitalize, in-progress (doing) right/middle-click (exists)
+- `BlockItem.test.tsx` — accent-line bullet (left/right/middle-click, select mode), collapse hides children, priority badge, Backspace-on-empty delete (exists)
 - Target: verify DOM updates and event-driven state changes
-- *Current coverage note:* until the ItemRow/BlockItem component tests exist, keyboard behavior is verified at two lower levels — the pure parsers (`stripPrefix`, `extractPriorityPrefix`, `extractTimePrefixFromInput`, `parseTimeString`) in `utils.test.ts`, and the store actions they drive (`setPriority`, `clearItemTime`, `setItemTime`, `createItem`, `deleteItem`, `indentItem`, `dedentItem`, `moveItemSibling`, merge via `editItem`+`deleteItem`) in `store.test.ts`.
+- *Coverage note:* keyboard behavior is also verified at two lower levels — the pure parsers (`stripPrefix`, `extractPriorityPrefix`, `extractTimePrefixFromInput`, `parseTimeString`) in `utils.test.ts`, and the store actions they drive (`setPriority`, `clearItemTime`, `setItemTime`, `createItem`, `deleteItem`, `indentItem`, `dedentItem`, `moveItemSibling`, merge via `editItem`+`deleteItem`) in `store.test.ts`.
 
 **E2E tests (Playwright — future phase)**
 - Drag-and-drop flows (UC-1 through UC-6)

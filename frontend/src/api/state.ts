@@ -1,4 +1,21 @@
 import type { AppState } from '../types'
+import type { DivisionConfig, CategoryConfig } from '../utils'
+
+// User settings that sync across devices (theme is intentionally excluded — kept device-local).
+export interface SyncedSettings {
+  divisions: DivisionConfig[]
+  categories: CategoryConfig[]
+  dayStartHour: number
+}
+
+// The content-only document exchanged with the backend: item content (view-state stripped)
+// plus the synced settings block. `settings` is optional for back-compat with blobs written
+// before settings sync existed.
+export interface SyncDocument {
+  days: AppState['days']
+  holdingItems: AppState['holdingItems']
+  settings?: SyncedSettings
+}
 
 // Backend sync is opt-in: only active when VITE_API_URL is set at build time. Env is read
 // at call time (not module load) so tests can stub it. When unset, the app is local-only.
@@ -26,7 +43,7 @@ function headers(): Record<string, string> {
   return { 'Content-Type': 'application/json', Authorization: `Token ${getApiToken()}` }
 }
 
-export async function fetchState(): Promise<{ data: AppState | null; updated_at: string | null }> {
+export async function fetchState(): Promise<{ data: SyncDocument | null; updated_at: string | null }> {
   const res = await fetch(endpoint(), { headers: headers() })
   if (!res.ok) throw new Error(`fetchState failed: ${res.status}`)
   return res.json()
@@ -35,20 +52,20 @@ export async function fetchState(): Promise<{ data: AppState | null; updated_at:
 // Thrown when the server rejects a PUT because another device wrote in between.
 // Carries the current server state so the caller can offer "load latest".
 export class SaveConflictError extends Error {
-  server: { data: AppState | null; updated_at: string | null }
-  constructor(server: { data: AppState | null; updated_at: string | null }) {
+  server: { data: SyncDocument | null; updated_at: string | null }
+  constructor(server: { data: SyncDocument | null; updated_at: string | null }) {
     super('saveState conflict')
     this.name = 'SaveConflictError'
     this.server = server
   }
 }
 
-// Accepts the content-only payload (view-state stripped); see stripViewState in utils.
-// `baseUpdatedAt` is the server timestamp this client last saw — the server rejects
+// Accepts the content-only document (view-state stripped + synced settings); see stripViewState
+// in utils. `baseUpdatedAt` is the server timestamp this client last saw — the server rejects
 // (409 → SaveConflictError) if the stored row has advanced past it. `force` skips the
 // check to overwrite the server with this client's state ("keep mine").
 export async function saveState(
-  data: Omit<AppState, 'selectedDate'>,
+  data: SyncDocument,
   baseUpdatedAt: string | null,
   force = false,
 ): Promise<{ updated_at: string }> {

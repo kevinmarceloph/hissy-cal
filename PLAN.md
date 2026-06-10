@@ -184,7 +184,7 @@ Add `segments: Segment[]` to `CalendarItem`. Keep `text: string` in sync (plain 
 
 ## Phase 9 — Backend, Online Deploy & Day Export/Import *(shipped & deployed live)*
 
-> **Live:** https://hissycal.onrender.com — Render service `srv-d8d3edcm0tmc73dgj37g`, auto-deploys on push to `main`. Manage with [`scripts/render.sh`](scripts/render.sh) (needs `RENDER_API_KEY`). See [DEPLOY.md](DEPLOY.md).
+> **Live:** https://hissycal.onrender.com — Render service `srv-d8d3edcm0tmc73dgj37g`, auto-deploys on push to `main`. Manage with the **Render CLI** (`render`; `render login` once, then `render deploys list … -o text --confirm`). See [DEPLOY.md](DEPLOY.md) and [CLAUDE.md](CLAUDE.md#deployment--ops).
 
 ### Goal
 Stand up a backend and deploy online so HissyCal can be dogfooded for real (data persists server-side, reachable anywhere), and add a day export/import feature to migrate real data into the deployed app — weaning off `sampleData.ts`.
@@ -221,7 +221,7 @@ Stand up a backend and deploy online so HissyCal can be dogfooded for real (data
   - `render.yaml` blueprint: one web service (build frontend with `VITE_API_URL=/` → `pip install` → `collectstatic` → `migrate`; `gunicorn config.wsgi --chdir backend`) + free Postgres; generated `SECRET_KEY`/`API_TOKEN`, `DEBUG=false`, `ALLOWED_HOSTS=.onrender.com`, `PYTHON_VERSION=3.12`. Frontend install uses `npm install` (not `npm ci`) so a drifting transitive optional dep doesn't fail the build.
   - Vite `base` → `/static/` on build (so Django/WhiteNoise serves hashed assets); `/` in dev. Cleaned latent dead code so `npm run build` (`tsc -b`) is green.
   - *Verified in prod (via the Render API):* `GET /` serves the SPA (200, `/static/` assets); `/api/state` → 401 without token; authed PUT→GET round-trips through Postgres; prod reset to empty. Auto-deploys on every push to `main`.
-  - Render API access: `RENDER_API_KEY` env + [`scripts/render.sh`](scripts/render.sh) (`status`/`deploy`/`logs`/`token`/`url`/`env`).
+  - Render access: the official **Render CLI** (`render login`; `render deploys list`/`logs`/`deploys create --wait`, always with `-o text|json --confirm`). See [CLAUDE.md](CLAUDE.md#deployment--ops).
 
 ---
 
@@ -297,6 +297,187 @@ Phase 11 complete — see TESTING.md UC-24.
 
 ---
 
+## Phase 11-B — Sync settings across devices *(shipped)*
+
+### Goal
+Make the Settings panel config (**divisions, categories, day-start hour**) sync across devices
+like item content. Previously these lived only in the device-local prefs blob, so categories set
+on a laptop never reached the phone. **Theme stays device-local** (dark on phone / light on desktop).
+
+### Decisions
+- **Frontend-only.** The backend stores the synced blob as an opaque `JSONField` and the
+  optimistic-concurrency guard only inspects `updated_at`, so folding a `settings` block into the
+  document needs **no DB migration and no API change**.
+- **Settings ride inside the existing document.** `SyncDocument = { days, holdingItems, settings? }`
+  (`api/state.ts`). `settings` is optional for back-compat: a pre-11-B server blob has none → the
+  client keeps local settings and pushes them up on the next PUT (no data loss).
+- **Bridge the two hooks by passing settings into the store.** `App.tsx` holds the single
+  `useSettings()` instance and passes it to `useCalendarStore(settings)` — which reads
+  divisions/categories/dayStartHour for the PUT payload, watches them to fire the debounced PUT, and
+  applies incoming server settings via the setters (read through a ref so `applyServerData` stays
+  stable). This also removed the store's redundant second `useSettings()` instance.
+- **Conflict model unchanged** — settings live in the same blob, so a settings edit participates in
+  the existing 409 "Load latest / Keep mine" flow.
+
+### Implementation
+- `api/state.ts` — `SyncedSettings` + `SyncDocument` types; `fetchState`/`saveState`/`SaveConflictError` retyped.
+- `store.ts` — `useCalendarStore(settings)`, `payloadOf(state)` helper, `settingsRef`/`settersRef`,
+  PUT effect watches `[state, divisions, categories, dayStartHour]`, `applyServerData` adopts server
+  settings + migration-aware `lastSyncedRef`. Split the localStorage-cache and PUT effects; the PUT
+  effect now clears its debounce timer on unmount.
+- `App.tsx` — call `useSettings()` first, pass it to `useCalendarStore(settings)`.
+
+### Verification
+1. `npm run test:run` (258 passing) + `npm run build` — green. New `store.test.ts` cases: PUT body
+   includes the `settings` block; mount adopts server settings into the prefs blob; no echo PUT after
+   adopting; a settings-less server blob keeps local settings and pushes them up; a settings change fires a PUT.
+2. Backend isn't wired into the local preview (`VITE_API_URL` unset), so sync is covered by store unit
+   tests; browser sanity-checked that the Settings panel + categories still work after the App/store refactor.
+3. Manual cross-device check against the live deploy: set a category/division/day-start on one device,
+   confirm a PUT fires, load a second device with the same token → the config appears.
+
+Phase 11-B complete — see TESTING.md UC-13 (extended) / UC-24.
+
+---
+
+## Phase 11-C — Category pill contrast & preview swatch *(shipped)*
+
+### Goal
+Make category pills legible for **any** color (the original tint-bg + colored-text style broke
+for near-black/near-white) and turn the Settings color box into a true WYSIWYG preview.
+
+### Decisions
+- **Solid pill + luminance-picked text.** Replaced the `divisionBg(color)` tint + colored-text pill
+  with a **solid `color` background** and black/white text chosen by WCAG relative luminance
+  (`contrastText`, threshold 0.179) — general contrast that handles black→white / white→black as
+  natural cases rather than special-casing extremes. A faint inset hairline (text color @ ~20%) keeps
+  near-white pills visible on light surfaces and near-black on dark. One helper `categoryPillStyle(color)`
+  drives both the item pill and the Settings swatch, so they can't drift.
+- **Settings color box → live preview.** The category color "swatch" now *is* the pill (showing the
+  shortcode); a transparent `<input type="color">` overlays it so clicking still opens the native picker.
+  Divisions keep their plain swatch (no shortcode).
+
+### Implementation
+- `utils.ts` — `contrastText(hex)` + `categoryPillStyle(color)`.
+- `CategoryText.tsx` — use `categoryPillStyle` (dropped `divisionBg`).
+- `SettingsPanel.tsx` — category rows render the preview pill + transparent color input overlay.
+
+### Verification
+1. `npm run test:run` (280 passing) + `npm run build` — green. New `utils.test.ts`: `contrastText`
+   (black→white, white→black, light/dark colors, `#`-less input) and `categoryPillStyle` (solid bg +
+   contrast text + hairline).
+2. Browser-verified with the user's real category set (incl. black `IGS`, white `IG1`): all pills legible
+   on items **and** in the Settings preview, in both Default and Dark themes; clicking a swatch opens the picker.
+
+Phase 11-C complete — see TESTING.md UC-24.
+
+---
+
+## Phase 12 — Block Parity & Renderer Unification *(in progress)*
+
+### Goal
+Bring `block` to full behavioral parity with `task`/`note`, then collapse the two leaf
+renderers (`ItemRow` + `BlockItem`) into a single one so item *type* drives a handful of
+explicit branches rather than two parallel components. End state: a block is just "a row
+whose bullet is a full-height accent line."
+
+> Drag-and-drop unification moved to **Phase 13** — it's an `App.tsx`/`store` rework (not a
+> renderer merge) and is bundled with broader, non-block DND fixes.
+
+### Shipped — three-state completion + behavior parity (2026-06-10)
+- **In-progress (`doing`) state** for all item types (the `ItemState` `'doing'` value was in the
+  type but unused). Set via right-/middle-click the bullet, the item-menu state picker
+  (Todo / Doing / Done, replacing Complete/Uncomplete), or the `[.] ` prefix. New store action
+  `setItemState(id, state)`; `toggleDone` still flips `done` ⇄ `todo` only. Task checkbox shows a
+  dot, note dash renders as `•`. See TESTING.md UC-10b.
+- **Block parity** — the block's **vertical accent line is now its bullet**: left-click = done,
+  right/middle-click = `doing`, select-mode = toggle selection. Blocks also gained **priority**
+  (prefix + badge), **collapse/expand** (`expanded` gates child render; `convertItemType→block`
+  forces `expanded:true`), **multi-select** (accent line + "Select multiple", now offered for
+  blocks; included in Shift-click ranges), **Backspace-on-empty delete**, and
+  **clear-time-by-empty-commit**. See TESTING.md UC-10c.
+- Deliberately *kept* different (for now): Enter adds a child (not a sibling); no Enter-at-start
+  insert-above; no Backspace-merge.
+
+### Planned — renderer merge (`ItemRow` + `BlockItem` → one renderer)
+- Extract shared inline-editing into a `useInlineItemEditing` hook (`inputRef`, `commitEdit`,
+  `handleKeyDown`, the `onChange` prefix pipeline: autocapitalize → `stripPrefix` → priority →
+  time). This is the main **drift source** — the parity-work merge conflicts (autocapitalize
+  rework, `onNavigateBack` rename, the `markDoing` line) all came from editing this logic in two
+  files at once.
+- `CalendarItem` renders children for **all** types (blocks stop rendering their own
+  `SortableContext`/child loop). The full-height accent line lives in `CalendarItem`'s wrapper for
+  blocks (it naturally spans header + children subtree).
+- **Eliminate block chrome:** remove `PAST_STRIPES` overlay, current-time band, and the bg tint.
+  Keep the full-height accent line and make the **whole line** the bullet click target (it sits
+  left of every descendant's bullet/icons, so no overlap — holds even when blocks nest).
+- Other resolved differences: Enter→child stays a `type==='block'` branch (accepted);
+  Backspace-merge becomes a shared, **type-aware merge rule** (groundwork for disallowing e.g.
+  note↔task merges); Enter-at-start (`createBefore`) is added to blocks but inserts a **default
+  `task`** above.
+
+### Decisions (resolved)
+- **Block title look — keep distinct.** Uppercase/bold/colored block header stays (residual branch
+  #3 below remains). A block reads as a block; only its chrome is stripped.
+- **Child time-window conflict — removed.** The block-only ⚠ ("child scheduled outside its block
+  window") is deleted (was Phase 3). The generalized idea — a parent *task* with a time range can
+  also have an out-of-range child — is deferred to Open Question #2. This drops the conflict branch,
+  leaving the merged renderer nearly type-agnostic.
+
+*Residual `type==='block'` branches expected after the merge:*
+1. **Bullet/line drawing + interactivity** — block = full-height interactive accent line; task =
+   checkbox / conditional duration line; note = dash.
+2. **Color source** — `item.blockColor` vs inherited `containerColor`; a block feeds its color to
+   descendants.
+3. **Title styling** — uppercase/bold/colored block header (kept, per decision above).
+4. **Small** — Enter→child, `createBefore` default type, `data-blockid` marker.
+
+### Sequencing
+1. ✅ Remove the window-conflict (⚠) feature — strips a branch from all three files first.
+2. Extract `useInlineItemEditing`; adopt in both renderers (no behavior change).
+3. Strip block chrome + make the full-height accent line the bullet target.
+4. Collapse `BlockItem` into the `ItemRow`/`CalendarItem` path behind the residual branches above.
+
+### Verification
+TBD as stages land.
+
+---
+
+## Phase 13 — Drag-and-Drop Overhaul *(planned)*
+
+### Goal
+Rework drag-and-drop into one coherent model. Two threads: **(1)** unify block drops with the
+generic nest/reorder mechanism (the part split out of Phase 12), and **(2)** a broader set of
+non-block DND behavior fixes (to be enumerated). DND currently has accreted special cases; this
+phase makes "drag an item somewhere" behave predictably regardless of source/target/type.
+
+### Thread 1 — fold block drops into the generic mechanism
+- Today blocks have a **dedicated drop model**: a `block-${id}` `useDroppable`, a `reorder-in-block`
+  `SplitDropZone` slot, and `blockId` routing in `handleDragOver`/`handleDragEnd` (App.tsx ~234–319).
+  Replace it so a block is just another sortable **parent** — "drop into a block" becomes the same
+  nest-into-item path everything else uses.
+- Explicitly **allow block-in-block nesting** (the renderer recursion already supports it; this is a
+  drop-rule change, not a render change). *(Phase 12's renderer merge is what makes a nested block
+  render correctly.)*
+- `DayView`'s now-zone auto-scroll queries `[data-blockid]`; keep emitting that marker or generalize
+  it to any item id once blocks aren't special.
+
+### Thread 2 — general DND fixes *(to be specified)*
+- Non-block drag/drop behaviors the user wants to fix — **enumerate before starting.** Placeholder
+  for: drop-target precision/affordances, holding↔day moves, nest vs reorder disambiguation, the
+  drag overlay, auto-scroll while dragging, keyboard-move parity, touch/long-press, etc.
+
+### Notes
+- Highest-risk area of the app; do it as its own phase **after** the Phase 12 renderer merge so the
+  render and drop concerns aren't entangled mid-flight.
+- Re-examine the `SplitDropZone` "beside / inside" model and whether `nestItemInto` / `reorderChildren`
+  / `unnestItem` cover every case once blocks are generic.
+
+### Verification
+TBD as scope is set.
+
+---
+
 ## Long-term Product Milestones
 
 | Milestone | Summary |
@@ -326,8 +507,13 @@ Items in this section are ideas noted during development — not yet planned for
 
 2. **Now-line logic for mismatched start times.** When items in a division have different `startTime` values, deciding which one is "current" is non-trivial. One heuristic: the last item whose `startTime ≤ now` is highlighted as current; earlier ones are conflicts. Edge cases: items without `startTime`, items past midnight.
 
-2. **Conflict detection rules.** The rules differ by relationship:
-   - Parent-child: child `startTime` outside parent block's `startTime`–`endTime` window → red label + ⚠
+2. **Conflict detection rules (generalized).** The original block-only ⚠ (child `startTime` outside
+   the parent block's window) was **removed in Phase 12** — it was special-cased to blocks, but the
+   underlying idea isn't block-specific: any parent with a time range (a *task* with `startTime`–
+   `endTime`, not just a block) can have a child scheduled outside it. When this is rebuilt it should
+   be a **general parent/child time-range rule**, not block-coupled. The rules still differ by
+   relationship:
+   - Parent-child: child `startTime` outside **any** parent's `startTime`–`endTime` window → red label + ⚠
    - Sibling: two siblings with overlapping `startTime`–`endTime` ranges → some conflict visual
    - Cross-division: no current conflict rule; items in wrong division are not flagged
 

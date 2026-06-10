@@ -1,4 +1,4 @@
-import { matchCategoryPrefix, divisionBg, type CategoryConfig } from '../utils'
+import { matchCategoryPrefix, categoryPillStyle, type CategoryConfig } from '../utils'
 
 // Renders item text with a leading category shortcode wrapped in a colored pill.
 // Display-only: the shortcode stays literal in item.text (navigable/editable like normal
@@ -10,7 +10,7 @@ export default function CategoryText({ text, categories }: { text: string; categ
     <>
       <span
         className="inline-block rounded px-1 font-semibold align-baseline"
-        style={{ backgroundColor: divisionBg(m.category.color), color: m.category.color }}
+        style={categoryPillStyle(m.category.color)}
         title={m.category.name}
       >
         {m.category.shortcode}

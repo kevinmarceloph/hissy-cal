@@ -59,7 +59,7 @@ export interface CategoryConfig {
   id: string
   shortcode: string   // e.g. "HC" — matched case-sensitively as a "shortcode " prefix
   name: string        // e.g. "HissyCal"
-  color: string       // accent hex; pill bg derived via divisionBg()
+  color: string       // pill background hex; text color is derived for contrast
 }
 
 // No default categories: this is shared, public-facing config, so nothing is seeded for
@@ -78,23 +78,30 @@ export function matchCategoryPrefix(
   return null
 }
 
+// Black or white text for legible contrast on a solid `hex` background, via WCAG relative
+// luminance (sRGB-linearized). The 0.179 threshold maximizes the contrast ratio, so any color
+// — including pure black or white — gets a readable label.
+export function contrastText(hex: string): '#000000' | '#ffffff' {
+  const h = hex.replace('#', '')
+  const lin = (c: number) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }
+  const L = 0.2126 * lin(parseInt(h.slice(0, 2), 16)) + 0.7152 * lin(parseInt(h.slice(2, 4), 16)) + 0.0722 * lin(parseInt(h.slice(4, 6), 16))
+  return L > 0.179 ? '#000000' : '#ffffff'
+}
+
+// Inline style for a category pill: solid `color` background, contrast-picked text, and a
+// faint inset hairline so a near-white pill on a light surface (or near-black on dark) still
+// reads as a chip. Shared by the item pill (CategoryText) and the Settings preview swatch.
+export function categoryPillStyle(color: string): React.CSSProperties {
+  const text = contrastText(color)
+  return { backgroundColor: color, color: text, boxShadow: `inset 0 0 0 1px ${text}33` }
+}
+
 export function extractPriorityPrefix(value: string): { priority: Priority; rest: string } | null {
   if (value.startsWith('!!! ')) return { priority: 3, rest: value.slice(4) }
   if (value.startsWith('!! '))  return { priority: 2, rest: value.slice(3) }
   if (value.startsWith('! '))   return { priority: 1, rest: value.slice(2) }
   if (value.startsWith('0! '))  return { priority: 0, rest: value.slice(3) }
   return null
-}
-
-// Capitalize the first letter when content is first typed into an empty field —
-// replicates iOS autocapitalize="sentences", which the keyboard fails to apply when a
-// new item's input is focused programmatically (e.g. pressing Enter to add an item).
-// Only fires on the empty→non-empty transition, so a deliberately lowercase first letter
-// (e.g. "iPhone") survives: type the word, then fix the first letter — we never
-// re-capitalize after the first character.
-export function autoCapitalizeFirst(prev: string, next: string): string {
-  if (prev === '' && /^[a-z]/.test(next)) return next[0].toUpperCase() + next.slice(1)
-  return next
 }
 
 export function stripPrefix(text: string): { stripped: string; newType: ItemType | null; markDone?: true; markUndone?: true; markDoing?: true } {

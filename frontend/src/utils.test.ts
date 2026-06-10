@@ -9,7 +9,6 @@ import {
   extractTimePrefixFromInput,
   extractPriorityPrefix,
   stripPrefix,
-  autoCapitalizeFirst,
   flatDayOrder,
   flatHoldingOrder,
   findItemById,
@@ -22,6 +21,8 @@ import {
   applyExpanded,
   DEFAULT_DIVISIONS,
   matchCategoryPrefix,
+  contrastText,
+  categoryPillStyle,
   type CategoryConfig,
 } from './utils'
 import type { AppState, CalendarItem } from './types'
@@ -197,25 +198,6 @@ describe('stripPrefix', () => {
   })
   it('[.] bare strips to empty string with markDoing', () => {
     expect(stripPrefix('[.] ')).toMatchObject({ stripped: '', newType: 'task', markDoing: true })
-  })
-})
-
-// ── autoCapitalizeFirst ───────────────────────────────────────────────────────
-
-describe('autoCapitalizeFirst', () => {
-  it('uppercases the first letter when typed into an empty field', () => {
-    expect(autoCapitalizeFirst('', 'hello')).toBe('Hello')
-    expect(autoCapitalizeFirst('', 'h')).toBe('H')
-  })
-  it('leaves it alone once the field is non-empty (correction sticks)', () => {
-    expect(autoCapitalizeFirst('I', 'iPhone')).toBe('iPhone')
-    expect(autoCapitalizeFirst('Hello', 'hello world')).toBe('hello world')
-  })
-  it('only touches lowercase letters — leaves prefixes, digits, and already-capital text', () => {
-    expect(autoCapitalizeFirst('', '- note')).toBe('- note')
-    expect(autoCapitalizeFirst('', '3pm lunch')).toBe('3pm lunch')
-    expect(autoCapitalizeFirst('', 'Hello')).toBe('Hello')
-    expect(autoCapitalizeFirst('', '')).toBe('')
   })
 })
 
@@ -549,5 +531,38 @@ describe('matchCategoryPrefix', () => {
 
   it('keeps an empty rest when only the shortcode and a space are typed', () => {
     expect(matchCategoryPrefix('HC ', cats)).toEqual({ category: cats[0], rest: '' })
+  })
+})
+
+describe('contrastText', () => {
+  it('picks white text on a black background', () => {
+    expect(contrastText('#000000')).toBe('#ffffff')
+  })
+
+  it('picks black text on a white background', () => {
+    expect(contrastText('#ffffff')).toBe('#000000')
+  })
+
+  it('picks black text on light colors (yellow)', () => {
+    expect(contrastText('#eab308')).toBe('#000000')
+  })
+
+  it('picks white text on dark colors (deep blue)', () => {
+    expect(contrastText('#1e3a8a')).toBe('#ffffff')
+  })
+
+  it('ignores a leading # and is order-independent of case', () => {
+    expect(contrastText('FFFFFF')).toBe('#000000')
+  })
+})
+
+describe('categoryPillStyle', () => {
+  it('uses the color as the solid background with contrast-picked text', () => {
+    expect(categoryPillStyle('#000000')).toMatchObject({ backgroundColor: '#000000', color: '#ffffff' })
+    expect(categoryPillStyle('#ffffff')).toMatchObject({ backgroundColor: '#ffffff', color: '#000000' })
+  })
+
+  it('adds a faint inset hairline tinted to the text color', () => {
+    expect(categoryPillStyle('#ffffff').boxShadow).toBe('inset 0 0 0 1px #00000033')
   })
 })

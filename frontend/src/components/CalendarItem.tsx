@@ -15,7 +15,6 @@ interface Props {
   parentId?: string          // set when this item is a sortable child (inside a block or task)
   containerId?: string       // for top-level items in a named container (e.g. 'holding')
   showTimeGutter?: boolean   // passed to ItemRow; false hides the w-14 time column
-  hasConflict?: boolean      // time outside parent block range → red label
   todayMinutes?: number | null  // passed through to BlockItem only
   area?: 'day' | 'holding'  // propagated to children so nested holding items navigate correctly
 }
@@ -27,7 +26,6 @@ export default function CalendarItemComponent({
   parentId,
   containerId,
   showTimeGutter,
-  hasConflict,
   todayMinutes = null,
   area,
 }: Props) {
@@ -146,7 +144,6 @@ export default function CalendarItemComponent({
           area={itemArea}
           depth={depth}
           showTimeGutter={showTimeGutter}
-          hasConflict={hasConflict}
           isCurrent={isCurrentItem}
         />
 

@@ -28,6 +28,10 @@ function formatDate(iso: string) {
 }
 
 export default function App() {
+  // Single useSettings instance — passed into the store so settings sync over the backend,
+  // and threaded through the UI (SettingsPanel, ItemCallbacks) so edits apply live everywhere.
+  const settings = useSettings()
+  const { divisions, categories, dayStartHour, setDivisions, setCategories, setDayStartHour } = settings
   const {
     state,
     selectedDayItems,
@@ -72,11 +76,10 @@ export default function App() {
     conflict,
     resolveConflictLoadLatest,
     resolveConflictKeepMine,
-  } = useCalendarStore()
+  } = useCalendarStore(settings)
 
 
   const { theme, setTheme } = useTheme()
-  const { divisions, categories, dayStartHour, setDivisions, setCategories, setDayStartHour } = useSettings()
   const DIVISION_IDS = useMemo(() => new Set([...divisions.map(d => d.id), 'anytime']), [divisions])
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false)
@@ -366,7 +369,10 @@ export default function App() {
       {/* Top bar */}
       <header className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-white border-b border-slate-200 shadow-sm flex-shrink-0">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          <span className="hidden sm:inline text-base font-semibold text-slate-800 tracking-tight">HissyCal</span>
+          <span className="flex items-center gap-1.5">
+            <img src="/favicon.png" alt="" className="w-6 h-6 flex-shrink-0" />
+            <span className="hidden sm:inline text-base font-semibold text-slate-800 tracking-tight">HissyCal</span>
+          </span>
           <div className="flex items-center gap-1">
             <button
               onClick={navigatePrev}

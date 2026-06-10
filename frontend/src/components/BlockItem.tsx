@@ -6,7 +6,7 @@ import type { CalendarItem } from '../types'
 import CalendarItemComponent from './CalendarItem'
 import SplitDropZone from './SplitDropZone'
 import { useItemCallbacks } from '../context/ItemCallbacks'
-import { timeToMinutes, PAST_STRIPES, stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix, autoCapitalizeFirst } from '../utils'
+import { timeToMinutes, PAST_STRIPES, stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix } from '../utils'
 import { LINE_WIDTH, BULLET_SIZE, MENU_COL_WIDTH, ICON_AREA_W, ITEM_GAP } from './DurationLine'
 import TimeField, { type TimeFieldHandle } from './TimeField'
 import ItemMenu from './ItemMenu'
@@ -54,8 +54,6 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
   const timeFieldRef = useRef<TimeFieldHandle>(null)
   const isMovingRef = useRef(false)
   useEffect(() => { isMovingRef.current = false })
-  // Previous input value, to detect the empty→first-char transition for auto-capitalize.
-  const prevTextRef = useRef(item.text)
 
   useEffect(() => {
     if (isEditing) inputRef.current?.focus()
@@ -353,8 +351,6 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                   onBlur={commitEdit}
                   onKeyDown={handleKeyDown}
                   onChange={e => {
-                    const capped = autoCapitalizeFirst(prevTextRef.current, e.target.value)
-                    if (capped !== e.target.value) e.target.value = capped
                     const { stripped, newType } = stripPrefix(e.target.value)
                     if (newType !== null) {
                       if (newType !== item.type) onConvertType(item.id, newType)
@@ -370,7 +366,6 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                       onSetItemTime(item.id, { start: tp.startTime, end: tp.endTime })
                       e.target.value = tp.rest
                     }
-                    prevTextRef.current = e.target.value
                   }}
                   onPointerDown={e => e.stopPropagation()}
                   className="w-full text-xs font-bold tracking-wider uppercase bg-transparent border-b outline-none leading-5"
@@ -431,18 +426,13 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
       {item.expanded && (
       <div>
         <SortableContext items={item.children.map(c => c.id)} strategy={verticalListSortingStrategy}>
-          {item.children.map((child) => {
-            const childMin = child.startTime ? timeToMinutes(child.startTime) : null
-            const hasConflict = childMin !== null && blockStart !== null && blockEnd !== null
-              && (childMin < blockStart || childMin >= blockEnd)
-            return (
+          {item.children.map((child) => (
               <div key={child.id}>
                 <CalendarItemComponent
                   item={child}
                   containerColor={color}
                   parentId={item.id}
                   depth={1}
-                  hasConflict={hasConflict}
                 />
                 {overItemId === child.id && (
                   <SplitDropZone
@@ -452,8 +442,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                   />
                 )}
               </div>
-            )
-          })}
+          ))}
         </SortableContext>
       </div>
       )}

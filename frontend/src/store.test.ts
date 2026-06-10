@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { renderHook, act } from '@testing-library/react'
+import { renderHook, act, cleanup } from '@testing-library/react'
 import { useCalendarStore } from './store'
+import { useSettings } from './hooks/useSettings'
+import { DEFAULT_DIVISIONS } from './utils'
 import type { AppState, CalendarItem } from './types'
 
 // Mock the backend client; default to disabled so existing (local-only) tests are unaffected.
@@ -56,8 +58,10 @@ function seedLocalStorage(state: AppState) {
   localStorage.setItem('hissycal-state-v8', JSON.stringify(state))
 }
 
+// Render the store with a real useSettings() instance, mirroring App.tsx — so settings sync
+// and the cross-band BAND_ORDER are exercised against the actual prefs blob.
 function renderStore() {
-  return renderHook(() => useCalendarStore())
+  return renderHook(() => useCalendarStore(useSettings()))
 }
 
 // ── Setup ─────────────────────────────────────────────────────────────────────
@@ -65,6 +69,10 @@ function renderStore() {
 beforeEach(() => {
   localStorage.clear()
 })
+
+// Unmount each rendered store hook so its effects (debounced PUT timer, visibilitychange
+// listener) are torn down and can't leak into a later test.
+afterEach(() => { cleanup() })
 
 // ── moveItemToHolding ─────────────────────────────────────────────────────────
 
@@ -890,6 +898,80 @@ describe('backend sync', () => {
     expect(result.current.conflict).toBeNull()
     expect(apiMock.saveState).toHaveBeenLastCalledWith(expect.anything(), 't0', true)
     expect(result.current.state.holdingItems.some(i => i.text === 'mine')).toBe(true)
+  })
+
+  // ── Settings sync (divisions / categories / day-start hour) ──────────────────
+
+  it('includes the settings block in the PUT body', async () => {
+    apiMock.fetchState.mockResolvedValue({ data: null, updated_at: null })
+    const { result } = renderStore()
+    await flush()
+    await act(async () => { result.current.addHoldingItem('x') })
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })
+    const body = apiMock.saveState.mock.calls.at(-1)![0]
+    expect(body.settings.divisions).toEqual(DEFAULT_DIVISIONS)
+    expect(body.settings.categories).toEqual([])   // DEFAULT_CATEGORIES is empty
+    expect(body.settings.dayStartHour).toBe(6)
+  })
+
+  it('hydrates server settings into the prefs blob on mount', async () => {
+    const settings = {
+      divisions: [{ id: 'x', name: 'X', color: '#000', startMinutes: 0, endMinutes: 60 }],
+      categories: [{ id: 'c', shortcode: 'HW', name: 'Housework', color: '#eab308' }],
+      dayStartHour: 9,
+    }
+    apiMock.fetchState.mockResolvedValue({ data: { days: {}, holdingItems: [], settings }, updated_at: 't' })
+    renderStore()
+    await flush()
+    const prefs = JSON.parse(localStorage.getItem('hissycal-prefs-v1')!)
+    expect(prefs.divisions).toEqual(settings.divisions)
+    expect(prefs.categories).toEqual(settings.categories)
+    expect(prefs.dayStartHour).toBe(9)
+  })
+
+  it('does not echo a PUT right after adopting server settings', async () => {
+    const settings = { divisions: DEFAULT_DIVISIONS, categories: [], dayStartHour: 6 }
+    apiMock.fetchState.mockResolvedValue({ data: { days: {}, holdingItems: [], settings }, updated_at: 't' })
+    renderStore()
+    await flush()
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })
+    expect(apiMock.saveState).not.toHaveBeenCalled()
+  })
+
+  it('pushes local settings up when the server blob has none', async () => {
+    seedPrefs({
+      divisions: [{ id: 'x', name: 'X', color: '#000', startMinutes: 0, endMinutes: 60 }],
+      categories: [{ id: 'c', shortcode: 'HW', name: 'Housework', color: '#eab308' }],
+      dayStartHour: 8,
+    })
+    // Non-null blob without a settings key (an old, pre-settings-sync document).
+    apiMock.fetchState.mockResolvedValue({ data: { days: {}, holdingItems: [] }, updated_at: 't' })
+    const { result } = renderStore()
+    await flush()
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })
+    expect(apiMock.saveState).toHaveBeenCalled()
+    const body = apiMock.saveState.mock.calls.at(-1)![0]
+    expect(body.settings.dayStartHour).toBe(8)
+    expect(body.settings.categories[0].shortcode).toBe('HW')
+    // local settings were kept (not wiped by the settings-less server blob)
+    expect(result.current.state).toBeDefined()
+  })
+
+  it('fires a PUT when a setting changes', async () => {
+    apiMock.fetchState.mockResolvedValue({ data: null, updated_at: null })
+    const { result } = renderHook(() => {
+      const s = useSettings()
+      return { store: useCalendarStore(s), settings: s }
+    })
+    await flush()
+    apiMock.saveState.mockClear()
+    await act(async () => {
+      result.current.settings.setCategories([{ id: 'c', shortcode: 'HW', name: 'Housework', color: '#eab308' }])
+    })
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })
+    expect(apiMock.saveState).toHaveBeenCalled()
+    const body = apiMock.saveState.mock.calls.at(-1)![0]
+    expect(body.settings.categories[0].shortcode).toBe('HW')
   })
 })
 
