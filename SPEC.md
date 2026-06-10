@@ -4,7 +4,7 @@
 
 ## Core Principle: All Items Are Loose
 
-**Times are display metadata, not location locks.** An item's `startTime` and `division` communicate *when* it is intended to happen, but they carry no automatic enforcement. Two items can have conflicting times. A block's `startTime` does not constrain where its children appear. Conflicts are surfaced visually (red label + warning icon) and resolved manually by the user — never automatically by the app.
+**Times are display metadata, not location locks.** An item's `startTime` and `division` communicate *when* it is intended to happen, but they carry no automatic enforcement. Two items can have conflicting times. A block's `startTime` does not constrain where its children appear. The app does **not** currently flag time conflicts (the block-only child-outside-window ⚠ was removed in Phase 12; a generalized parent/child time-range indicator is a Future item) — and nothing is ever auto-resolved.
 
 This means:
 - There is no concept of "scheduling" that moves an item into a different bucket. All items exist in a flat tree; their `startTime`/`division` fields are annotations, not placements.
@@ -44,7 +44,6 @@ A named context block grouping a stretch of the day. Blocks are `CalendarItem` o
 - Items within a block are its `children[]`.
 - **Time display:** `startTime` and `endTime` shown combined at the **right edge** of the row as `3pm-9pm` (mirroring the division header's right-aligned clock). Click or press Right from the end of the block title to edit. A narrow left column holds only the `⋯` menu.
 - Past/done blocks show a diagonal stripe background.
-- Children whose `startTime` falls outside the parent block's window show a conflict warning (red time label + ⚠).
 - The current block — `now` within its `startTime`–`endTime` — highlights with a background tint (as does the current item). Division-level now/past indicators are described in the Divisions section.
 
 ### Duration Line

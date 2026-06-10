@@ -379,7 +379,10 @@ Phase 11-C complete — see TESTING.md UC-24.
 Bring `block` to full behavioral parity with `task`/`note`, then collapse the two leaf
 renderers (`ItemRow` + `BlockItem`) into a single one so item *type* drives a handful of
 explicit branches rather than two parallel components. End state: a block is just "a row
-whose bullet is a full-height accent line and whose children form a time window."
+whose bullet is a full-height accent line."
+
+> Drag-and-drop unification moved to **Phase 13** — it's an `App.tsx`/`store` rework (not a
+> renderer merge) and is bundled with broader, non-block DND fixes.
 
 ### Shipped — three-state completion + behavior parity (2026-06-10)
 - **In-progress (`doing`) state** for all item types (the `ItemState` `'doing'` value was in the
@@ -396,9 +399,7 @@ whose bullet is a full-height accent line and whose children form a time window.
 - Deliberately *kept* different (for now): Enter adds a child (not a sibling); no Enter-at-start
   insert-above; no Backspace-merge.
 
-### Planned — renderer unification (two independent efforts)
-
-**(A) Merge `ItemRow` + `BlockItem` behind explicit type branches.**
+### Planned — renderer merge (`ItemRow` + `BlockItem` → one renderer)
 - Extract shared inline-editing into a `useInlineItemEditing` hook (`inputRef`, `commitEdit`,
   `handleKeyDown`, the `onChange` prefix pipeline: autocapitalize → `stripPrefix` → priority →
   time). This is the main **drift source** — the parity-work merge conflicts (autocapitalize
@@ -415,36 +416,65 @@ whose bullet is a full-height accent line and whose children form a time window.
   note↔task merges); Enter-at-start (`createBefore`) is added to blocks but inserts a **default
   `task`** above.
 
-  *Residual `type==='block'` branches expected after (A):*
-  1. **Bullet/line drawing + interactivity** — block = full-height interactive accent line; task =
-     checkbox / conditional duration line; note = dash.
-  2. **Color source** — `item.blockColor` vs inherited `containerColor`; a block feeds its color to
-     descendants.
-  3. **Title styling** *(decision)* — uppercase/bold/colored block header vs flat task-style row.
-  4. **Child time-window conflict** *(decision)* — only a block has a `[start,end]` window, so the
-     ⚠ "child scheduled outside its block" flag is block-parent logic.
-  5. Small: Enter→child, `createBefore` default type, `data-blockid` marker.
+### Decisions (resolved)
+- **Block title look — keep distinct.** Uppercase/bold/colored block header stays (residual branch
+  #3 below remains). A block reads as a block; only its chrome is stripped.
+- **Child time-window conflict — removed.** The block-only ⚠ ("child scheduled outside its block
+  window") is deleted (was Phase 3). The generalized idea — a parent *task* with a time range can
+  also have an out-of-range child — is deferred to Open Question #2. This drops the conflict branch,
+  leaving the merged renderer nearly type-agnostic.
 
-**(B) Unify drag-and-drop** *(heavier, higher-risk — NOT a renderer merge; lives in `App.tsx` +
-`store` + drag overlay).*
-- Today blocks have a dedicated drop model: a `block-${id}` `useDroppable`, the `reorder-in-block`
-  `SplitDropZone` slot, and `blockId` routing in `handleDragOver`/`handleDragEnd` (App.tsx ~234–319).
-  Replace with the generic nest/sortable mechanism so a block is just another parent — drop-into-block
-  becomes nest-into-item. Explicitly **allow block-in-block nesting** (recursion already supports it).
-- `DayView` now-zone auto-scroll queries `[data-blockid]`; keep emitting the marker or generalize it.
-
-### Open decisions
-- **Block title look:** keep the distinct uppercase/bold/colored header, or flatten so a block is
-  visually just a row with a fat accent line? (Drops residual branch #3.)
-- **Child time-window conflict:** keep the ⚠ flag for children scheduled outside the block window,
-  or drop it? (Drops residual branch #4 — leaving the merged renderer nearly type-agnostic.)
+*Residual `type==='block'` branches expected after the merge:*
+1. **Bullet/line drawing + interactivity** — block = full-height interactive accent line; task =
+   checkbox / conditional duration line; note = dash.
+2. **Color source** — `item.blockColor` vs inherited `containerColor`; a block feeds its color to
+   descendants.
+3. **Title styling** — uppercase/bold/colored block header (kept, per decision above).
+4. **Small** — Enter→child, `createBefore` default type, `data-blockid` marker.
 
 ### Sequencing
-Do (A) first (extract hook → merge renderers → strip chrome), verify against the existing suite,
-then do (B) as its own change — that's where the drag bugs will be.
+1. ✅ Remove the window-conflict (⚠) feature — strips a branch from all three files first.
+2. Extract `useInlineItemEditing`; adopt in both renderers (no behavior change).
+3. Strip block chrome + make the full-height accent line the bullet target.
+4. Collapse `BlockItem` into the `ItemRow`/`CalendarItem` path behind the residual branches above.
 
 ### Verification
 TBD as stages land.
+
+---
+
+## Phase 13 — Drag-and-Drop Overhaul *(planned)*
+
+### Goal
+Rework drag-and-drop into one coherent model. Two threads: **(1)** unify block drops with the
+generic nest/reorder mechanism (the part split out of Phase 12), and **(2)** a broader set of
+non-block DND behavior fixes (to be enumerated). DND currently has accreted special cases; this
+phase makes "drag an item somewhere" behave predictably regardless of source/target/type.
+
+### Thread 1 — fold block drops into the generic mechanism
+- Today blocks have a **dedicated drop model**: a `block-${id}` `useDroppable`, a `reorder-in-block`
+  `SplitDropZone` slot, and `blockId` routing in `handleDragOver`/`handleDragEnd` (App.tsx ~234–319).
+  Replace it so a block is just another sortable **parent** — "drop into a block" becomes the same
+  nest-into-item path everything else uses.
+- Explicitly **allow block-in-block nesting** (the renderer recursion already supports it; this is a
+  drop-rule change, not a render change). *(Phase 12's renderer merge is what makes a nested block
+  render correctly.)*
+- `DayView`'s now-zone auto-scroll queries `[data-blockid]`; keep emitting that marker or generalize
+  it to any item id once blocks aren't special.
+
+### Thread 2 — general DND fixes *(to be specified)*
+- Non-block drag/drop behaviors the user wants to fix — **enumerate before starting.** Placeholder
+  for: drop-target precision/affordances, holding↔day moves, nest vs reorder disambiguation, the
+  drag overlay, auto-scroll while dragging, keyboard-move parity, touch/long-press, etc.
+
+### Notes
+- Highest-risk area of the app; do it as its own phase **after** the Phase 12 renderer merge so the
+  render and drop concerns aren't entangled mid-flight.
+- Re-examine the `SplitDropZone` "beside / inside" model and whether `nestItemInto` / `reorderChildren`
+  / `unnestItem` cover every case once blocks are generic.
+
+### Verification
+TBD as scope is set.
 
 ---
 
@@ -477,8 +507,13 @@ Items in this section are ideas noted during development — not yet planned for
 
 2. **Now-line logic for mismatched start times.** When items in a division have different `startTime` values, deciding which one is "current" is non-trivial. One heuristic: the last item whose `startTime ≤ now` is highlighted as current; earlier ones are conflicts. Edge cases: items without `startTime`, items past midnight.
 
-2. **Conflict detection rules.** The rules differ by relationship:
-   - Parent-child: child `startTime` outside parent block's `startTime`–`endTime` window → red label + ⚠
+2. **Conflict detection rules (generalized).** The original block-only ⚠ (child `startTime` outside
+   the parent block's window) was **removed in Phase 12** — it was special-cased to blocks, but the
+   underlying idea isn't block-specific: any parent with a time range (a *task* with `startTime`–
+   `endTime`, not just a block) can have a child scheduled outside it. When this is rebuilt it should
+   be a **general parent/child time-range rule**, not block-coupled. The rules still differ by
+   relationship:
+   - Parent-child: child `startTime` outside **any** parent's `startTime`–`endTime` window → red label + ⚠
    - Sibling: two siblings with overlapping `startTime`–`endTime` ranges → some conflict visual
    - Cross-division: no current conflict rule; items in wrong division are not flagged
 

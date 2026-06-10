@@ -298,10 +298,10 @@ Drag one Inbox item above/below another to change its order. The Inbox uses the 
 **Component tests (Vitest + @testing-library/react + @testing-library/user-event)**
 - `SettingsPanel.test.tsx` — division add/reorder/rename/recolor, time commit/revert, day-start, backdrop (exists)
 - `useSettings.test.ts` — prefs round-trip, coexistence with theme, malformed-data fallback (exists; under `hooks/`)
-- `ItemRow.test.tsx` — keyboard behavior (Enter, Backspace, Tab, Cmd+Enter, ↑/↓, inline prefixes) — **planned, not yet written**
-- `BlockItem.test.tsx` — time field editing, conflict detection — **planned, not yet written**
+- `ItemRow.test.tsx` — bullet multi-select mode, `> `/`< ` indent prefixes, modifier-click selection, right-aligned time, iOS autocapitalize, in-progress (doing) right/middle-click (exists)
+- `BlockItem.test.tsx` — accent-line bullet (left/right/middle-click, select mode), collapse hides children, priority badge, Backspace-on-empty delete (exists)
 - Target: verify DOM updates and event-driven state changes
-- *Current coverage note:* until the ItemRow/BlockItem component tests exist, keyboard behavior is verified at two lower levels — the pure parsers (`stripPrefix`, `extractPriorityPrefix`, `extractTimePrefixFromInput`, `parseTimeString`) in `utils.test.ts`, and the store actions they drive (`setPriority`, `clearItemTime`, `setItemTime`, `createItem`, `deleteItem`, `indentItem`, `dedentItem`, `moveItemSibling`, merge via `editItem`+`deleteItem`) in `store.test.ts`.
+- *Coverage note:* keyboard behavior is also verified at two lower levels — the pure parsers (`stripPrefix`, `extractPriorityPrefix`, `extractTimePrefixFromInput`, `parseTimeString`) in `utils.test.ts`, and the store actions they drive (`setPriority`, `clearItemTime`, `setItemTime`, `createItem`, `deleteItem`, `indentItem`, `dedentItem`, `moveItemSibling`, merge via `editItem`+`deleteItem`) in `store.test.ts`.
 
 **E2E tests (Playwright — future phase)**
 - Drag-and-drop flows (UC-1 through UC-6)

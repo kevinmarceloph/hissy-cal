@@ -418,18 +418,13 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
       {item.expanded && (
       <div>
         <SortableContext items={item.children.map(c => c.id)} strategy={verticalListSortingStrategy}>
-          {item.children.map((child) => {
-            const childMin = child.startTime ? timeToMinutes(child.startTime) : null
-            const hasConflict = childMin !== null && blockStart !== null && blockEnd !== null
-              && (childMin < blockStart || childMin >= blockEnd)
-            return (
+          {item.children.map((child) => (
               <div key={child.id}>
                 <CalendarItemComponent
                   item={child}
                   containerColor={color}
                   parentId={item.id}
                   depth={1}
-                  hasConflict={hasConflict}
                 />
                 {overItemId === child.id && (
                   <SplitDropZone
@@ -439,8 +434,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                   />
                 )}
               </div>
-            )
-          })}
+          ))}
         </SortableContext>
       </div>
       )}
