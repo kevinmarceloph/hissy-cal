@@ -340,6 +340,39 @@ Phase 11-B complete — see TESTING.md UC-13 (extended) / UC-24.
 
 ---
 
+## Phase 11-C — Category pill contrast & preview swatch *(shipped)*
+
+### Goal
+Make category pills legible for **any** color (the original tint-bg + colored-text style broke
+for near-black/near-white) and turn the Settings color box into a true WYSIWYG preview.
+
+### Decisions
+- **Solid pill + luminance-picked text.** Replaced the `divisionBg(color)` tint + colored-text pill
+  with a **solid `color` background** and black/white text chosen by WCAG relative luminance
+  (`contrastText`, threshold 0.179) — general contrast that handles black→white / white→black as
+  natural cases rather than special-casing extremes. A faint inset hairline (text color @ ~20%) keeps
+  near-white pills visible on light surfaces and near-black on dark. One helper `categoryPillStyle(color)`
+  drives both the item pill and the Settings swatch, so they can't drift.
+- **Settings color box → live preview.** The category color "swatch" now *is* the pill (showing the
+  shortcode); a transparent `<input type="color">` overlays it so clicking still opens the native picker.
+  Divisions keep their plain swatch (no shortcode).
+
+### Implementation
+- `utils.ts` — `contrastText(hex)` + `categoryPillStyle(color)`.
+- `CategoryText.tsx` — use `categoryPillStyle` (dropped `divisionBg`).
+- `SettingsPanel.tsx` — category rows render the preview pill + transparent color input overlay.
+
+### Verification
+1. `npm run test:run` (280 passing) + `npm run build` — green. New `utils.test.ts`: `contrastText`
+   (black→white, white→black, light/dark colors, `#`-less input) and `categoryPillStyle` (solid bg +
+   contrast text + hairline).
+2. Browser-verified with the user's real category set (incl. black `IGS`, white `IG1`): all pills legible
+   on items **and** in the Settings preview, in both Default and Dark themes; clicking a swatch opens the picker.
+
+Phase 11-C complete — see TESTING.md UC-24.
+
+---
+
 ## Long-term Product Milestones
 
 | Milestone | Summary |
