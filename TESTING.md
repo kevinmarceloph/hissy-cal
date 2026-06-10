@@ -199,6 +199,15 @@ Select several items (menu "Select multiple" + bullet toggles, or Shift/Ctrl-cli
 - The ⋯ menu button renders on gutter-less rows (the Inbox) so the action is reachable there.
 - **Test type:** Store unit tests (`moveItemsToHolding`, `rescheduleItems`), utils (`rangeBetween`), component (`ItemMenu.test.tsx` labels/visibility/routing, `ItemRow.test.tsx` bullet mode + modifier-click); browser-verified end-to-end.
 
+### UC-22: iOS keyboard autocapitalizes new items
+On iOS Safari, pressing `Enter` to create a new item should leave the keyboard auto-capitalizing the first letter (shift armed), the same as when you first tap into an empty item.
+
+**Acceptance criteria:**
+- Every inline editing input (task/note row, block header, Inbox "New item…") declares `autoCapitalize="sentences"`.
+- When a new empty item is focused programmatically (e.g. `Enter` creates a sibling/child), the focus effect flips `autocapitalize` to `off` synchronously and restores `sentences` on the next animation frame, forcing WebKit to re-evaluate the keyboard shift state; an input that already has text is left untouched.
+- **Manual (device) check:** on an iPhone, type an item, press `Enter`, and confirm the keyboard's shift key is armed (first letter of the new item capitalizes) without having to type-and-delete a character first.
+- **Test type:** Component test (`ItemRow.test.tsx` — attribute present, empty input toggles off→sentences across a frame, non-empty input untouched); browser-verified manually on iOS.
+
 ### UC-14: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.
 
