@@ -239,7 +239,7 @@ Each item's `startTime`/`endTime` render as a combined label pinned to the **rig
 Define categories (shortcode + name + color) in Settings; an item whose text **starts** with `shortcode + space` shows that shortcode as a colored pill, while the shortcode stays editable as normal text.
 
 **Acceptance criteria:**
-- The ⚙ settings panel has a **Categories** section mirroring the divisions editor: color picker, shortcode field, name field, reorder (▲▼), add, delete. Edits persist to `localStorage['hissycal-prefs-v1']` via `useSettings` and apply live. A seeded `HC` / HissyCal / yellow category ships by default; deleting all categories persists an empty list (no fallback to the seed).
+- The ⚙ settings panel has a **Categories** section mirroring the divisions editor: color picker, shortcode field, name field, reorder (▲▼), add, delete. Edits persist to `localStorage['hissycal-prefs-v1']` via `useSettings` and apply live. **No categories ship by default** (`DEFAULT_CATEGORIES` is empty — the deployed app is shared/public-facing); deleting all categories persists an empty list.
 - An item titled `HC ship it` renders `HC` as a pill (background `divisionBg(color)`, text = category color, `title` = category name) followed by `ship it`; this works for tasks, notes, **and** block headers.
 - Matching is **case-sensitive** and exact-prefix: `hc ship it`, `HCship`, and a mid-string `do HC later` render plainly (no pill). First matching category wins.
 - The shortcode is **literal text in `item.text`** — entering edit mode shows the raw `HC ship it` in the `<input>` (no pill), and the `HC ` characters can be navigated into and deleted like any text; there is no change to `CalendarItem` and no category store action.

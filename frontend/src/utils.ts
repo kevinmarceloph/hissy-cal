@@ -62,10 +62,9 @@ export interface CategoryConfig {
   color: string       // accent hex; pill bg derived via divisionBg()
 }
 
-// Seed one example so the feature is discoverable; the user can delete it (empty allowed).
-export const DEFAULT_CATEGORIES: CategoryConfig[] = [
-  { id: 'cat-hc', shortcode: 'HC', name: 'HissyCal', color: '#eab308' },
-]
+// No default categories: this is shared, public-facing config, so nothing is seeded for
+// everyone. Categories are opt-in — each user adds their own in Settings.
+export const DEFAULT_CATEGORIES: CategoryConfig[] = []
 
 // Returns the matched category + the text after "shortcode " if `text` begins with a
 // category's shortcode followed by a space. Case-sensitive, first match wins; null otherwise.

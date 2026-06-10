@@ -265,8 +265,8 @@ app's existing prefix magic (`# `, `! `, `[x] `, time prefixes) to user content.
   key simplification over the unbuilt Phase 8 `segments` design.)
 - **Config lives in the prefs blob**, alongside divisions — device/user settings, **not** synced
   item content. Read via `useSettings`; empty list is allowed and persists (deleting all categories
-  sticks instead of falling back to the seed). One example category (`HC` / HissyCal / yellow) is
-  seeded for discoverability.
+  sticks). **No defaults are seeded** — `DEFAULT_CATEGORIES` is empty: the deployed app is
+  shared/public-facing, so a seed would appear for every visitor. Categories are opt-in, added per user.
 - **Display-only pill.** Shown in read mode; while editing, the `<input>` holds the raw shortcode
   as plain text — keeps all existing cursor-nav / prefix-detection / iOS keyboard handling untouched.
 - **Case-sensitive exact prefix match**, consistent with the other exact prefixes; first match wins.
@@ -291,7 +291,7 @@ app's existing prefix magic (`# `, `! `, `[x] `, time prefixes) to user content.
    categories). ItemRow tests (pill on match, plain on non-match, raw shortcode in input while editing).
 3. Browser-confirmed: `HC ` task / note / block header all render a yellow `HC` pill + remaining text;
    `hc ` (lowercase) stays plain; clicking an item shows the raw `HC ship the feature` in the input (no pill);
-   Settings shows the Categories section with the seeded HC row. No console errors.
+   Settings shows the Categories section (empty by default; add an `HC` category to see pills). No console errors.
 
 Phase 11 complete — see TESTING.md UC-24.
 

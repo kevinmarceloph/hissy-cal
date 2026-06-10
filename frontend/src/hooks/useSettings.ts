@@ -35,8 +35,8 @@ function isCategoryConfig(c: unknown): c is CategoryConfig {
     && typeof (c as CategoryConfig).color === 'string'
 }
 
-// Empty array is allowed (and persists) — deleting all categories should stick, not
-// fall back to the seed. Only an absent/malformed value falls back to DEFAULT_CATEGORIES.
+// Empty array is allowed (and persists) — deleting all categories should stick. Only an
+// absent/malformed value falls back to DEFAULT_CATEGORIES (which is empty: categories are opt-in).
 function readCategories(): CategoryConfig[] {
   const raw = readPrefs().categories
   if (Array.isArray(raw) && raw.every(isCategoryConfig)) return raw
