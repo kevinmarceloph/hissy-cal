@@ -99,6 +99,17 @@ Cmd+Enter or click bullet marks item done. Click again resets to todo.
 - Block title struck through when done
 - **Test type:** Store unit test for `toggleDone`; component test for the `Cmd+Enter` key handling is planned (no `ItemRow.test.tsx` yet)
 
+### UC-10b: In-progress (doing) state
+A third completion state, `doing`, sits between `todo` and `done`. It is set three ways: right-click or middle-click the checkbox, the item-menu state picker (Todo / Doing / Done), or the inline `[.] ` prefix.
+
+**Acceptance criteria:**
+- Right-click or middle-click on a task checkbox toggles `doing` ⇄ `todo` (does not call `toggleDone`); a selection being active suppresses it (the bullet toggles selection instead)
+- A `doing` item's checkbox shows a small filled dot and an accent-colored border; the text is **not** struck through or dimmed (it is not done)
+- The item menu shows a Todo / Doing / Done state picker (replacing the old Complete/Uncomplete row); the current state is highlighted; choosing one calls `setItemState(id, state)` directly
+- Typing `[.] ` at the start of an item's text converts it to a task and marks it `doing` (`stripPrefix` → `markDoing`), mirroring `[x] ` (done) and `[ ] ` (todo)
+- `setItemState(id, state)` sets any state directly, on day, holding, and nested items
+- **Test type:** Store unit test for `setItemState`; `utils.test.ts` for the `[.] ` prefix; `ItemRow.test.tsx` for right-click / middle-click toggling and selection suppression
+
 ### UC-11: Time entry via prefix
 Typing `3pm `, `3pm-9pm `, or `- 9pm ` at the start of an item's text field auto-extracts the time.
 

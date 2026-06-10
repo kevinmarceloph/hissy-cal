@@ -1,5 +1,5 @@
 import { useRef, useEffect } from 'react'
-import type { CalendarItem, ItemType } from '../types'
+import type { CalendarItem, ItemState, ItemType } from '../types'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 
 interface Props {
@@ -15,6 +15,12 @@ const TYPE_OPTIONS: { type: ItemType; bullet: string; label: string }[] = [
   { type: 'block', bullet: '#', label: 'Block' },
 ]
 
+const STATE_OPTIONS: { state: ItemState; bullet: string; label: string }[] = [
+  { state: 'todo',  bullet: '○', label: 'Todo'  },
+  { state: 'doing', bullet: '◑', label: 'Doing' },
+  { state: 'done',  bullet: '✓', label: 'Done'  },
+]
+
 function todayISO(): string {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -22,7 +28,7 @@ function todayISO(): string {
 
 export default function ItemMenu({ item, area, onClose, onReschedule }: Props) {
   const {
-    onToggleDone, onConvertType, onMoveToHolding, onReschedule: onRescheduleTo, onDeleteItem,
+    onSetItemState, onConvertType, onMoveToHolding, onReschedule: onRescheduleTo, onDeleteItem,
     selectedItemIds, onToggleSelected, onMoveSelectedToHolding, onMoveSelectedToToday,
   } = useItemCallbacks()
   // When this item is part of the selection, the move actions consume the whole selection.
@@ -65,14 +71,22 @@ export default function ItemMenu({ item, area, onClose, onReschedule }: Props) {
         ))}
       </div>
       <div className="h-px bg-slate-100 mx-2" />
-      {/* Complete / Uncomplete */}
-      <button
-        onClick={() => { onToggleDone(item.id); onClose() }}
-        className="w-full flex items-center justify-between px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
-      >
-        <span>{item.state === 'done' ? 'Uncomplete' : 'Complete'}</span>
-        <kbd className="text-xs text-slate-400 font-sans">⌘↩</kbd>
-      </button>
+      {/* State picker — Todo / Doing (in progress) / Done */}
+      <div className="flex gap-1 px-2 pt-1.5 pb-1.5">
+        {STATE_OPTIONS.map(({ state, bullet, label }) => (
+          <button
+            key={state}
+            onClick={() => { onSetItemState(item.id, state); onClose() }}
+            className={`flex-1 flex items-center justify-center gap-1 py-0.5 rounded text-xs transition-colors
+              ${item.state === state
+                ? 'bg-slate-100 text-slate-700 font-medium'
+                : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'}`}
+          >
+            <span>{bullet}</span>
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
       {/* Select multiple — starts (or extends) the multi-select mode with this item.
           Blocks are excluded: they have no bullet to toggle selection with. */}
       {item.type !== 'block' && !inSelection && (
