@@ -7,7 +7,7 @@ import CalendarItemComponent from './CalendarItem'
 import SplitDropZone from './SplitDropZone'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 import { timeToMinutes, PAST_STRIPES, stripPrefix, extractTimePrefixFromInput } from '../utils'
-import { LINE_WIDTH, BULLET_SIZE, TIME_COL_WIDTH, ICON_AREA_W, ITEM_GAP } from './DurationLine'
+import { LINE_WIDTH, BULLET_SIZE, MENU_COL_WIDTH, ICON_AREA_W, ITEM_GAP } from './DurationLine'
 import TimeField, { type TimeFieldHandle } from './TimeField'
 import ItemMenu from './ItemMenu'
 import RescheduleModal from './RescheduleModal'
@@ -166,7 +166,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
       <div
         className="absolute rounded-sm pointer-events-none"
         style={{
-          left: TIME_COL_WIDTH + ICON_AREA_W + ITEM_GAP + Math.floor(BULLET_SIZE / 2) - Math.floor(LINE_WIDTH / 2),
+          left: MENU_COL_WIDTH + ICON_AREA_W + ITEM_GAP + Math.floor(BULLET_SIZE / 2) - Math.floor(LINE_WIDTH / 2),
           top: 6,
           bottom: 6,
           width: LINE_WIDTH,
@@ -176,44 +176,8 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
 
       {/* Block header — layout mirrors ItemRow so text aligns with tasks */}
       <div className="group/row flex items-center min-w-0 py-1.5" style={isCurrent ? { backgroundColor: `${color}30` } : undefined}>
-        {/* Timeline column — time on left, menu flush right */}
-        <div className="flex-shrink-0 flex items-center" style={{ width: TIME_COL_WIDTH }}>
-          <div className="flex-1 flex items-center justify-end">
-            {item.startTime ? (
-              <TimeField
-                ref={timeFieldRef}
-                startTime={item.startTime}
-                endTime={item.endTime}
-                showEndTime={false}
-                dimmed={isPast || isDone}
-                onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
-                onNavigateRight={() => inputRef.current?.focus()}
-              />
-            ) : wantsToEditTime ? (
-              <TimeField
-                ref={timeFieldRef}
-                showEndTime={true}
-                initiallyEditing
-                dimmed={isPast || isDone}
-                onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
-                onNavigateRight={() => { setWantsToEditTime(false); inputRef.current?.focus() }}
-                onEditingChange={editing => { if (!editing) setWantsToEditTime(false) }}
-              />
-            ) : (
-              <button
-                onPointerDown={e => e.stopPropagation()}
-                onClick={e => { e.stopPropagation(); setWantsToEditTime(true) }}
-                className="text-slate-400 hover:text-slate-600 rounded p-0.5 opacity-0 group-hover/row:opacity-100 transition-opacity"
-                title="Set time"
-              >
-                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                  <circle cx="8" cy="8" r="6.25" />
-                  <path d="M8 5v3.5l2 2" />
-                </svg>
-              </button>
-            )}
-          </div>
-          {/* Menu button flush right of time column */}
+        {/* Narrow left column — holds only the ⋯ menu (time moved to the right edge) */}
+        <div className="relative flex-shrink-0 flex items-center justify-end" style={{ width: MENU_COL_WIDTH }}>
           <div className="relative flex-shrink-0 opacity-0 group-hover/row:opacity-100 transition-opacity" style={{ width: 20 }}>
             <button
               onPointerDown={e => e.stopPropagation()}
@@ -280,6 +244,43 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                 </span>
               )}
             </div>
+          </div>
+
+          {/* Time — start–end range pinned to the right edge of the block header */}
+          <div className="flex-shrink-0 flex items-center justify-end">
+            {item.startTime ? (
+              <TimeField
+                ref={timeFieldRef}
+                startTime={item.startTime}
+                endTime={item.endTime}
+                showEndTime
+                dimmed={isPast || isDone}
+                onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
+                onNavigateRight={() => inputRef.current?.focus()}
+              />
+            ) : wantsToEditTime ? (
+              <TimeField
+                ref={timeFieldRef}
+                showEndTime
+                initiallyEditing
+                dimmed={isPast || isDone}
+                onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
+                onNavigateRight={() => { setWantsToEditTime(false); inputRef.current?.focus() }}
+                onEditingChange={editing => { if (!editing) setWantsToEditTime(false) }}
+              />
+            ) : (
+              <button
+                onPointerDown={e => e.stopPropagation()}
+                onClick={e => { e.stopPropagation(); setWantsToEditTime(true) }}
+                className="text-slate-400 hover:text-slate-600 rounded p-0.5 opacity-0 group-hover/row:opacity-100 transition-opacity"
+                title="Set time"
+              >
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                  <circle cx="8" cy="8" r="6.25" />
+                  <path d="M8 5v3.5l2 2" />
+                </svg>
+              </button>
+            )}
           </div>
         </div>
       </div>

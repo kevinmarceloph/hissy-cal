@@ -199,6 +199,16 @@ Select several items (menu "Select multiple" + bullet toggles, or Shift/Ctrl-cli
 - The ⋯ menu button renders on gutter-less rows (the Inbox) so the action is reachable there.
 - **Test type:** Store unit tests (`moveItemsToHolding`, `rescheduleItems`), utils (`rangeBetween`), component (`ItemMenu.test.tsx` labels/visibility/routing, `ItemRow.test.tsx` bullet mode + modifier-click); browser-verified end-to-end.
 
+### UC-22: Right-aligned item times
+Each item's `startTime`/`endTime` render as a combined label pinned to the **right edge** of the row, mirroring the division header's right-aligned clock. The left column is a narrow gutter holding only the `⋯` menu.
+
+**Acceptance criteria:**
+- A task/note/block with both times shows the combined range (e.g. `8am-9am`, `1pm-3pm`); with only a start it shows the start alone; with no time it shows a hover "Set time" clock button (gutter rows only).
+- The right-side label aligns horizontally with the division header's live clock time. Bullet/text start near the left edge; the block accent bar and connector lines still align with child bullets (`MENU_COL_WIDTH` is the single source of the left-column width across `ItemRow`, `BlockItem`, `CalendarItem`, `AddItemRow`).
+- Clicking the right-side time edits it inline; committing updates the label; clearing returns the hover clock button.
+- Inbox (holding) rows are unchanged — no time column, `⋯` menu still reachable.
+- **Test type:** Component (`ItemRow.test.tsx` range / start-only / "Set time" affordance); browser-verified end-to-end (timed task, block with range, inline edit, Inbox).
+
 ### UC-14: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.
 

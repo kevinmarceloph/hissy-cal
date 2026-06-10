@@ -79,7 +79,7 @@ const TimeField = forwardRef<TimeFieldHandle, Props>(function TimeField(
     }
   }
 
-  const baseClass = 'flex-shrink-0 whitespace-nowrap text-right text-xs tabular-nums leading-5 select-none pr-2'
+  const baseClass = 'flex-shrink-0 whitespace-nowrap text-right text-xs tabular-nums leading-5 select-none'
   const color = dimmed ? '#cbd5e1' : '#94a3b8'
 
   if (isEditing) {

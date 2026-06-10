@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import ItemRow from './ItemRow'
 import type { CalendarItem } from '../types'
 import { ItemCallbacksContext, type ItemCallbacksContextValue } from '../context/ItemCallbacks'
+import { formatTimeCompact } from '../utils'
 
 const item: CalendarItem = {
   id: 'x', type: 'task', text: 'Hello', children: [], state: 'todo', priority: 0, expanded: false,
@@ -92,5 +93,49 @@ describe('ItemRow modifier-click selection (while editing another item)', () => 
     fireEvent.click(target, { shiftKey: true })
     expect(onModifierSelect).not.toHaveBeenCalled()
     expect(onEditingChange).toHaveBeenCalledWith(true)
+  })
+})
+
+describe('ItemRow right-aligned time', () => {
+  function renderTimed(times: { startTime?: string; endTime?: string }) {
+    const timed: CalendarItem = { ...item, ...times }
+    const ctx = {
+      focusedItemIdRef: { current: null },
+      focusCursorAtRef: { current: null },
+      flatDayOrder: [],
+      flatHoldingOrder: [],
+      selectedItemIds: new Set<string>(),
+      onSetItemTime: vi.fn(),
+      onClearItemTime: vi.fn(),
+    } as unknown as ItemCallbacksContextValue
+    render(
+      <ItemCallbacksContext.Provider value={ctx}>
+        <ItemRow
+          item={timed}
+          lineColor="#94a3b8"
+          isDone={false}
+          listeners={undefined}
+          attributes={{} as never}
+          isEditing={false}
+          onEditingChange={vi.fn()}
+        />
+      </ItemCallbacksContext.Provider>,
+    )
+  }
+
+  it('shows a start–end range when both times are set', () => {
+    renderTimed({ startTime: '09:00', endTime: '10:30' })
+    const expected = `${formatTimeCompact('09:00')}-${formatTimeCompact('10:30')}`
+    expect(screen.getByText(expected)).toBeInTheDocument()
+  })
+
+  it('shows only the start time when no end time is set', () => {
+    renderTimed({ startTime: '09:00' })
+    expect(screen.getByText(formatTimeCompact('09:00'))).toBeInTheDocument()
+  })
+
+  it('offers a "Set time" affordance when the item has no time', () => {
+    renderTimed({})
+    expect(screen.getByTitle('Set time')).toBeInTheDocument()
   })
 })
