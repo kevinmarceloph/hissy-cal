@@ -145,6 +145,22 @@ export default function ItemRow({
       return
     }
 
+    // "> " / "< " at line start — indent / dedent (the prefix char is consumed, not typed)
+    if (
+      e.key === ' ' && !e.metaKey &&
+      inputRef.current?.selectionStart === 1 && inputRef.current?.selectionEnd === 1 &&
+      (inputRef.current.value[0] === '>' || inputRef.current.value[0] === '<')
+    ) {
+      e.preventDefault()
+      const indent = inputRef.current.value[0] === '>'
+      inputRef.current.value = inputRef.current.value.slice(1) // drop the prefix char
+      commitEdit()
+      if (indent) onIndentItem(item.id)
+      else onDedentItem(item.id)
+      onFocusItem(item.id)
+      return
+    }
+
     // Backspace on empty item — delete and focus item above
     if (e.key === 'Backspace' && !e.metaKey && inputRef.current?.value === '') {
       e.preventDefault()

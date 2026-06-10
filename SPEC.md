@@ -129,6 +129,7 @@ The keyboard is the primary editing surface (the app is a bullet-list editor fir
 **Creation & structure**
 - `Enter` — at end of text: insert a new empty sibling below; mid-text: split at the cursor (the suffix becomes the new sibling, cursor lands at position 0 so an accidental split undoes with Backspace). The new sibling inherits the current item's type. Enter at the very *start* of a non-empty item is a distinct case — see [Item Types](#item-types).
 - `Tab` / `Shift+Tab` — indent into the preceding sibling / dedent out to the parent's next sibling. At a day's top level, indent is **blocked across divisions** (the preceding sibling must share `division`). Commits the edit and keeps focus on the item.
+- `> ` / `< ` at line start — same indent / dedent as `Tab` / `Shift+Tab`, typed inline: a leading `>` or `<` followed by `Space` (cursor immediately after the prefix char) consumes the prefix char and indents / dedents instead of inserting a space. Works on empty and non-empty items alike.
 - `Cmd+Shift+↑` / `Cmd+Shift+↓` — move the item up / down among its siblings; at a band edge (day top level) it crosses into the adjacent division in division order (`moveItemSibling`).
 
 **Deletion & merge**
@@ -163,7 +164,7 @@ The hover ⋯ menu (`ItemMenu`) is the discoverable, mouse-driven path to the sa
 | Re-schedule (move to a day / division) | — (drag only) | Re-schedule… ✓ (opens modal) |
 | Set priority | `! ` / `!! ` / `!!! ` / `0! ` prefix | — (keyboard only) |
 | Set / clear time | `←` to time field, or time prefix | — (click the clock; keyboard only) |
-| Indent / dedent | `Tab` / `Shift+Tab` | — (drag only) |
+| Indent / dedent | `Tab` / `Shift+Tab`, or `> ` / `< ` line-start prefix | — (drag only) |
 | Move among siblings | `Cmd+Shift+↑/↓` | — (drag only) |
 | Delete | `Cmd+Delete`, or `Backspace` on empty | Delete ✓ (no confirmation) |
 | Multi-select | `Shift`/`Ctrl`(`Cmd`)-click another item's text while editing | Select multiple ✓ (then bullets toggle selection) |

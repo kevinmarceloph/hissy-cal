@@ -64,7 +64,8 @@ Drag one item onto another to create a parent-child relationship. Tab to indent 
 - Target's `expanded` set to `true`
 - Item is removed from its original position
 - Tab (keyboard): item becomes child of immediately preceding sibling in same division
-- **Test type:** Store unit test for `nestItemInto`, `indentItem`; E2E for drag
+- `> ` (line-start prefix): typing `>` then `Space` with the cursor right after it indents the same way as Tab and consumes the `>` (no literal space inserted); the surviving text is committed
+- **Test type:** Store unit test for `nestItemInto`, `indentItem`; component test (`ItemRow.test.tsx`) for the `> ` prefix; E2E for drag
 
 ### UC-8: Dedent item
 Shift+Tab promotes a nested item out of its parent.
@@ -72,7 +73,8 @@ Shift+Tab promotes a nested item out of its parent.
 **Acceptance criteria:**
 - Item becomes next sibling of former parent in the sibling list
 - Inherits parent's `division` if it had none
-- **Test type:** Store unit test for `dedentItem`
+- `< ` (line-start prefix): typing `<` then `Space` with the cursor right after it dedents the same way as Shift+Tab and consumes the `<`
+- **Test type:** Store unit test for `dedentItem`; component test (`ItemRow.test.tsx`) for the `< ` prefix
 
 ### UC-9: Keyboard creation, deletion, and merge
 Enter creates a new sibling below. Backspace on empty item deletes it. Backspace at the start of a non-empty item merges it into the previous item.

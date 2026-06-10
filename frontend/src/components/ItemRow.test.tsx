@@ -66,6 +66,69 @@ describe('ItemRow bullet in multi-select mode', () => {
   })
 })
 
+describe('ItemRow "> " / "< " prefix indents / dedents', () => {
+  function setupEditing() {
+    const onIndentItem = vi.fn()
+    const onDedentItem = vi.fn()
+    const onFocusItem = vi.fn()
+    const onEdit = vi.fn()
+    const ctx = {
+      onToggleDone: vi.fn(),
+      onToggleExpanded: vi.fn(),
+      onConvertType: vi.fn(),
+      onSetPriority: vi.fn(),
+      onCreateAfter: vi.fn(),
+      onFocusItem,
+      onEdit,
+      onIndentItem,
+      onDedentItem,
+      focusedItemIdRef: { current: 'x' },
+      focusCursorAtRef: { current: null },
+      flatDayOrder: [],
+      flatHoldingOrder: [],
+      selectedItemIds: new Set<string>(),
+      onToggleSelected: vi.fn(),
+      onModifierSelect: vi.fn(),
+    } as unknown as ItemCallbacksContextValue
+    render(
+      <ItemCallbacksContext.Provider value={ctx}>
+        <ItemRow item={item} lineColor="#94a3b8" isDone={false} listeners={undefined}
+          attributes={{} as never} isEditing onEditingChange={vi.fn()} />
+      </ItemCallbacksContext.Provider>,
+    )
+    return { input: screen.getByDisplayValue('Hello') as HTMLInputElement, onIndentItem, onDedentItem, onEdit }
+  }
+
+  it('"> " indents and consumes the prefix char', () => {
+    const { input, onIndentItem, onDedentItem, onEdit } = setupEditing()
+    input.value = '>Hello there'
+    input.setSelectionRange(1, 1)
+    fireEvent.keyDown(input, { key: ' ' })
+    expect(onIndentItem).toHaveBeenCalledWith('x')
+    expect(onDedentItem).not.toHaveBeenCalled()
+    // prefix dropped; the surviving text is committed without the ">"
+    expect(onEdit).toHaveBeenCalledWith('x', 'Hello there')
+  })
+
+  it('"< " dedents and consumes the prefix char', () => {
+    const { input, onIndentItem, onDedentItem } = setupEditing()
+    input.value = '<'
+    input.setSelectionRange(1, 1)
+    fireEvent.keyDown(input, { key: ' ' })
+    expect(onDedentItem).toHaveBeenCalledWith('x')
+    expect(onIndentItem).not.toHaveBeenCalled()
+  })
+
+  it('ignores a space when the cursor is not right after a leading > / <', () => {
+    const { input, onIndentItem, onDedentItem } = setupEditing()
+    input.value = 'a>b'
+    input.setSelectionRange(2, 2)
+    fireEvent.keyDown(input, { key: ' ' })
+    expect(onIndentItem).not.toHaveBeenCalled()
+    expect(onDedentItem).not.toHaveBeenCalled()
+  })
+})
+
 describe('ItemRow modifier-click selection (while editing another item)', () => {
   function textTarget() {
     return screen.getByText('Hello').closest('.cursor-text') as HTMLElement
