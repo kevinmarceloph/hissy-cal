@@ -42,7 +42,7 @@ A named context block grouping a stretch of the day. Blocks are `CalendarItem` o
 
 - Each block has `startTime`, `endTime`, `blockColor`, and `blockBgClass`.
 - Items within a block are its `children[]`.
-- **Time display:** `startTime` and `endTime` shown combined at the **right edge** of the row as `3pm-9pm` (mirroring the division header's right-aligned clock). Click or press Left from the block title to edit. A narrow left column holds only the `⋯` menu.
+- **Time display:** `startTime` and `endTime` shown combined at the **right edge** of the row as `3pm-9pm` (mirroring the division header's right-aligned clock). Click or press Right from the end of the block title to edit. A narrow left column holds only the `⋯` menu.
 - Past/done blocks show a diagonal stripe background.
 - Children whose `startTime` falls outside the parent block's window show a conflict warning (red time label + ⚠).
 - The current block — `now` within its `startTime`–`endTime` — highlights with a background tint (as does the current item). Division-level now/past indicators are described in the Divisions section.
@@ -123,8 +123,8 @@ The keyboard is the primary editing surface (the app is a bullet-list editor fir
 
 **Navigation & focus**
 - `↑` / `↓` — move focus to the previous / next item in visual order (commits the current edit first).
-- `←` at text position 0 — jump into the time field (enters edit mode if a time exists, else opens an empty time input).
-- `→` at the end of the time field — commit the time and return to the text (cursor at 0).
+- `→` at the end of the text — jump into the (right-aligned) time field (enters edit mode if a time exists, else opens an empty time input).
+- `←` at the start of the time field — commit the time and return to the text (cursor at the text's end). A full select-all on entry does not count as "at the start".
 
 **Creation & structure**
 - `Enter` — at end of text: insert a new empty sibling below; mid-text: split at the cursor (the suffix becomes the new sibling, cursor lands at position 0 so an accidental split undoes with Backspace). The new sibling inherits the current item's type. Enter at the very *start* of a non-empty item is a distinct case — see [Item Types](#item-types).
@@ -146,7 +146,7 @@ The keyboard is the primary editing surface (the app is a bullet-list editor fir
 - *Priority:* `! ` → 1, `!! ` → 2, `!!! ` → 3, `0! ` → clear to 0. (`extractPriorityPrefix`)
 - *Time:* `3pm `, `3pm-5pm `, `- 5pm ` → set `startTime` / `endTime`; ambiguous bare times like `3:00` (no am/pm) are rejected. (`extractTimePrefixFromInput`)
 
-**Time field** (`TimeField`) — `Enter` commits, `Escape` cancels, `→` at end commits and returns to the text; committing an **empty** value clears the item's time (`clearItemTime`).
+**Time field** (`TimeField`) — `Enter` commits, `Escape` cancels, `←` at the start commits and returns to the text (`onNavigateBack`); committing an **empty** value clears the item's time (`clearItemTime`).
 
 **Block header differences** (`BlockItem`) — `Enter` creates a task **child** (appended last, or first if the block is empty) rather than a sibling; there is no empty-Backspace delete and no merge-with-prev (only `Cmd+Delete` / `Cmd+Backspace` removes a block); the header recognizes type and time prefixes but **not** priority or `[x]`/`[ ]` done-marking.
 
@@ -163,7 +163,7 @@ The hover ⋯ menu (`ItemMenu`) is the discoverable, mouse-driven path to the sa
 | Move to Inbox / Move to Today | — (drag only) | Move to Inbox ✓ (scheduled item) / Move to Today ✓ (Inbox item) |
 | Re-schedule (move to a day / division) | — (drag only) | Re-schedule… ✓ (opens modal) |
 | Set priority | `! ` / `!! ` / `!!! ` / `0! ` prefix | — (keyboard only) |
-| Set / clear time | `←` to time field, or time prefix | — (click the clock; keyboard only) |
+| Set / clear time | `→` (at text end) to time field, or time prefix | — (click the clock; keyboard only) |
 | Indent / dedent | `Tab` / `Shift+Tab`, or `> ` / `< ` line-start prefix | — (drag only) |
 | Move among siblings | `Cmd+Shift+↑/↓` | — (drag only) |
 | Delete | `Cmd+Delete`, or `Backspace` on empty | Delete ✓ (no confirmation) |

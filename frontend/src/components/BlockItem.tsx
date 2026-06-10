@@ -87,8 +87,12 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    // Left at position 0 — navigate to time field
-    if (e.key === 'ArrowLeft' && !e.metaKey && inputRef.current?.selectionStart === 0) {
+    // Right at end of title — navigate to the (right-aligned) time field
+    if (
+      e.key === 'ArrowRight' && !e.metaKey && inputRef.current &&
+      inputRef.current.selectionStart === inputRef.current.value.length &&
+      inputRef.current.selectionEnd === inputRef.current.value.length
+    ) {
       e.preventDefault()
       focusTimeField()
       return
@@ -283,7 +287,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                 showEndTime
                 dimmed={isPast || isDone}
                 onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
-                onNavigateRight={() => inputRef.current?.focus()}
+                onNavigateBack={() => inputRef.current?.focus()}
               />
             ) : wantsToEditTime ? (
               <TimeField
@@ -292,7 +296,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
                 initiallyEditing
                 dimmed={isPast || isDone}
                 onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
-                onNavigateRight={() => { setWantsToEditTime(false); inputRef.current?.focus() }}
+                onNavigateBack={() => { setWantsToEditTime(false); inputRef.current?.focus() }}
                 onEditingChange={editing => { if (!editing) setWantsToEditTime(false) }}
               />
             ) : (
