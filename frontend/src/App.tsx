@@ -227,13 +227,6 @@ export default function App() {
     }
     setNestTargetId(null)
 
-    // Holding reorder slot — set overItemId so SplitDropZone stays visible
-    if (targetId.startsWith('holding-after-')) {
-      setOverContainerId('holding')
-      setOverItemId(targetId.replace('holding-after-', ''))
-      return
-    }
-
     // Reorder-in-block slot — keep overItemId so SplitDropZone stays visible
     if (targetId.startsWith('reorder-')) {
       const blockId = over.data.current?.blockId as string | undefined
@@ -277,6 +270,8 @@ export default function App() {
     if (activeParentId && activeParentId === overParentId) {
       if (DIVISION_IDS.has(activeParentId)) {
         reorderDivisionItems(draggedId, targetId)
+      } else if (activeParentId === 'holding') {
+        reorderHolding(draggedId, targetId)
       } else {
         reorderChildren(activeParentId, draggedId, targetId)
       }
@@ -287,15 +282,11 @@ export default function App() {
     if (overParentId && overParentId !== activeParentId) {
       if (DIVISION_IDS.has(overParentId)) {
         moveItemToDivision(draggedId, overParentId)
+      } else if (overParentId === 'holding') {
+        moveItemToHolding(draggedId)
       } else {
         nestItemInto(draggedId, overParentId)
       }
-      return
-    }
-
-    // Reorder within holding via SplitDropZone
-    if (targetId.startsWith('holding-after-')) {
-      reorderHolding(draggedId, targetId.replace('holding-after-', ''))
       return
     }
 

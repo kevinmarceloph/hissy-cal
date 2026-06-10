@@ -1,4 +1,4 @@
-import { TIME_COL_WIDTH, ICON_AREA_W, ITEM_GAP } from './DurationLine'
+import { MENU_COL_WIDTH, ICON_AREA_W, ITEM_GAP } from './DurationLine'
 
 interface Props {
   onAdd: () => void
@@ -8,7 +8,7 @@ interface Props {
 }
 
 export default function AddItemRow({ onAdd, color, showTimeGutter = true, depth = 0 }: Props) {
-  const leftOffset = (showTimeGutter ? TIME_COL_WIDTH : 0)
+  const leftOffset = (showTimeGutter ? MENU_COL_WIDTH : 0)
     + depth * 28
     + ICON_AREA_W + ITEM_GAP
   return (

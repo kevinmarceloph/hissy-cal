@@ -2,7 +2,7 @@ import { useDraggable } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { CalendarItem as CalendarItemType } from '../types'
-import { BULLET_SIZE, LINE_WIDTH, TIME_COL_WIDTH, ICON_AREA_W, ITEM_GAP, DEPTH_INDENT } from './DurationLine'
+import { BULLET_SIZE, LINE_WIDTH, MENU_COL_WIDTH, ICON_AREA_W, ITEM_GAP, DEPTH_INDENT } from './DurationLine'
 import ItemRow from './ItemRow'
 import BlockItem from './BlockItem'
 import AddItemRow from './AddItemRow'
@@ -84,8 +84,8 @@ export default function CalendarItemComponent({
 
   // Bullet center x from the left edge of this component:
   // time col (or 0 if hidden) + depth indent + icon area + gap + half bullet
-  const effectiveTimeColWidth = showTimeGutter !== false ? TIME_COL_WIDTH : 0
-  const bulletCenterX = effectiveTimeColWidth + depth * DEPTH_INDENT + ICON_AREA_W + ITEM_GAP + Math.floor(BULLET_SIZE / 2)
+  const effectiveLeftColWidth = showTimeGutter !== false ? MENU_COL_WIDTH : 0
+  const bulletCenterX = effectiveLeftColWidth + depth * DEPTH_INDENT + ICON_AREA_W + ITEM_GAP + Math.floor(BULLET_SIZE / 2)
 
   const durationMinutes = item.startTime && item.endTime
     ? timeToMinutes(item.endTime) - timeToMinutes(item.startTime)

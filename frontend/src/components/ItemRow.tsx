@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useDraggable } from '@dnd-kit/core'
 import type { CalendarItem } from '../types'
-import { BULLET_SIZE, TIME_COL_WIDTH, ICON_AREA_W, DEPTH_INDENT } from './DurationLine'
+import { BULLET_SIZE, MENU_COL_WIDTH, ICON_AREA_W, DEPTH_INDENT } from './DurationLine'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 import { stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix } from '../utils'
 import TimeField, { type TimeFieldHandle } from './TimeField'
@@ -264,6 +264,53 @@ export default function ItemRow({
     </div>
   )
 
+  // Time label / clock button — pinned to the right edge of the row (mirrors the
+  // division header's right-aligned time). Renders the start–end range when both exist.
+  const timeCluster = (
+    <div
+      className="flex-shrink-0 flex items-center justify-end"
+      title={hasConflict ? 'Scheduled time is outside block range' : undefined}
+    >
+      {item.startTime ? (
+        <>
+          {hasConflict && <span className="text-xs text-red-400 mr-0.5">⚠</span>}
+          <TimeField
+            ref={timeFieldRef}
+            startTime={item.startTime}
+            endTime={timeEndTime}
+            showEndTime
+            dimmed={isDone}
+            onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
+            onClear={() => onClearItemTime(item.id)}
+            onNavigateRight={returnFocusToText}
+          />
+        </>
+      ) : wantsToEditTime ? (
+        <TimeField
+          ref={timeFieldRef}
+          showEndTime
+          initiallyEditing
+          dimmed={isDone}
+          onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
+          onNavigateRight={() => { setWantsToEditTime(false); returnFocusToText() }}
+          onEditingChange={editing => { if (!editing) setWantsToEditTime(false) }}
+        />
+      ) : (
+        <button
+          onPointerDown={e => e.stopPropagation()}
+          onClick={e => { e.stopPropagation(); setWantsToEditTime(true) }}
+          className="text-slate-400 hover:text-slate-600 rounded p-0.5 leading-none opacity-0 group-hover/row:opacity-100 transition-opacity"
+          title="Set time"
+        >
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+            <circle cx="8" cy="8" r="6.25" />
+            <path d="M8 5v3.5l2 2" />
+          </svg>
+        </button>
+      )}
+    </div>
+  )
+
   return (
     <div
       className="group/row flex items-center min-w-0 py-1.5"
@@ -271,55 +318,12 @@ export default function ItemRow({
         ? { backgroundColor: 'rgba(99,102,241,0.10)', boxShadow: 'inset 0 0 0 1.5px rgba(99,102,241,0.35)', borderRadius: 4 }
         : isCurrent ? { backgroundColor: `${lineColor}22` } : undefined}
     >
-      {/* Timeline column — fixed width; time text on left, menu button flush right */}
+      {/* Narrow left column — holds only the ⋯ menu (time moved to the right edge) */}
       {showTimeGutter && (
         <div
-          className="relative flex-shrink-0 flex items-center"
-          style={{ width: TIME_COL_WIDTH }}
-          title={hasConflict ? 'Scheduled time is outside block range' : undefined}
+          className="relative flex-shrink-0 flex items-center justify-end"
+          style={{ width: MENU_COL_WIDTH }}
         >
-          {/* Time text / clock button — takes remaining space, right-aligned */}
-          <div className="flex-1 flex items-center justify-end">
-            {item.startTime ? (
-              <>
-                {hasConflict && <span className="text-xs text-red-400 mr-0.5">⚠</span>}
-                <TimeField
-                  ref={timeFieldRef}
-                  startTime={item.startTime}
-                  endTime={timeEndTime}
-                  showEndTime={false}
-                  dimmed={isDone}
-                  onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
-                  onClear={() => onClearItemTime(item.id)}
-                  onNavigateRight={returnFocusToText}
-                />
-              </>
-            ) : wantsToEditTime ? (
-              <TimeField
-                ref={timeFieldRef}
-                showEndTime={false}
-                initiallyEditing
-                dimmed={isDone}
-                onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
-                onNavigateRight={() => { setWantsToEditTime(false); returnFocusToText() }}
-                onEditingChange={editing => { if (!editing) setWantsToEditTime(false) }}
-              />
-            ) : (
-              <button
-                onPointerDown={e => e.stopPropagation()}
-                onClick={e => { e.stopPropagation(); setWantsToEditTime(true) }}
-                className="text-slate-400 hover:text-slate-600 rounded p-0.5 leading-none opacity-0 group-hover/row:opacity-100 transition-opacity"
-                title="Set time"
-              >
-                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                  <circle cx="8" cy="8" r="6.25" />
-                  <path d="M8 5v3.5l2 2" />
-                </svg>
-              </button>
-            )}
-          </div>
-
-          {/* Menu button — flush right of time column, left of indent tree */}
           {menuButton}
         </div>
       )}
@@ -479,6 +483,9 @@ export default function ItemRow({
             )}
           </div>
         </div>
+
+        {/* Time — pinned to the right edge of the row */}
+        {showTimeGutter && timeCluster}
       </div>
     </div>
   )

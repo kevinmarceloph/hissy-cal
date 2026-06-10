@@ -42,7 +42,7 @@ A named context block grouping a stretch of the day. Blocks are `CalendarItem` o
 
 - Each block has `startTime`, `endTime`, `blockColor`, and `blockBgClass`.
 - Items within a block are its `children[]`.
-- **Time display:** `startTime` and `endTime` shown combined in the left gutter as `3pm-9pm`. Click or press Left from the block title to edit.
+- **Time display:** `startTime` and `endTime` shown combined at the **right edge** of the row as `3pm-9pm` (mirroring the division header's right-aligned clock). Click or press Left from the block title to edit. A narrow left column holds only the `⋯` menu.
 - Past/done blocks show a diagonal stripe background.
 - Children whose `startTime` falls outside the parent block's window show a conflict warning (red time label + ⚠).
 - The current block — `now` within its `startTime`–`endTime` — highlights with a background tint (as does the current item). Division-level now/past indicators are described in the Divisions section.
@@ -93,7 +93,7 @@ All items are "loose" — there is no pinned or scheduled mode. An item's `start
 
 A staging panel for items that exist but aren't scheduled yet. Like the "This Evening" bucket in Things — somewhere to put "fix the car seat covers" without polluting today's actual schedule.
 
-Items in Holding can be dragged onto the timeline (exact time), into a loose division, or left there indefinitely. Holding items support full nesting via `SplitDropZone`.
+Items in Holding can be dragged onto the timeline (exact time), into a loose division, or left there indefinitely. Drag inside the Inbox is **reorder-only** — dropping a holding item onto another reorders it (the same no-nesting behavior as top-level day items in a division), with no "beside/inside" split target. Existing nested holding items still render and can be promoted by dragging them out to the empty Inbox surface; new nesting in the Inbox is created via the keyboard (`Tab`), not drag.
 
 The Holding panel (labelled **Inbox** in the UI) is a resizable right sidebar that collapses to a 28px rail. Its expanded width is capped to the viewport (`max-w-full`) so on a narrow screen it never overruns the edge — the collapse and "+" controls in its header stay on-screen and tappable.
 
@@ -197,7 +197,7 @@ The action (`rescheduleItem`) preserves `startTime` — `division` is display-on
 - **All items are loose** — `startTime`, `endTime`, and `division` are annotations, not structural placements. No pinning, no enforcement.
 - **Unified `startTime`** — tasks and blocks both use `startTime`. `endTime` is optional on both. There is no `durationMinutes` field; end time is always explicit.
 - **Holding is a first-class column** — uses the same components and D&D code paths as the day view.
-- **SplitDropZone** shared between `BlockItem` and `HoldingArea` — "beside" = place after; "inside" = nest into item.
+- **SplitDropZone** used by `BlockItem` for in-block child drops — "beside" = place after; "inside" = nest into item. The Inbox no longer uses it: holding drops are plain sortable reorders (drop onto an item → `reorderHolding`), matching the top-level division area.
 - **No `Zone` type** — the old `Zone` interface is gone; any `CalendarItem` with `type:'block'` acts as a container.
 - **`localStorage` key versioning** — current key: `hissycal-state-v8`. Bump the key on any breaking schema change.
 - **Responsive header** — the top bar shows its full inline toolbar (theme picker, ⚙ settings, Export/Import day, Save, Reset) only at `xl` (≥1280px). Below that the secondary controls collapse into a single `⋯` overflow menu (a `dayActions` array drives both the inline buttons and the menu rows, so they never drift). The "HissyCal" wordmark hides below `sm`; the date label is `whitespace-nowrap`. This keeps the header on one row from phone width up.
@@ -210,7 +210,7 @@ The action (`rescheduleItem`) preserves `startTime` — `division` is display-on
 4. **Item type determines the bullet marker.** Task = checkbox, Note = dash, Block = accent bar. Context menu on hover selects type.
 5. **Bullets as drag handles.** The bullet is the primary drag affordance. No separate drag-handle chrome.
 6. **Color encodes context.** Division colors communicate time-of-day context. Block color overrides division color for items inside that block.
-7. **Lines span rendered height.** A block's accent bar and an item's connector line bracket the full rendered height of the item plus its expanded children. Start/end times appear in the left timeline column. (Making line height *proportional to duration* — a minimum floor for long items — is a deferred Phase 6 item; see [PLAN.md](PLAN.md).)
+7. **Lines span rendered height.** A block's accent bar and an item's connector line bracket the full rendered height of the item plus its expanded children. Start/end times are right-aligned at the row's right edge (the left column is a narrow `⋯`-menu gutter only). (Making line height *proportional to duration* — a minimum floor for long items — is a deferred Phase 6 item; see [PLAN.md](PLAN.md).)
 8. **Divisions are always visible background bands**, not optional overlays. They provide day-wide orientation even when a division has no items.
 9. **Blocks are per-day.** Two days can look completely different. Blocks are named context containers, not global templates.
 10. **Done should feel good.** Micro-satisfaction from checking off a short meeting matters. Animate it.

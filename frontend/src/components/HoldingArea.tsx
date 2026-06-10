@@ -8,7 +8,6 @@ import type { CalendarItem } from '../types'
 import { BULLET_SIZE } from './DurationLine'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 import CalendarItemComponent from './CalendarItem'
-import SplitDropZone from './SplitDropZone'
 
 interface Props {
   items: CalendarItem[]
@@ -17,7 +16,7 @@ interface Props {
 }
 
 export default function HoldingArea({ items, onAddItem, onCollapse }: Props) {
-  const { activeDragId, overItemId } = useItemCallbacks()
+  const { activeDragId } = useItemCallbacks()
   const { isOver, setNodeRef } = useDroppable({
     id: 'holding',
     data: { type: 'holding' },
@@ -79,20 +78,12 @@ export default function HoldingArea({ items, onAddItem, onCollapse }: Props) {
 
         <SortableContext items={items.map(i => i.id)} strategy={verticalListSortingStrategy}>
           {items.map(item => (
-            <div key={item.id}>
-              <CalendarItemComponent
-                item={item}
-                containerId="holding"
-                showTimeGutter={false}
-              />
-              {overItemId === item.id && (
-                <SplitDropZone
-                  slotId={`holding-after-${item.id}`}
-                  slotData={{ type: 'holding-reorder', afterId: item.id }}
-                  nestItemId={item.id}
-                />
-              )}
-            </div>
+            <CalendarItemComponent
+              key={item.id}
+              item={item}
+              containerId="holding"
+              showTimeGutter={false}
+            />
           ))}
         </SortableContext>
 
