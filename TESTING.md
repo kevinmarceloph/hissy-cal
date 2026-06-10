@@ -232,8 +232,9 @@ Each item's `startTime`/`endTime` render as a combined label pinned to the **rig
 - A task/note/block with both times shows the combined range (e.g. `8am-9am`, `1pm-3pm`); with only a start it shows the start alone; with no time it shows a hover "Set time" clock button (gutter rows only).
 - The right-side label aligns horizontally with the division header's live clock time. Bullet/text start near the left edge; the block accent bar and connector lines still align with child bullets (`MENU_COL_WIDTH` is the single source of the left-column width across `ItemRow`, `BlockItem`, `CalendarItem`, `AddItemRow`).
 - Clicking the right-side time edits it inline; committing updates the label; clearing returns the hover clock button.
+- **Keyboard nav follows the layout:** `→` at the end of the text/title jumps into the time field; `←` at the start of the time field commits and returns focus to the text (caret at the text's end). The field's entry select-all does not count as "at the start" (so a single `←` doesn't bounce straight back out). Mid-text `→` and mid-time `←` behave as normal caret motion.
 - Inbox (holding) rows are unchanged — no time column, `⋯` menu still reachable.
-- **Test type:** Component (`ItemRow.test.tsx` range / start-only / "Set time" affordance); browser-verified end-to-end (timed task, block with range, inline edit, Inbox).
+- **Test type:** Component (`ItemRow.test.tsx` range / start-only / "Set time" affordance / `→`-at-end opens time; `TimeField.test.tsx` `←`-at-start navigates back, select-all does not); browser-verified end-to-end (timed task, block with range, inline edit, keyboard round-trip, Inbox).
 
 ### UC-24: Categories (prefix tags) (Phase 11)
 Define categories (shortcode + name + color) in Settings; an item whose text **starts** with `shortcode + space` shows that shortcode as a colored pill, while the shortcode stays editable as normal text.

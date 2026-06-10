@@ -99,8 +99,12 @@ export default function ItemRow({
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    // Left at position 0 — navigate to time field
-    if (e.key === 'ArrowLeft' && !e.metaKey && inputRef.current?.selectionStart === 0) {
+    // Right at end of text — navigate to the (right-aligned) time field
+    if (
+      e.key === 'ArrowRight' && !e.metaKey && inputRef.current &&
+      inputRef.current.selectionStart === inputRef.current.value.length &&
+      inputRef.current.selectionEnd === inputRef.current.value.length
+    ) {
       e.preventDefault()
       focusTimeField()
       return
@@ -258,7 +262,11 @@ export default function ItemRow({
 
   const returnFocusToText = () => {
     inputRef.current?.focus()
-    requestAnimationFrame(() => inputRef.current?.setSelectionRange(0, 0))
+    // Time sits to the right of the text, so coming back lands at the text's end.
+    requestAnimationFrame(() => {
+      const len = inputRef.current?.value.length ?? 0
+      inputRef.current?.setSelectionRange(len, len)
+    })
   }
 
   // Rendered inside the time gutter when shown, or standalone in gutter-less rows
@@ -298,7 +306,7 @@ export default function ItemRow({
             dimmed={isDone}
             onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
             onClear={() => onClearItemTime(item.id)}
-            onNavigateRight={returnFocusToText}
+            onNavigateBack={returnFocusToText}
           />
         </>
       ) : wantsToEditTime ? (
@@ -308,7 +316,7 @@ export default function ItemRow({
           initiallyEditing
           dimmed={isDone}
           onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
-          onNavigateRight={() => { setWantsToEditTime(false); returnFocusToText() }}
+          onNavigateBack={() => { setWantsToEditTime(false); returnFocusToText() }}
           onEditingChange={editing => { if (!editing) setWantsToEditTime(false) }}
         />
       ) : (

@@ -239,6 +239,26 @@ describe('ItemRow right-aligned time', () => {
   })
 })
 
+describe('ItemRow ArrowRight-at-end opens the time field', () => {
+  it('reveals the time editor when the caret is at the end of the text', () => {
+    setup({ editing: true, text: 'Hello' })
+    const input = screen.getByRole('textbox') as HTMLInputElement
+    // Only the text input exists until we navigate right into the time field.
+    expect(screen.getAllByRole('textbox')).toHaveLength(1)
+    input.setSelectionRange(input.value.length, input.value.length)
+    fireEvent.keyDown(input, { key: 'ArrowRight' })
+    expect(screen.getAllByRole('textbox')).toHaveLength(2)
+  })
+
+  it('does not open the time field when the caret is mid-text', () => {
+    setup({ editing: true, text: 'Hello' })
+    const input = screen.getByRole('textbox') as HTMLInputElement
+    input.setSelectionRange(2, 2)
+    fireEvent.keyDown(input, { key: 'ArrowRight' })
+    expect(screen.getAllByRole('textbox')).toHaveLength(1)
+  })
+})
+
 describe('ItemRow category pill', () => {
   const cats: CategoryConfig[] = [{ id: 'c1', shortcode: 'HC', name: 'HissyCal', color: '#eab308' }]
 
