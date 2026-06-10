@@ -9,7 +9,6 @@ import {
   extractTimePrefixFromInput,
   extractPriorityPrefix,
   stripPrefix,
-  autoCapitalizeFirst,
   flatDayOrder,
   flatHoldingOrder,
   findItemById,
@@ -198,25 +197,6 @@ describe('stripPrefix', () => {
   })
   it('[.] bare strips to empty string with markDoing', () => {
     expect(stripPrefix('[.] ')).toMatchObject({ stripped: '', newType: 'task', markDoing: true })
-  })
-})
-
-// ── autoCapitalizeFirst ───────────────────────────────────────────────────────
-
-describe('autoCapitalizeFirst', () => {
-  it('uppercases the first letter when typed into an empty field', () => {
-    expect(autoCapitalizeFirst('', 'hello')).toBe('Hello')
-    expect(autoCapitalizeFirst('', 'h')).toBe('H')
-  })
-  it('leaves it alone once the field is non-empty (correction sticks)', () => {
-    expect(autoCapitalizeFirst('I', 'iPhone')).toBe('iPhone')
-    expect(autoCapitalizeFirst('Hello', 'hello world')).toBe('hello world')
-  })
-  it('only touches lowercase letters — leaves prefixes, digits, and already-capital text', () => {
-    expect(autoCapitalizeFirst('', '- note')).toBe('- note')
-    expect(autoCapitalizeFirst('', '3pm lunch')).toBe('3pm lunch')
-    expect(autoCapitalizeFirst('', 'Hello')).toBe('Hello')
-    expect(autoCapitalizeFirst('', '')).toBe('')
   })
 })
 

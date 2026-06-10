@@ -3,7 +3,7 @@ import { useDraggable } from '@dnd-kit/core'
 import type { CalendarItem } from '../types'
 import { BULLET_SIZE, MENU_COL_WIDTH, ICON_AREA_W, DEPTH_INDENT } from './DurationLine'
 import { useItemCallbacks } from '../context/ItemCallbacks'
-import { stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix, autoCapitalizeFirst } from '../utils'
+import { stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix } from '../utils'
 import TimeField, { type TimeFieldHandle } from './TimeField'
 import ItemMenu from './ItemMenu'
 import RescheduleModal from './RescheduleModal'
@@ -26,7 +26,6 @@ interface Props {
   area?: 'day' | 'holding'
   depth?: number
   showTimeGutter?: boolean
-  hasConflict?: boolean
   isCurrent?: boolean
 }
 
@@ -42,7 +41,6 @@ export default function ItemRow({
   area = 'day',
   depth = 0,
   showTimeGutter = true,
-  hasConflict = false,
   isCurrent = false,
 }: Props) {
   const {
@@ -70,8 +68,6 @@ export default function ItemRow({
   // Reset after each render (the item has re-mounted by then).
   const isMovingRef = useRef(false)
   useEffect(() => { isMovingRef.current = false })
-  // Previous input value, to detect the empty→first-char transition for auto-capitalize.
-  const prevTextRef = useRef(item.text)
 
   function startEditing() {
     onEditingChange(true)
@@ -119,23 +115,27 @@ export default function ItemRow({
       e.preventDefault()
       const input = inputRef.current!
       const cursor = input.selectionStart ?? input.value.length
+      // Save this item's text now — inputRef.current may be nullified by React
+      // before onBlur fires when onFocusItem triggers a re-render that unmounts this input.
+      const commitRaw = (raw: string) => {
+        const { stripped, newType, markDone, markUndone, markDoing } = stripPrefix(raw)
+        if (stripped !== item.text) onEdit(item.id, stripped)
+        if (newType && newType !== item.type) onConvertType(item.id, newType)
+        if (markDone && item.state !== 'done') onToggleDone(item.id)
+        if (markUndone && item.state === 'done') onToggleDone(item.id)
+        if (markDoing && item.state !== 'doing') onSetItemState(item.id, 'doing')
+      }
       // At the very start of a non-empty item — insert a new empty sibling above,
       // leaving this item (text + children) intact and pushed down.
       if (cursor === 0 && input.value !== '') {
+        commitRaw(input.value.trim())
         const newId = onCreateBefore(item.id, parentId ?? null, '', item.type)
         onFocusItem(newId, 0)
         return
       }
       const before = input.value.slice(0, cursor)
       const after = input.value.slice(cursor).trim()
-      // Save the current item's text now — inputRef.current may be nullified by React
-      // before onBlur fires when onFocusItem triggers a re-render that unmounts this input.
-      const { stripped, newType, markDone, markUndone, markDoing } = stripPrefix(before.trim())
-      if (stripped !== item.text) onEdit(item.id, stripped)
-      if (newType && newType !== item.type) onConvertType(item.id, newType)
-      if (markDone && item.state !== 'done') onToggleDone(item.id)
-      if (markUndone && item.state === 'done') onToggleDone(item.id)
-      if (markDoing && item.state !== 'doing') onSetItemState(item.id, 'doing')
+      commitRaw(before.trim())
       // When there's text on the right, this is a true split: the new item below
       // adopts the current item's children (they belong with the text that moved down).
       const newId = onCreateAfter(item.id, parentId ?? null, after, item.type, after !== '')
@@ -281,24 +281,18 @@ export default function ItemRow({
   // Time label / clock button — pinned to the right edge of the row (mirrors the
   // division header's right-aligned time). Renders the start–end range when both exist.
   const timeCluster = (
-    <div
-      className="flex-shrink-0 flex items-center justify-end"
-      title={hasConflict ? 'Scheduled time is outside block range' : undefined}
-    >
+    <div className="flex-shrink-0 flex items-center justify-end">
       {item.startTime ? (
-        <>
-          {hasConflict && <span className="text-xs text-red-400 mr-0.5">⚠</span>}
-          <TimeField
-            ref={timeFieldRef}
-            startTime={item.startTime}
-            endTime={timeEndTime}
-            showEndTime
-            dimmed={isDone}
-            onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
-            onClear={() => onClearItemTime(item.id)}
-            onNavigateBack={returnFocusToText}
-          />
-        </>
+        <TimeField
+          ref={timeFieldRef}
+          startTime={item.startTime}
+          endTime={timeEndTime}
+          showEndTime
+          dimmed={isDone}
+          onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
+          onClear={() => onClearItemTime(item.id)}
+          onNavigateBack={returnFocusToText}
+        />
       ) : wantsToEditTime ? (
         <TimeField
           ref={timeFieldRef}
@@ -473,9 +467,6 @@ export default function ItemRow({
                 onBlur={commitEdit}
                 onKeyDown={handleKeyDown}
                 onChange={e => {
-                  // Auto-capitalize the first letter of a fresh item (iOS keyboard fails to).
-                  const capped = autoCapitalizeFirst(prevTextRef.current, e.target.value)
-                  if (capped !== e.target.value) e.target.value = capped
                   const { stripped, newType, markDone, markUndone, markDoing } = stripPrefix(e.target.value)
                   if (newType !== null) {
                     if (newType !== item.type) onConvertType(item.id, newType)
@@ -497,7 +488,6 @@ export default function ItemRow({
                     onSetItemTime(item.id, { start: tp.startTime, end: tp.endTime })
                     e.target.value = tp.rest
                   }
-                  prevTextRef.current = e.target.value
                 }}
                 onPointerDown={e => e.stopPropagation()}
                 className={`flex-1 min-w-0 text-sm leading-5 bg-transparent border-b border-indigo-400 outline-none ${item.type === 'note' ? 'text-slate-400' : 'text-slate-800'}`}

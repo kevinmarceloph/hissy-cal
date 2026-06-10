@@ -99,17 +99,6 @@ export function extractPriorityPrefix(value: string): { priority: Priority; rest
   return null
 }
 
-// Capitalize the first letter when content is first typed into an empty field —
-// replicates iOS autocapitalize="sentences", which the keyboard fails to apply when a
-// new item's input is focused programmatically (e.g. pressing Enter to add an item).
-// Only fires on the empty→non-empty transition, so a deliberately lowercase first letter
-// (e.g. "iPhone") survives: type the word, then fix the first letter — we never
-// re-capitalize after the first character.
-export function autoCapitalizeFirst(prev: string, next: string): string {
-  if (prev === '' && /^[a-z]/.test(next)) return next[0].toUpperCase() + next.slice(1)
-  return next
-}
-
 export function stripPrefix(text: string): { stripped: string; newType: ItemType | null; markDone?: true; markUndone?: true; markDoing?: true } {
   if (text.startsWith('# ')) return { stripped: text.slice(2), newType: 'block' }
   if (text.startsWith('- ')) return { stripped: text.slice(2), newType: 'note' }
