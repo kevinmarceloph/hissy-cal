@@ -7,6 +7,7 @@ import CalendarItemComponent from './CalendarItem'
 import SplitDropZone from './SplitDropZone'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 import { timeToMinutes, PAST_STRIPES, stripPrefix, extractTimePrefixFromInput } from '../utils'
+import { reArmIosAutocapitalize } from '../iosKeyboard'
 import { LINE_WIDTH, BULLET_SIZE, TIME_COL_WIDTH, ICON_AREA_W, ITEM_GAP } from './DurationLine'
 import TimeField, { type TimeFieldHandle } from './TimeField'
 import ItemMenu from './ItemMenu'
@@ -44,11 +45,8 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
       input.focus()
       // iOS Safari quirk: focus jumping to a freshly-mounted empty input while the
       // keyboard is already up keeps the previous field's (lowercase) shift state.
-      // Toggling autocapitalize off→sentences forces WebKit to re-evaluate it.
-      if (input.value === '') {
-        input.setAttribute('autocapitalize', 'off')
-        requestAnimationFrame(() => inputRef.current?.setAttribute('autocapitalize', 'sentences'))
-      }
+      // Mimic the manual "type a letter and delete it" fix to re-arm the shift key.
+      if (input.value === '') reArmIosAutocapitalize(input)
     }
   }, [isEditing])
 

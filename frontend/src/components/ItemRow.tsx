@@ -7,6 +7,7 @@ import { stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix } from '
 import TimeField, { type TimeFieldHandle } from './TimeField'
 import ItemMenu from './ItemMenu'
 import RescheduleModal from './RescheduleModal'
+import { reArmIosAutocapitalize } from '../iosKeyboard'
 
 const priorityLabel: Record<number, string> = { 0: '', 1: '!', 2: '!!', 3: '!!!' }
 const priorityColor: Record<number, string> = { 1: '#f97316', 2: '#ef4444', 3: '#dc2626' }
@@ -224,13 +225,11 @@ export default function ItemRow({
       // iOS Safari quirk: when focus jumps to a freshly-mounted empty input while
       // the on-screen keyboard is already up (e.g. pressing Enter to add an item),
       // WebKit keeps the previous field's shift state, so the new item starts
-      // lowercase instead of auto-capitalizing the first letter. Toggling
-      // autocapitalize off→sentences forces WebKit to re-evaluate the shift state
-      // for the now-focused empty field.
-      if (input.value === '') {
-        input.setAttribute('autocapitalize', 'off')
-        requestAnimationFrame(() => inputRef.current?.setAttribute('autocapitalize', 'sentences'))
-      }
+      // lowercase instead of auto-capitalizing the first letter. Mimic the manual
+      // "type a letter and delete it" fix that re-arms the shift key: push one char
+      // through WebKit's real editing pipeline (execCommand, not `.value =`) and
+      // delete it, leaving an empty field at line-start with the shift re-evaluated.
+      if (input.value === '') reArmIosAutocapitalize(input)
       const pos = focusCursorAtRef.current
       if (pos !== null) {
         focusCursorAtRef.current = null

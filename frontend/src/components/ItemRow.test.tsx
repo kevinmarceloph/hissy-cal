@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, act } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import ItemRow from './ItemRow'
 import type { CalendarItem } from '../types'
 import { ItemCallbacksContext, type ItemCallbacksContextValue } from '../context/ItemCallbacks'
@@ -159,28 +159,29 @@ describe('ItemRow modifier-click selection (while editing another item)', () => 
   })
 })
 
-describe('ItemRow iOS keyboard autocapitalize coax', () => {
-  const flushRaf = () => act(() => new Promise(r => requestAnimationFrame(() => r(undefined))))
-
+describe('ItemRow iOS keyboard autocapitalize re-arm', () => {
   it('declares autocapitalize=sentences on the editing input', () => {
     setup({ editing: true, text: 'Hello' })
     expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
   })
 
-  it('toggles autocapitalize off→sentences on an empty editing input to force WebKit to re-evaluate shift state', async () => {
+  // jsdom doesn't implement execCommand; assign a mock (the real path runs only in browsers).
+  function stubExecCommand() {
+    const exec = vi.fn()
+    ;(document as unknown as { execCommand: unknown }).execCommand = exec
+    return exec
+  }
+
+  it('re-arms the iOS shift key on an empty editing input by running a char through the edit pipeline and deleting it', () => {
+    const exec = stubExecCommand()
     setup({ editing: true, text: '' })
-    // The focus effect flips it off synchronously so iOS re-reads the shift state…
-    const input = screen.getByRole('textbox')
-    expect(input).toHaveAttribute('autocapitalize', 'off')
-    // …then restores sentences on the next frame.
-    await flushRaf()
-    expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
+    // Mimics the manual "type a letter, delete it" fix: insert one char, then delete.
+    expect(exec.mock.calls).toEqual([['insertText', false, 'x'], ['delete']])
   })
 
-  it('does not toggle when the editing input already has text', async () => {
+  it('does not re-arm when the editing input already has text', () => {
+    const exec = stubExecCommand()
     setup({ editing: true, text: 'Hello' })
-    expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
-    await flushRaf()
-    expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
+    expect(exec).not.toHaveBeenCalled()
   })
 })
