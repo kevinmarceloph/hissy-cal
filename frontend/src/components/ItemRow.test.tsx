@@ -51,7 +51,7 @@ function setup(opts: { selected?: string[]; focusedId?: string | null; editing?:
 describe('ItemRow bullet in multi-select mode', () => {
   it('toggles done when no selection is active', () => {
     const { onToggleDone, onToggleSelected } = setup()
-    fireEvent.click(screen.getByTitle('Toggle done (right-click: in progress)'))
+    fireEvent.click(screen.getByTitle('Toggle done (right-click: in progress, middle-click: cancelled)'))
     expect(onToggleDone).toHaveBeenCalledWith('x')
     expect(onToggleSelected).not.toHaveBeenCalled()
   })
@@ -73,18 +73,9 @@ describe('ItemRow bullet in multi-select mode', () => {
 describe('ItemRow in-progress (doing) state', () => {
   it('right-click on the checkbox sets the doing state', () => {
     const { onSetItemState, onToggleDone } = setup()
-    fireEvent.contextMenu(screen.getByTitle('Toggle done (right-click: in progress)'))
+    fireEvent.contextMenu(screen.getByTitle('Toggle done (right-click: in progress, middle-click: cancelled)'))
     expect(onSetItemState).toHaveBeenCalledWith('x', 'doing')
     expect(onToggleDone).not.toHaveBeenCalled()
-  })
-
-  it('middle-click on the checkbox sets the doing state', () => {
-    const { onSetItemState } = setup()
-    fireEvent(
-      screen.getByTitle('Toggle done (right-click: in progress)'),
-      new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }),
-    )
-    expect(onSetItemState).toHaveBeenCalledWith('x', 'doing')
   })
 
   it('right-click on a doing item clears it back to todo', () => {
@@ -101,8 +92,46 @@ describe('ItemRow in-progress (doing) state', () => {
 
   it('right-click on a note dash sets the doing state', () => {
     const { onSetItemState } = setup({ type: 'note' })
-    fireEvent.contextMenu(screen.getByTitle('Toggle done (right-click: in progress)'))
+    fireEvent.contextMenu(screen.getByTitle('Toggle done (right-click: in progress, middle-click: cancelled)'))
     expect(onSetItemState).toHaveBeenCalledWith('x', 'doing')
+  })
+})
+
+describe('ItemRow cancelled state', () => {
+  it('middle-click on the checkbox sets the cancelled state', () => {
+    const { onSetItemState } = setup()
+    fireEvent(
+      screen.getByTitle('Toggle done (right-click: in progress, middle-click: cancelled)'),
+      new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }),
+    )
+    expect(onSetItemState).toHaveBeenCalledWith('x', 'cancelled')
+  })
+
+  it('middle-click on a cancelled item clears it back to todo', () => {
+    const { onSetItemState } = setup({ state: 'cancelled' })
+    fireEvent(
+      screen.getByTitle('Cancelled — middle-click to clear'),
+      new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }),
+    )
+    expect(onSetItemState).toHaveBeenCalledWith('x', 'todo')
+  })
+
+  it('middle-click on a note dash sets the cancelled state', () => {
+    const { onSetItemState } = setup({ type: 'note' })
+    fireEvent(
+      screen.getByTitle('Toggle done (right-click: in progress, middle-click: cancelled)'),
+      new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }),
+    )
+    expect(onSetItemState).toHaveBeenCalledWith('x', 'cancelled')
+  })
+
+  it('does not toggle cancelled while a selection is active', () => {
+    const { onSetItemState } = setup({ selected: ['other'] })
+    fireEvent(
+      screen.getByTitle('Select'),
+      new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }),
+    )
+    expect(onSetItemState).not.toHaveBeenCalled()
   })
 })
 

@@ -25,7 +25,7 @@ The basic unit of HissyCal. An item is a **nestable bullet point** that can opti
 | `type` | `'task' \| 'note' \| 'block'` | Determines bullet style and behavior |
 | `text` | `string` | Free-form content |
 | `children` | `CalendarItem[]` | Nested sub-items |
-| `state` | `'todo' \| 'doing' \| 'done'` | Completion state (all item types) |
+| `state` | `'todo' \| 'doing' \| 'done' \| 'cancelled'` | Completion state (all item types) |
 | `priority` | `0 \| 1 \| 2 \| 3` | 0 = normal, 1 = `!`, 2 = `!!`, 3 = `!!!` |
 | `expanded` | `boolean` | Whether children are visible |
 | `startTime` | `string?` | Start time (shared by tasks and blocks), e.g. `"09:00"` |
@@ -117,9 +117,9 @@ Every item has a **type** that determines its bullet marker and behavior:
 | `note` | Note | — dash | Free-form text. Has done state (strikethrough) |
 | `block` | Block | ▌ accent bar | Named context container with start/end time and children |
 
-**Three-state completion.** `state` is `'todo' | 'doing' | 'done'`. `'doing'` is an *in-progress* state sitting between todo and done: the checkbox stays unchecked (no strikethrough, item is not dimmed) but shows a small filled dot inside the box and an accent-colored border. It is set three ways: **right-click or middle-click** the checkbox (toggles `doing` ⇄ `todo`); the **state picker** in the item menu (Todo / Doing / Done segments); or the inline **`[.] ` prefix**. `setItemState(id, state)` in the store sets any state directly (vs. `toggleDone`, which only flips `done` ⇄ `todo`).
+**Four-state completion.** `state` is `'todo' | 'doing' | 'done' | 'cancelled'`. `'doing'` is an *in-progress* state sitting between todo and done: the checkbox stays unchecked (no strikethrough, item is not dimmed) but shows a small filled dot inside the box and an accent-colored border; it is set via **right-click** of the checkbox (toggles `doing` ⇄ `todo`) or the inline **`[.] ` prefix**. `'cancelled'` marks an item that won't be done: the box shows an **✕ (cross)** and the text is struck through and dimmed (like done, but never filled); it is set via **middle-click** of the checkbox (toggles `cancelled` ⇄ `todo`). Both states are also reachable from the **state picker** in the item menu (Todo / Doing / Done / Cancelled segments). `setItemState(id, state)` in the store sets any state directly (vs. `toggleDone`, which only flips `done` ⇄ `todo`).
 
-A context menu appears on hover. The first item is a horizontal type-picker; below it a state-picker (Todo / Doing / Done). Typing `- `, `* `, `[ ] `, `[.] `, or `[x] ` at the start of an item's text auto-converts type on space/bracket (`[x] ` also marks the task done, `[.] ` marks it in-progress, `[ ] ` marks it todo). (`# ` is reserved for blocks — but see PLAN.md Future for tag syntax considerations.) See [Keyboard Actions](#keyboard-actions) for the full prefix and shortcut set.
+A context menu appears on hover. The first item is a horizontal type-picker; below it a state-picker (Todo / Doing / Done / Cancelled). Typing `- `, `* `, `[ ] `, `[.] `, or `[x] ` at the start of an item's text auto-converts type on space/bracket (`[x] ` also marks the task done, `[.] ` marks it in-progress, `[ ] ` marks it todo). (`# ` is reserved for blocks — but see PLAN.md Future for tag syntax considerations.) See [Keyboard Actions](#keyboard-actions) for the full prefix and shortcut set.
 
 **Enter key creates a sibling that inherits the current item's type.** Pressing Enter on a task creates a new task; pressing Enter on a note creates a new note. Exception: pressing Enter in a block header creates a task child (not a sibling), since blocks are containers rather than list items. When Enter splits an item mid-text, the new item's cursor lands at position 0 (start of its text) so that an accidental split can be undone immediately with Backspace. **A mid-text split (text on the right of the cursor) also moves the current item's children down to the new item** — the suffix text and the children stay together below the split point; the original (prefix) item is left childless. A plain Enter at the *end* of an item (no text on the right) creates an empty sibling and leaves the children on the original item. **Enter at the very start of a non-empty item inserts a new empty sibling _above_ it** (via `createBefore`), leaving the current item — including its children — fully intact and pushed down; focus moves to the new empty item. Both Enter paths (split and insert-above) commit the input's current text to the store *before* moving focus — the focus move unmounts the editing input before `onBlur` can read it, so typed-but-unsaved text (e.g. a brand-new item that was never committed) would otherwise be lost.
 
@@ -151,7 +151,8 @@ The keyboard is the primary editing surface (the app is a bullet-list editor fir
 
 **State & time**
 - `Cmd+Enter` — toggle done.
-- Right-click / middle-click the checkbox — toggle the in-progress (`doing`) state.
+- Right-click the checkbox — toggle the in-progress (`doing`) state.
+- Middle-click the checkbox — toggle the `cancelled` state.
 - `Escape` — commit and blur the text editor (inside the time field, cancels the edit instead).
 
 **Inline prefix shorthands** — transformed live in `onChange` as you type, then stripped from the text:
@@ -161,7 +162,7 @@ The keyboard is the primary editing surface (the app is a bullet-list editor fir
 
 **Time field** (`TimeField`) — `Enter` commits, `Escape` cancels, `←` at the start commits and returns to the text (`onNavigateBack`); committing an **empty** value clears the item's time (`clearItemTime`).
 
-**Blocks are at near-parity with tasks/notes.** A block's **vertical accent line is its bullet**: left-click toggles done, right/middle-click toggles in-progress (`doing`), and in multi-select mode it toggles selection (blocks join ranges and the "Select multiple" menu action). A `doing` block shows a small dot on the line at the header; a selected block's line turns indigo with a ringed outline. Blocks also support **priority** (`! `/`!! `/`!!! `/`0! ` prefix + badge), **collapse/expand** (toggle in the header icon slot; `expanded` gates child rendering — `convertItemType` forces `expanded: true` when converting to a block), **Backspace-on-empty delete**, and **clear-time-by-empty-commit** — all matching tasks. Notes likewise support right/middle-click → `doing` (the dash renders as `•` while in progress).
+**Blocks are at near-parity with tasks/notes.** A block's **vertical accent line is its bullet**: left-click toggles done, right-click toggles in-progress (`doing`), middle-click toggles `cancelled`, and in multi-select mode it toggles selection (blocks join ranges and the "Select multiple" menu action). A `doing` block shows a small dot on the line at the header; a `cancelled` block shows an ✕ on the line and dims/strikes its title (like done); a selected block's line turns indigo with a ringed outline. Blocks also support **priority** (`! `/`!! `/`!!! `/`0! ` prefix + badge), **collapse/expand** (toggle in the header icon slot; `expanded` gates child rendering — `convertItemType` forces `expanded: true` when converting to a block), **Backspace-on-empty delete**, and **clear-time-by-empty-commit** — all matching tasks. Notes likewise support right-click → `doing` (the dash renders as `•`) and middle-click → `cancelled` (the dash renders as `✕`).
 
 **Remaining block header differences** (`BlockItem`, deliberate) — `Enter` creates a task **child** (appended last, or first if the block is empty) rather than a sibling; there is no Enter-at-start insert-above and no Backspace-merge-with-prev (a block title isn't list text). The header recognizes type, priority, and time prefixes but **not** `[x]`/`[.]`/`[ ]` state-marking (those imply task conversion).
 
@@ -176,8 +177,9 @@ The menu is **portaled to `<body>`** and positioned `fixed` against its trigger'
 | Action | Keyboard | Item Menu |
 |---|---|---|
 | Change type (task / note / block) | `# ` / `- ` / `* ` / `[ ] ` / `[.] ` / `[x] ` prefix | Type picker ✓ |
-| Toggle done | `Cmd+Enter` | State picker ✓ (Todo / Doing / Done) |
-| Set in-progress (doing) | Right-click / middle-click the bullet (accent line for blocks, dash for notes), or `[.] ` prefix | State picker ✓ (Doing) |
+| Toggle done | `Cmd+Enter` | State picker ✓ (Todo / Doing / Done / Cancelled) |
+| Set in-progress (doing) | Right-click the bullet (accent line for blocks, dash for notes), or `[.] ` prefix | State picker ✓ (Doing) |
+| Set cancelled | Middle-click the bullet (accent line for blocks, dash for notes) | State picker ✓ (Cancelled) |
 | Move to Inbox / Move to Today | — (drag only) | Move to Inbox ✓ (scheduled item) / Move to Today ✓ (Inbox item) |
 | Re-schedule (move to a day / division) | — (drag only) | Re-schedule… ✓ (opens modal) |
 | Set priority | `! ` / `!! ` / `!!! ` / `0! ` prefix | — (keyboard only) |

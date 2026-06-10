@@ -101,27 +101,37 @@ Cmd+Enter or click bullet marks item done. Click again resets to todo.
 - **Test type:** Store unit test for `toggleDone`; component test for the `Cmd+Enter` key handling is planned (no `ItemRow.test.tsx` yet)
 
 ### UC-10b: In-progress (doing) state
-A third completion state, `doing`, sits between `todo` and `done`. It is set three ways: right-click or middle-click the checkbox, the item-menu state picker (Todo / Doing / Done), or the inline `[.] ` prefix.
+A third completion state, `doing`, sits between `todo` and `done`. It is set three ways: right-click the checkbox, the item-menu state picker (Todo / Doing / Done / Cancelled), or the inline `[.] ` prefix.
 
 **Acceptance criteria:**
-- Right-click or middle-click on a task checkbox (a note's dash, or a block's accent line) toggles `doing` ⇄ `todo` (does not call `toggleDone`); a selection being active suppresses it (the bullet toggles selection instead)
+- Right-click on a task checkbox (a note's dash, or a block's accent line) toggles `doing` ⇄ `todo` (does not call `toggleDone`); a selection being active suppresses it (the bullet toggles selection instead)
 - A `doing` task's checkbox shows a small filled dot and an accent-colored border; a `doing` note renders its dash as `•`; a `doing` block shows a dot on its accent line at the header. The text is **not** struck through or dimmed (it is not done)
-- The item menu shows a Todo / Doing / Done state picker (replacing the old Complete/Uncomplete row); the current state is highlighted; choosing one calls `setItemState(id, state)` directly — for all item types incl. blocks
+- The item menu shows a Todo / Doing / Done / Cancelled state picker (replacing the old Complete/Uncomplete row); the current state is highlighted; choosing one calls `setItemState(id, state)` directly — for all item types incl. blocks
 - Typing `[.] ` at the start of an item's text converts it to a task and marks it `doing` (`stripPrefix` → `markDoing`), mirroring `[x] ` (done) and `[ ] ` (todo)
 - `setItemState(id, state)` sets any state directly, on day, holding, and nested items
-- **Test type:** Store unit test for `setItemState`; `utils.test.ts` for the `[.] ` prefix; `ItemRow.test.tsx` / `BlockItem.test.tsx` for right-click / middle-click toggling and selection suppression
+- **Test type:** Store unit test for `setItemState`; `utils.test.ts` for the `[.] ` prefix; `ItemRow.test.tsx` / `BlockItem.test.tsx` for right-click toggling and selection suppression
+
+### UC-10b-2: Cancelled state
+A fourth completion state, `cancelled`, marks an item that won't be done. It is set two ways: middle-click the checkbox, or the item-menu state picker (the Cancelled segment, shown after Done).
+
+**Acceptance criteria:**
+- Middle-click (`auxclick`, `button === 1`) on a task checkbox (a note's dash, or a block's accent line) toggles `cancelled` ⇄ `todo` (does not call `toggleDone`); a selection being active suppresses it (the bullet toggles selection instead)
+- A `cancelled` task's checkbox shows an **✕ (cross)**; a `cancelled` note renders its dash as `✕`; a `cancelled` block shows an ✕ on its accent line at the header. The text **is** struck through and dimmed (like done), and the time label dims; the box is never filled
+- The item-menu state picker shows a Cancelled segment (✕) **after Done**; choosing it calls `setItemState(id, 'cancelled')` — for all item types incl. blocks
+- A `cancelled` timed item is not treated as the "current" item, and its duration line dims (like done)
+- **Test type:** `ItemRow.test.tsx` / `BlockItem.test.tsx` for middle-click toggling (set and clear) and selection suppression; `ItemMenu.test.tsx` for the Cancelled segment ordering; browser-verified end-to-end
 
 ### UC-10c: Block parity with tasks/notes
 Blocks share most task/note behaviors. The block's **vertical accent line is its bullet**.
 
 **Acceptance criteria:**
-- **Accent-line bullet:** left-click toggles done, right/middle-click toggles `doing`, and in select mode it toggles selection. A selected block's line turns indigo and the block gets a ringed outline.
+- **Accent-line bullet:** left-click toggles done, right-click toggles `doing`, middle-click toggles `cancelled`, and in select mode it toggles selection. A selected block's line turns indigo and the block gets a ringed outline.
 - **Multi-select:** blocks can be selected (accent line + the menu "Select multiple", which is no longer hidden for blocks); Shift-click ranges include blocks.
 - **Priority:** `! `/`!! `/`!!! `/`0! ` prefix in the block header sets priority (`onSetPriority`) and renders a badge, matching tasks.
 - **Collapse/expand:** the header icon slot shows a chevron (children present) / add-child (no children) toggle; children render only when `expanded`. `convertItemType(id, 'block')` forces `expanded: true` so a converted task's children stay visible.
 - **Backspace on an empty block** deletes it (focus moves to the previous item); **committing an empty time field** clears the block's time (`onClear` → `clearItemTime`).
 - Deliberate non-parity (unchanged): `Enter` adds a child (not a sibling), no Enter-at-start-above, no Backspace-merge.
-- **Test type:** `BlockItem.test.tsx` (accent-line left/right/middle-click, select-mode, collapse hides children + expand affordance, priority badge, Backspace-on-empty delete); `store.test.ts` (`convertItemType` → block sets `expanded`); `ItemMenu.test.tsx` ("Select multiple" offered for blocks); browser-verified end-to-end.
+- **Test type:** `BlockItem.test.tsx` (accent-line left-click=done / right-click=doing / middle-click=cancelled, select-mode, collapse hides children + expand affordance, priority badge, Backspace-on-empty delete); `store.test.ts` (`convertItemType` → block sets `expanded`); `ItemMenu.test.tsx` ("Select multiple" offered for blocks); browser-verified end-to-end.
 
 ### UC-11: Time entry via prefix
 Typing `3pm `, `3pm-9pm `, or `- 9pm ` at the start of an item's text field auto-extracts the time.

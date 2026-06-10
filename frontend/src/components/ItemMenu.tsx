@@ -22,9 +22,10 @@ const TYPE_OPTIONS: { type: ItemType; bullet: string; label: string }[] = [
 ]
 
 const STATE_OPTIONS: { state: ItemState; bullet: string; label: string }[] = [
-  { state: 'todo',  bullet: '○', label: 'Todo'  },
-  { state: 'doing', bullet: '◑', label: 'Doing' },
-  { state: 'done',  bullet: '✓', label: 'Done'  },
+  { state: 'todo',      bullet: '○', label: 'Todo'      },
+  { state: 'doing',     bullet: '◑', label: 'Doing'     },
+  { state: 'done',      bullet: '✓', label: 'Done'      },
+  { state: 'cancelled', bullet: '✕', label: 'Cancelled' },
 ]
 
 function todayISO(): string {
@@ -85,7 +86,7 @@ export default function ItemMenu({ item, area, anchorRef, onClose, onReschedule 
     <div
       ref={menuRef}
       className="fixed z-50 bg-white rounded-lg shadow-lg border border-slate-200 py-1"
-      style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, minWidth: 168, visibility: pos ? 'visible' : 'hidden' }}
+      style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, minWidth: 230, visibility: pos ? 'visible' : 'hidden' }}
       onPointerDown={e => e.stopPropagation()}
     >
       {/* Type picker */}
@@ -111,7 +112,7 @@ export default function ItemMenu({ item, area, anchorRef, onClose, onReschedule 
           <button
             key={state}
             onClick={() => { onSetItemState(item.id, state); onClose() }}
-            className={`flex-1 flex items-center justify-center gap-1 py-0.5 rounded text-xs transition-colors
+            className={`flex-1 flex items-center justify-center gap-1 py-0.5 rounded text-xs whitespace-nowrap transition-colors
               ${item.state === state
                 ? 'bg-slate-100 text-slate-700 font-medium'
                 : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'}`}

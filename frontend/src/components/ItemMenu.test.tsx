@@ -68,6 +68,15 @@ describe('ItemMenu portal', () => {
   })
 })
 
+describe('ItemMenu state picker', () => {
+  it('offers a Cancelled state after Done', () => {
+    setup('day')
+    const labels = screen.getAllByRole('button').map(b => b.textContent)
+    expect(labels).toContain('✕Cancelled')
+    expect(labels.findIndex(l => l === '✕Cancelled')).toBeGreaterThan(labels.findIndex(l => l === '✓Done'))
+  })
+})
+
 describe('ItemMenu Delete action', () => {
   it('calls onDeleteItem with the item id (no confirmation)', () => {
     const { onDeleteItem } = setup('day')
