@@ -189,6 +189,12 @@ describe('stripPrefix', () => {
   it('[x] bare strips to empty string with markDone', () => {
     expect(stripPrefix('[x] ')).toMatchObject({ stripped: '', newType: 'task', markDone: true })
   })
+  it('converts "[.] foo" to task with markDoing (in progress)', () => {
+    expect(stripPrefix('[.] foo')).toEqual({ stripped: 'foo', newType: 'task', markDoing: true })
+  })
+  it('[.] bare strips to empty string with markDoing', () => {
+    expect(stripPrefix('[.] ')).toMatchObject({ stripped: '', newType: 'task', markDoing: true })
+  })
 })
 
 // ── extractPriorityPrefix ─────────────────────────────────────────────────────

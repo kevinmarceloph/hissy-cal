@@ -38,6 +38,7 @@ export default function App() {
     rescheduleItems,
     setItemTime,
     toggleDone,
+    setItemState,
     toggleExpanded,
     editItem,
     mergeIntoPrev,
@@ -461,6 +462,7 @@ export default function App() {
       <div className="flex flex-1 overflow-hidden">
         <ItemCallbacksContext.Provider value={{
           onToggleDone: toggleDone,
+          onSetItemState: setItemState,
           onToggleExpanded: toggleExpanded,
           onEdit: editItem,
           activeDragId,

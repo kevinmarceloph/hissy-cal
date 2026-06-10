@@ -1,9 +1,10 @@
 import type React from 'react'
 import { createContext, useContext } from 'react'
-import type { Division, ItemType, Priority } from '../types'
+import type { Division, ItemState, ItemType, Priority } from '../types'
 
 export interface ItemCallbacksContextValue {
   onToggleDone: (id: string) => void
+  onSetItemState: (id: string, state: ItemState) => void
   onToggleExpanded: (id: string) => void
   onEdit: (id: string, text: string) => void
   activeDragId: string | null

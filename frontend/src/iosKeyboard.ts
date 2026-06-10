@@ -1,13 +1,14 @@
 // iOS Safari quirk: when focus moves to a freshly-focused empty <input> while the
 // on-screen keyboard is already up (e.g. pressing Enter to create a new item), WebKit
 // keeps the *previous* field's auto-capitalize/shift state, so the new item starts
-// lowercase. Manually typing a letter and deleting it re-arms the shift key (WebKit
-// re-evaluates the now-empty field at line start). This reproduces that programmatically
-// by pushing one character through WebKit's real editing pipeline — `execCommand`, which
-// fires the same edit path as typing; plain `.value =` assignment does not and is ignored
-// by the keyboard's shift model — then deleting it, leaving the input empty again.
+// lowercase. Blurring then immediately refocusing in the same synchronous tick forces
+// WebKit to start a fresh input session — it re-evaluates the (now empty, line-start)
+// field and re-arms the shift key — while keeping the keyboard visible (iOS debounces
+// the dismiss when focus returns in the same tick).
+//
+// The caller MUST suppress its onBlur-commit handler around this call (the programmatic
+// blur fires a real focusout that would otherwise commit/unmount the row).
 export function reArmIosAutocapitalize(input: HTMLInputElement) {
-  const doc = input.ownerDocument
-  doc.execCommand('insertText', false, 'x')
-  doc.execCommand('delete')
+  input.blur()
+  input.focus()
 }

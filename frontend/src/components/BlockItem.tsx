@@ -38,6 +38,9 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
   const timeFieldRef = useRef<TimeFieldHandle>(null)
   const isMovingRef = useRef(false)
   useEffect(() => { isMovingRef.current = false })
+  // Set to true while the iOS autocapitalize re-arm blurs+refocuses, so the resulting
+  // onBlur doesn't commit/exit edit mode (see reArmIosAutocapitalize).
+  const isReArmingRef = useRef(false)
 
   useEffect(() => {
     if (isEditing && inputRef.current) {
@@ -45,8 +48,13 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
       input.focus()
       // iOS Safari quirk: focus jumping to a freshly-mounted empty input while the
       // keyboard is already up keeps the previous field's (lowercase) shift state.
-      // Mimic the manual "type a letter and delete it" fix to re-arm the shift key.
-      if (input.value === '') reArmIosAutocapitalize(input)
+      // Blur+refocus forces a fresh input session that re-arms the shift key; guard
+      // the resulting onBlur so it doesn't commit/exit edit mode.
+      if (input.value === '') {
+        isReArmingRef.current = true
+        reArmIosAutocapitalize(input)
+        isReArmingRef.current = false
+      }
     }
   }, [isEditing])
 
@@ -80,6 +88,7 @@ export default function BlockItem({ item, listeners, attributes, todayMinutes, a
   }
 
   function commitEdit() {
+    if (isReArmingRef.current) return
     saveCurrentEdit()
     if (focusedItemIdRef.current === item.id && !isMovingRef.current) onFocusItem(null)
   }

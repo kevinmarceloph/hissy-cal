@@ -10,14 +10,16 @@ const item: CalendarItem = {
 }
 
 // Minimal context: spies for what these tests assert, stubs for the rest.
-function setup(opts: { selected?: string[]; focusedId?: string | null; editing?: boolean; text?: string } = {}) {
-  const renderItem: CalendarItem = { ...item, text: opts.text ?? item.text }
+function setup(opts: { selected?: string[]; focusedId?: string | null; editing?: boolean; text?: string; state?: CalendarItem['state'] } = {}) {
+  const renderItem: CalendarItem = { ...item, state: opts.state ?? item.state, text: opts.text ?? item.text }
   const onToggleDone = vi.fn()
+  const onSetItemState = vi.fn()
   const onToggleSelected = vi.fn()
   const onModifierSelect = vi.fn()
   const onEditingChange = vi.fn()
   const ctx = {
     onToggleDone,
+    onSetItemState,
     onToggleExpanded: vi.fn(),
     onCreateAfter: vi.fn(),
     onFocusItem: vi.fn(),
@@ -42,13 +44,13 @@ function setup(opts: { selected?: string[]; focusedId?: string | null; editing?:
       />
     </ItemCallbacksContext.Provider>,
   )
-  return { onToggleDone, onToggleSelected, onModifierSelect, onEditingChange }
+  return { onToggleDone, onSetItemState, onToggleSelected, onModifierSelect, onEditingChange }
 }
 
 describe('ItemRow bullet in multi-select mode', () => {
   it('toggles done when no selection is active', () => {
     const { onToggleDone, onToggleSelected } = setup()
-    fireEvent.click(screen.getByTitle('Toggle done'))
+    fireEvent.click(screen.getByTitle('Toggle done (right-click: in progress)'))
     expect(onToggleDone).toHaveBeenCalledWith('x')
     expect(onToggleSelected).not.toHaveBeenCalled()
   })
@@ -64,6 +66,36 @@ describe('ItemRow bullet in multi-select mode', () => {
     const { onToggleSelected } = setup({ selected: ['x'] })
     fireEvent.click(screen.getByTitle('Unselect'))
     expect(onToggleSelected).toHaveBeenCalledWith('x')
+  })
+})
+
+describe('ItemRow in-progress (doing) state', () => {
+  it('right-click on the checkbox sets the doing state', () => {
+    const { onSetItemState, onToggleDone } = setup()
+    fireEvent.contextMenu(screen.getByTitle('Toggle done (right-click: in progress)'))
+    expect(onSetItemState).toHaveBeenCalledWith('x', 'doing')
+    expect(onToggleDone).not.toHaveBeenCalled()
+  })
+
+  it('middle-click on the checkbox sets the doing state', () => {
+    const { onSetItemState } = setup()
+    fireEvent(
+      screen.getByTitle('Toggle done (right-click: in progress)'),
+      new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }),
+    )
+    expect(onSetItemState).toHaveBeenCalledWith('x', 'doing')
+  })
+
+  it('right-click on a doing item clears it back to todo', () => {
+    const { onSetItemState } = setup({ state: 'doing' })
+    fireEvent.contextMenu(screen.getByTitle('In progress — right-click to clear'))
+    expect(onSetItemState).toHaveBeenCalledWith('x', 'todo')
+  })
+
+  it('does not toggle doing while a selection is active', () => {
+    const { onSetItemState } = setup({ selected: ['other'] })
+    fireEvent.contextMenu(screen.getByTitle('Select'))
+    expect(onSetItemState).not.toHaveBeenCalled()
   })
 })
 
@@ -210,23 +242,23 @@ describe('ItemRow iOS keyboard autocapitalize re-arm', () => {
     expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
   })
 
-  // jsdom doesn't implement execCommand; assign a mock (the real path runs only in browsers).
-  function stubExecCommand() {
-    const exec = vi.fn()
-    ;(document as unknown as { execCommand: unknown }).execCommand = exec
-    return exec
-  }
+  it('re-arms the iOS shift key on an empty editing input by blurring and refocusing', () => {
+    const blurSpy = vi.spyOn(HTMLInputElement.prototype, 'blur')
+    setup({ editing: true, text: '', focusedId: 'x' })
+    expect(blurSpy).toHaveBeenCalled()
+    blurSpy.mockRestore()
+  })
 
-  it('re-arms the iOS shift key on an empty editing input by running a char through the edit pipeline and deleting it', () => {
-    const exec = stubExecCommand()
-    setup({ editing: true, text: '' })
-    // Mimics the manual "type a letter, delete it" fix: insert one char, then delete.
-    expect(exec.mock.calls).toEqual([['insertText', false, 'x'], ['delete']])
+  it('does not commit / exit edit mode during the programmatic blur (guarded onBlur)', () => {
+    // focusedId === item.id, so without the re-arm guard the onBlur would call onEditingChange(false).
+    const { onEditingChange } = setup({ editing: true, text: '', focusedId: 'x' })
+    expect(onEditingChange).not.toHaveBeenCalledWith(false)
   })
 
   it('does not re-arm when the editing input already has text', () => {
-    const exec = stubExecCommand()
-    setup({ editing: true, text: 'Hello' })
-    expect(exec).not.toHaveBeenCalled()
+    const blurSpy = vi.spyOn(HTMLInputElement.prototype, 'blur')
+    setup({ editing: true, text: 'Hello', focusedId: 'x' })
+    expect(blurSpy).not.toHaveBeenCalled()
+    blurSpy.mockRestore()
   })
 })

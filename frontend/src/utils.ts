@@ -60,11 +60,12 @@ export function extractPriorityPrefix(value: string): { priority: Priority; rest
   return null
 }
 
-export function stripPrefix(text: string): { stripped: string; newType: ItemType | null; markDone?: true; markUndone?: true } {
+export function stripPrefix(text: string): { stripped: string; newType: ItemType | null; markDone?: true; markUndone?: true; markDoing?: true } {
   if (text.startsWith('# ')) return { stripped: text.slice(2), newType: 'block' }
   if (text.startsWith('- ')) return { stripped: text.slice(2), newType: 'note' }
   if (text.startsWith('* ')) return { stripped: text.slice(2), newType: 'task' }
   if (text.startsWith('[x] ')) return { stripped: text.slice(4), newType: 'task', markDone: true }
+  if (text.startsWith('[.] ')) return { stripped: text.slice(4), newType: 'task', markDoing: true }
   if (text.startsWith('[ ] ')) return { stripped: text.slice(4), newType: 'task', markUndone: true }
   return { stripped: text, newType: null }
 }

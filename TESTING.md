@@ -99,6 +99,17 @@ Cmd+Enter or click bullet marks item done. Click again resets to todo.
 - Block title struck through when done
 - **Test type:** Store unit test for `toggleDone`; component test for the `Cmd+Enter` key handling is planned (no `ItemRow.test.tsx` yet)
 
+### UC-10b: In-progress (doing) state
+A third completion state, `doing`, sits between `todo` and `done`. It is set three ways: right-click or middle-click the checkbox, the item-menu state picker (Todo / Doing / Done), or the inline `[.] ` prefix.
+
+**Acceptance criteria:**
+- Right-click or middle-click on a task checkbox toggles `doing` ⇄ `todo` (does not call `toggleDone`); a selection being active suppresses it (the bullet toggles selection instead)
+- A `doing` item's checkbox shows a small filled dot and an accent-colored border; the text is **not** struck through or dimmed (it is not done)
+- The item menu shows a Todo / Doing / Done state picker (replacing the old Complete/Uncomplete row); the current state is highlighted; choosing one calls `setItemState(id, state)` directly
+- Typing `[.] ` at the start of an item's text converts it to a task and marks it `doing` (`stripPrefix` → `markDoing`), mirroring `[x] ` (done) and `[ ] ` (todo)
+- `setItemState(id, state)` sets any state directly, on day, holding, and nested items
+- **Test type:** Store unit test for `setItemState`; `utils.test.ts` for the `[.] ` prefix; `ItemRow.test.tsx` for right-click / middle-click toggling and selection suppression
+
 ### UC-11: Time entry via prefix
 Typing `3pm `, `3pm-9pm `, or `- 9pm ` at the start of an item's text field auto-extracts the time.
 
@@ -207,10 +218,11 @@ On iOS Safari, pressing `Enter` to create a new item should leave the keyboard a
 
 **Acceptance criteria:**
 - Every inline editing input (task/note row, block header, Inbox "New item…") declares `autoCapitalize="sentences"`.
-- When a new empty item is focused programmatically (e.g. `Enter` creates a sibling/child), the focus effect re-arms the iOS shift key via `reArmIosAutocapitalize` — `execCommand('insertText', 'x')` then `execCommand('delete')`, the programmatic equivalent of the manual "type a letter, delete it" fix; an input that already has text is left untouched.
-- (Rejected approach: toggling the `autocapitalize` attribute off→sentences mid-session did not work — WebKit doesn't re-query it without a real edit.)
-- **Manual (device) check:** on an iPhone, type an item, press `Enter`, and confirm the keyboard's shift key is armed (first letter of the new item capitalizes) without having to type-and-delete a character first.
-- **Test type:** Component test (`ItemRow.test.tsx` — attribute present, empty input runs insertText→delete, non-empty input untouched); browser-verified manually on iOS.
+- When a new empty item is focused programmatically (e.g. `Enter` creates a sibling/child), the focus effect re-arms the iOS shift key via `reArmIosAutocapitalize` — `blur()` then immediate `focus()` in the same tick, forcing a fresh WebKit input session; an input that already has text is left untouched.
+- The programmatic `blur()` must **not** commit text or exit edit mode: each component guards its `commitEdit`/onBlur with an `isReArmingRef` flag (verified by a test where `focusedItemId === item.id` so an unguarded blur would call `onEditingChange(false)`).
+- (Rejected approaches: toggling the `autocapitalize` attribute off→sentences mid-session — WebKit doesn't re-query it; `execCommand` insert+delete — no effect on the keyboard shift state.)
+- **Manual (device) check:** on an iPhone, type an item, press `Enter`, and confirm the keyboard's shift key is armed (first letter of the new item capitalizes) without having to type-and-delete a character first, and that the keyboard does **not** visibly dismiss/re-present.
+- **Test type:** Component test (`ItemRow.test.tsx` — attribute present, empty input blurs+refocuses, guarded onBlur doesn't exit edit mode, non-empty input untouched); browser-verified manually on iOS.
 
 ### UC-23: Right-aligned item times
 Each item's `startTime`/`endTime` render as a combined label pinned to the **right edge** of the row, mirroring the division header's right-aligned clock. The left column is a narrow gutter holding only the `⋯` menu.
