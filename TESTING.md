@@ -65,6 +65,7 @@ Drag one item onto another to create a parent-child relationship. Tab to indent 
 - Item is removed from its original position
 - Tab (keyboard): item becomes child of immediately preceding sibling in same division
 - `> ` (line-start prefix): typing `>` then `Space` with the cursor right after it indents the same way as Tab and consumes the `>` (no literal space inserted); the surviving text is committed
+- **Drag-nesting is block-children only.** Dropping onto an item inside a block nests it (block "inside" `SplitDropZone`). Dropping onto a top-level day item or an Inbox item **reorders** instead of nesting (see UC-22) — new nesting at those levels is keyboard-only (`Tab`).
 - **Test type:** Store unit test for `nestItemInto`, `indentItem`; component test (`ItemRow.test.tsx`) for the `> ` prefix; E2E for drag
 
 ### UC-8: Dedent item
@@ -214,6 +215,16 @@ The header and the Inbox (Holding) sidebar stay usable from phone width up.
 - The expanded Inbox never exceeds the viewport width (`max-w-full`); its collapse (Hide Inbox) and "+" controls remain on-screen and tappable at 375px
 - Collapsing returns the sidebar to the 28px rail
 - **Test type:** Component test (`App.test.tsx`) for the overflow menu open/close; manual/E2E for breakpoint layout at 375 / 768 / 1280
+
+### UC-22: Reorder within the Inbox (no nesting via drag)
+Drag one Inbox item above/below another to change its order. The Inbox uses the same plain sortable reorder as a top-level division band — there is no "beside / inside" split drop target, so dragging never nests one Inbox item into another.
+
+**Acceptance criteria:**
+- Dropping an Inbox item onto another Inbox item reorders `holdingItems` (`reorderHolding`); no `SplitDropZone` ("beside"/"inside") appears while hovering an Inbox item
+- Dragging does **not** create new nesting in the Inbox; new nesting there is keyboard-only (`Tab` / `> ` prefix, see UC-7)
+- An already-nested Inbox child can still be promoted by dragging it out onto the empty Inbox surface (`unnestItem`)
+- Dropping a day item onto an Inbox item moves it to the Inbox (`moveItemToHolding`, clearing `startTime`/`division`), consistent with dropping on the empty Inbox surface (UC-6)
+- **Test type:** Store unit test for `reorderHolding`; E2E for drag
 
 ---
 
