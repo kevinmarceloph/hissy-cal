@@ -75,7 +75,7 @@ export default function SettingsPanel({
   function addCat() {
     onChangeCategories([
       ...categories,
-      { id: `cat-${Date.now()}`, shortcode: '', name: 'New', color: '#64748b' },
+      { id: `cat-${Date.now()}`, shortcode: '', name: '', color: '#64748b' },
     ])
   }
 
@@ -142,7 +142,7 @@ export default function SettingsPanel({
 
         <div className="px-5 py-4 border-t border-slate-200 space-y-2">
           <h3 className="text-sm font-semibold text-slate-800 mb-1">Categories</h3>
-          <p className="text-xs text-slate-400 -mt-1">Type a shortcode + space at the start of an item to tag it (e.g. <span className="font-mono">HC </span>).</p>
+          <p className="text-xs text-slate-400 -mt-1">Type a shortcode + space at the start of an item to tag it (e.g. <span className="font-mono">HW </span>).</p>
           {categories.map((c, i) => (
             <div key={c.id} className="flex items-center gap-1.5" data-catrow={c.id}>
               <div className="flex flex-col">
@@ -171,7 +171,7 @@ export default function SettingsPanel({
                 value={c.shortcode}
                 onChange={e => updateCat(i, { shortcode: e.target.value })}
                 aria-label="Category shortcode"
-                placeholder="HC"
+                placeholder="HW"
                 className="w-16 text-sm font-mono px-2 py-1 rounded border border-slate-200 text-slate-700"
               />
               <input
@@ -179,6 +179,7 @@ export default function SettingsPanel({
                 value={c.name}
                 onChange={e => updateCat(i, { name: e.target.value })}
                 aria-label="Category name"
+                placeholder="Housework"
                 className="flex-1 text-sm px-2 py-1 rounded border border-slate-200 text-slate-700"
               />
               <button

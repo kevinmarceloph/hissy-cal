@@ -62,10 +62,9 @@ export interface CategoryConfig {
   color: string       // accent hex; pill bg derived via divisionBg()
 }
 
-// Seed one example so the feature is discoverable; the user can delete it (empty allowed).
-export const DEFAULT_CATEGORIES: CategoryConfig[] = [
-  { id: 'cat-hc', shortcode: 'HC', name: 'HissyCal', color: '#eab308' },
-]
+// No default categories: this is shared, public-facing config, so nothing is seeded for
+// everyone. Categories are opt-in — each user adds their own in Settings.
+export const DEFAULT_CATEGORIES: CategoryConfig[] = []
 
 // Returns the matched category + the text after "shortcode " if `text` begins with a
 // category's shortcode followed by a space. Case-sensitive, first match wins; null otherwise.
@@ -85,6 +84,17 @@ export function extractPriorityPrefix(value: string): { priority: Priority; rest
   if (value.startsWith('! '))   return { priority: 1, rest: value.slice(2) }
   if (value.startsWith('0! '))  return { priority: 0, rest: value.slice(3) }
   return null
+}
+
+// Capitalize the first letter when content is first typed into an empty field —
+// replicates iOS autocapitalize="sentences", which the keyboard fails to apply when a
+// new item's input is focused programmatically (e.g. pressing Enter to add an item).
+// Only fires on the empty→non-empty transition, so a deliberately lowercase first letter
+// (e.g. "iPhone") survives: type the word, then fix the first letter — we never
+// re-capitalize after the first character.
+export function autoCapitalizeFirst(prev: string, next: string): string {
+  if (prev === '' && /^[a-z]/.test(next)) return next[0].toUpperCase() + next.slice(1)
+  return next
 }
 
 export function stripPrefix(text: string): { stripped: string; newType: ItemType | null; markDone?: true; markUndone?: true; markDoing?: true } {

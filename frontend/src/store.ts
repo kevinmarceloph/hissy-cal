@@ -783,7 +783,11 @@ export function useCalendarStore() {
   }, [])
 
   const convertItemType = useCallback((itemId: string, type: CalendarItem['type']) => {
-    setState(s => updateAnywhere(s, itemId, item => ({ ...item, type })))
+    // Blocks are containers shown expanded by default; converting to a block ensures its
+    // children are visible (a task carries expanded:false, which would hide them).
+    setState(s => updateAnywhere(s, itemId, item => (
+      type === 'block' ? { ...item, type, expanded: true } : { ...item, type }
+    )))
   }, [])
 
   const setPriority = useCallback((itemId: string, priority: CalendarItem['priority']) => {

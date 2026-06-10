@@ -10,8 +10,8 @@ const item: CalendarItem = {
 }
 
 // Minimal context: spies for what these tests assert, stubs for the rest.
-function setup(opts: { selected?: string[]; focusedId?: string | null; editing?: boolean; text?: string; state?: CalendarItem['state'] } = {}) {
-  const renderItem: CalendarItem = { ...item, state: opts.state ?? item.state, text: opts.text ?? item.text }
+function setup(opts: { selected?: string[]; focusedId?: string | null; editing?: boolean; text?: string; state?: CalendarItem['state']; type?: CalendarItem['type'] } = {}) {
+  const renderItem: CalendarItem = { ...item, state: opts.state ?? item.state, text: opts.text ?? item.text, type: opts.type ?? item.type }
   const onToggleDone = vi.fn()
   const onSetItemState = vi.fn()
   const onToggleSelected = vi.fn()
@@ -97,6 +97,12 @@ describe('ItemRow in-progress (doing) state', () => {
     const { onSetItemState } = setup({ selected: ['other'] })
     fireEvent.contextMenu(screen.getByTitle('Select'))
     expect(onSetItemState).not.toHaveBeenCalled()
+  })
+
+  it('right-click on a note dash sets the doing state', () => {
+    const { onSetItemState } = setup({ type: 'note' })
+    fireEvent.contextMenu(screen.getByTitle('Toggle done (right-click: in progress)'))
+    expect(onSetItemState).toHaveBeenCalledWith('x', 'doing')
   })
 })
 
@@ -335,29 +341,32 @@ describe('ItemRow category pill', () => {
   })
 })
 
-describe('ItemRow iOS keyboard autocapitalize re-arm', () => {
+describe('ItemRow auto-capitalizes the first letter of a new item', () => {
   it('declares autocapitalize=sentences on the editing input', () => {
     setup({ editing: true, text: 'Hello' })
     expect(screen.getByRole('textbox')).toHaveAttribute('autocapitalize', 'sentences')
   })
 
-  it('re-arms the iOS shift key on an empty editing input by blurring and refocusing', () => {
-    const blurSpy = vi.spyOn(HTMLInputElement.prototype, 'blur')
-    setup({ editing: true, text: '', focusedId: 'x' })
-    expect(blurSpy).toHaveBeenCalled()
-    blurSpy.mockRestore()
+  it('uppercases the first character typed into an empty item', () => {
+    setup({ editing: true, text: '' })
+    const input = screen.getByRole('textbox') as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'h' } })
+    expect(input.value).toBe('H')
   })
 
-  it('does not commit / exit edit mode during the programmatic blur (guarded onBlur)', () => {
-    // focusedId === item.id, so without the re-arm guard the onBlur would call onEditingChange(false).
-    const { onEditingChange } = setup({ editing: true, text: '', focusedId: 'x' })
-    expect(onEditingChange).not.toHaveBeenCalledWith(false)
+  it('leaves the first letter alone when the item already has text', () => {
+    setup({ editing: true, text: 'Hello' })
+    const input = screen.getByRole('textbox') as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'hello world' } })
+    expect(input.value).toBe('hello world')
   })
 
-  it('does not re-arm when the editing input already has text', () => {
-    const blurSpy = vi.spyOn(HTMLInputElement.prototype, 'blur')
-    setup({ editing: true, text: 'Hello', focusedId: 'x' })
-    expect(blurSpy).not.toHaveBeenCalled()
-    blurSpy.mockRestore()
+  it('does not re-capitalize after the first char, so a lowercase first letter survives ("iPhone")', () => {
+    setup({ editing: true, text: '' })
+    const input = screen.getByRole('textbox') as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'i' } })
+    expect(input.value).toBe('I')              // first char of an empty item is capitalized
+    fireEvent.change(input, { target: { value: 'iPhone' } })
+    expect(input.value).toBe('iPhone')         // correcting the first letter afterwards sticks
   })
 })
