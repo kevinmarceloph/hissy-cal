@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { useDraggable } from '@dnd-kit/core'
 import type { CalendarItem } from '../types'
 import { BULLET_SIZE, MENU_COL_WIDTH, ICON_AREA_W, DEPTH_INDENT } from './DurationLine'
@@ -6,6 +6,7 @@ import { useItemCallbacks } from '../context/ItemCallbacks'
 import { useInlineItemEditing } from '../hooks/useInlineItemEditing'
 import TimeField from './TimeField'
 import ItemMenu from './ItemMenu'
+import RowQuickActions from './RowQuickActions'
 import RescheduleModal from './RescheduleModal'
 import CategoryText from './CategoryText'
 
@@ -57,15 +58,19 @@ export default function ItemRow({
   const selectMode = selectedItemIds.size > 0
   const isSelected = selectedItemIds.has(item.id)
   const isDoing = item.state === 'doing'
-  // Right-click / middle-click on the checkbox toggles the in-progress ("doing") state.
+  const isCancelled = item.state === 'cancelled'
+  // Right-click on the checkbox toggles the in-progress ("doing") state.
   const toggleDoing = () => onSetItemState(item.id, isDoing ? 'todo' : 'doing')
+  // Middle-click on the checkbox toggles the "cancelled" state.
+  const toggleCancelled = () => onSetItemState(item.id, isCancelled ? 'todo' : 'cancelled')
   const [menuOpen, setMenuOpen] = useState(false)
   const [rescheduleOpen, setRescheduleOpen] = useState(false)
+  const menuAnchorRef = useRef<HTMLDivElement>(null)
 
   // Rendered inside the time gutter when shown, or standalone in gutter-less rows
   // (the Inbox) so the item menu stays reachable everywhere.
   const menuButton = (
-    <div className="relative flex-shrink-0 opacity-0 group-hover/row:opacity-100 transition-opacity" style={{ width: 20 }}>
+    <div ref={menuAnchorRef} className="relative flex-shrink-0 opacity-0 group-hover/row:opacity-100 transition-opacity" style={{ width: 20 }}>
       <button
         onPointerDown={e => e.stopPropagation()}
         onClick={e => { e.stopPropagation(); setMenuOpen(v => !v) }}
@@ -77,7 +82,7 @@ export default function ItemRow({
           <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
         </svg>
       </button>
-      {menuOpen && <ItemMenu item={item} area={area} onClose={() => setMenuOpen(false)} onReschedule={() => setRescheduleOpen(true)} />}
+      {menuOpen && <ItemMenu item={item} area={area} anchorRef={menuAnchorRef} onClose={() => setMenuOpen(false)} onReschedule={() => setRescheduleOpen(true)} />}
     </div>
   )
 
@@ -91,7 +96,7 @@ export default function ItemRow({
           startTime={item.startTime}
           endTime={item.endTime}
           showEndTime
-          dimmed={isDone}
+          dimmed={isDone || isCancelled}
           onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
           onClear={() => onClearItemTime(item.id)}
           onNavigateBack={returnFocusToText}
@@ -101,7 +106,7 @@ export default function ItemRow({
           ref={timeFieldRef}
           showEndTime
           initiallyEditing
-          dimmed={isDone}
+          dimmed={isDone || isCancelled}
           onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
           onNavigateBack={() => { setWantsToEditTime(false); returnFocusToText() }}
           onEditingChange={editing => { if (!editing) setWantsToEditTime(false) }}
@@ -198,16 +203,16 @@ export default function ItemRow({
             <span
               onClick={e => { e.stopPropagation(); if (selectMode) onToggleSelected(item.id); else onToggleDone(item.id) }}
               onContextMenu={e => { if (selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
-              onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
+              onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleCancelled() }}
               className="select-none cursor-pointer transition-opacity hover:opacity-60"
-              style={{ fontSize: 13, lineHeight: 1, width: BULLET_SIZE, textAlign: 'center', display: 'block', opacity: isDone ? 0.4 : 1, color: isSelected ? '#6366f1' : '#94a3b8' }}
-              title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : 'Toggle done (right-click: in progress)'}
-            >{isDoing && !isDone ? '•' : '–'}</span>
+              style={{ fontSize: 13, lineHeight: 1, width: BULLET_SIZE, textAlign: 'center', display: 'block', opacity: (isDone || isCancelled) ? 0.4 : 1, color: isSelected ? '#6366f1' : '#94a3b8' }}
+              title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : isCancelled ? 'Cancelled — middle-click to clear' : 'Toggle done (right-click: in progress, middle-click: cancelled)'}
+            >{isCancelled ? '✕' : isDoing && !isDone ? '•' : '–'}</span>
           ) : (
             <button
               onClick={e => { e.stopPropagation(); if (selectMode) onToggleSelected(item.id); else onToggleDone(item.id) }}
               onContextMenu={e => { if (selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
-              onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
+              onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleCancelled() }}
               className="transition-all hover:scale-110 flex items-center justify-center"
               style={{
                 width: BULLET_SIZE,
@@ -215,14 +220,18 @@ export default function ItemRow({
                 borderRadius: 3,
                 backgroundColor: isSelected ? '#6366f1' : isDone ? lineColor : 'transparent',
                 border: `1.5px solid ${isSelected ? '#6366f1' : (isDone || isDoing) ? lineColor : '#94a3b8'}`,
-                opacity: isDone && !isSelected ? 0.7 : 1,
+                opacity: (isDone || isCancelled) && !isSelected ? 0.7 : 1,
                 flexShrink: 0,
               }}
-              title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : 'Toggle done (right-click: in progress)'}
+              title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : isCancelled ? 'Cancelled — middle-click to clear' : 'Toggle done (right-click: in progress, middle-click: cancelled)'}
             >
               {(isDone || isSelected) ? (
                 <svg width="8" height="6" viewBox="0 0 8 6" fill="none">
                   <path d="M1 3L3 5L7 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+              ) : isCancelled ? (
+                <svg width="7" height="7" viewBox="0 0 8 8" fill="none">
+                  <path d="M1.5 1.5L6.5 6.5M6.5 1.5L1.5 6.5" stroke="#94a3b8" strokeWidth="1.5" strokeLinecap="round"/>
                 </svg>
               ) : isDoing ? (
                 <span style={{ width: 4, height: 4, borderRadius: '50%', backgroundColor: lineColor, display: 'block' }} />
@@ -255,14 +264,15 @@ export default function ItemRow({
                 className={`flex-1 min-w-0 text-sm leading-5 bg-transparent border-b border-indigo-400 outline-none ${item.type === 'note' ? 'text-slate-400' : 'text-slate-800'}`}
               />
             ) : (
-              <span className={`text-sm leading-5 break-words ${isDone ? 'line-through text-slate-400' : item.type === 'note' ? 'text-slate-400' : 'text-slate-800'}`}>
+              <span className={`text-sm leading-5 break-words ${(isDone || isCancelled) ? 'line-through text-slate-400' : item.type === 'note' ? 'text-slate-400' : 'text-slate-800'}`}>
                 <CategoryText text={item.text} categories={categories} />
               </span>
             )}
           </div>
         </div>
 
-        {/* Time — pinned to the right edge of the row */}
+        {/* Quick actions + time — pinned to the right edge of the row */}
+        <RowQuickActions item={item} area={area} onReschedule={() => setRescheduleOpen(true)} />
         {showTimeGutter && timeCluster}
       </div>
     </div>

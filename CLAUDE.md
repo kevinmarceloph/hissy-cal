@@ -56,6 +56,7 @@ src/
     BlockItem.tsx       ← block header, drop lines, now indicator, children list
     CalendarItem.tsx    ← drag shell; dispatches to BlockItem (block) or ItemRow+loop (task/note)
     ItemRow.tsx         ← header row: bullet, time gutter, text/inline-edit, priority badge, expand toggle
+    RowQuickActions.tsx ← hover buttons at the row's right edge (ItemRow + BlockItem): Move to Inbox/Today, Re-schedule
     SplitDropZone.tsx   ← shared "beside / inside" dual-target drop zone
     DurationLine.tsx    ← never rendered directly; only BULLET_SIZE/LINE_WIDTH constants imported
     HoldingArea.tsx     ← holding panel, SortableContext, CalendarItemComponent + SplitDropZone

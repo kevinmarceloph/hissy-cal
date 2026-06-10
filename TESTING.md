@@ -84,11 +84,12 @@ Enter creates a new sibling below. Backspace on empty item deletes it. Backspace
 - Enter at end of text: new empty item inserted below, focus moves to it; the original item keeps its children
 - Enter mid-text: text splits at cursor; suffix becomes new item's text; cursor lands at position 0 of the new item. The original item's **children move down to the new item** (suffix text and children stay together); the original (prefix) item is left childless
 - Enter at position 0 of a non-empty item: a new empty sibling is inserted *above* it (`createBefore`); the current item keeps its full text **and its children** and is pushed down; focus moves to the new empty item
+- Enter at position 0 commits any typed-but-unsaved input text to the store *before* inserting the sibling above — moving focus unmounts the input before `onBlur` can read it, so without the eager commit a freshly typed (never-committed) item would lose its text entirely (both items end up blank)
 - Backspace on empty item: item removed, focus moves to previous item
 - Backspace at position 0 of non-empty item: current item's text appended to previous item, **the current item's children carried up to the previous item** (appended after any it already has), current item removed, focus lands at the join point in the previous item — the exact inverse of a mid-text split (split pushes children down; Backspace combines them back up)
 - Backspace at position 0 is a no-op if there is no previous item (first item in list)
 - Cmd+Delete / Cmd+Backspace: always deletes regardless of content, focus moves to previous item
-- **Test type:** Store unit tests — `mergeIntoPrev` for merge incl. the children-carry-up undo case (see `mergeIntoPrev` › `carries the merged item's children up to the previous item`), `createBefore` for Enter-at-start, and `createItem(..., inheritChildren)` for the mid-text split child-move (see `createItem` › `moves children to the new item below when splitting`); component test for the raw key handling is planned (no `ItemRow.test.tsx` yet)
+- **Test type:** Store unit tests — `mergeIntoPrev` for merge incl. the children-carry-up undo case (see `mergeIntoPrev` › `carries the merged item's children up to the previous item`), `createBefore` for Enter-at-start, and `createItem(..., inheritChildren)` for the mid-text split child-move (see `createItem` › `moves children to the new item below when splitting`); component tests in `ItemRow.test.tsx` › `ItemRow Enter at start of text` for the eager text commit on Enter-at-position-0
 
 ### UC-10: Toggle done
 Cmd+Enter or click bullet marks item done. Click again resets to todo.
@@ -100,27 +101,37 @@ Cmd+Enter or click bullet marks item done. Click again resets to todo.
 - **Test type:** Store unit test for `toggleDone`; component test for the `Cmd+Enter` key handling is planned (no `ItemRow.test.tsx` yet)
 
 ### UC-10b: In-progress (doing) state
-A third completion state, `doing`, sits between `todo` and `done`. It is set three ways: right-click or middle-click the checkbox, the item-menu state picker (Todo / Doing / Done), or the inline `[.] ` prefix.
+A third completion state, `doing`, sits between `todo` and `done`. It is set three ways: right-click the checkbox, the item-menu state picker (Todo / Doing / Done / Cancelled), or the inline `[.] ` prefix.
 
 **Acceptance criteria:**
-- Right-click or middle-click on a task checkbox (a note's dash, or a block's accent line) toggles `doing` ⇄ `todo` (does not call `toggleDone`); a selection being active suppresses it (the bullet toggles selection instead)
+- Right-click on a task checkbox (a note's dash, or a block's accent line) toggles `doing` ⇄ `todo` (does not call `toggleDone`); a selection being active suppresses it (the bullet toggles selection instead)
 - A `doing` task's checkbox shows a small filled dot and an accent-colored border; a `doing` note renders its dash as `•`; a `doing` block shows a dot on its accent line at the header. The text is **not** struck through or dimmed (it is not done)
-- The item menu shows a Todo / Doing / Done state picker (replacing the old Complete/Uncomplete row); the current state is highlighted; choosing one calls `setItemState(id, state)` directly — for all item types incl. blocks
+- The item menu shows a Todo / Doing / Done / Cancelled state picker (replacing the old Complete/Uncomplete row); the current state is highlighted; choosing one calls `setItemState(id, state)` directly — for all item types incl. blocks
 - Typing `[.] ` at the start of an item's text converts it to a task and marks it `doing` (`stripPrefix` → `markDoing`), mirroring `[x] ` (done) and `[ ] ` (todo)
 - `setItemState(id, state)` sets any state directly, on day, holding, and nested items
-- **Test type:** Store unit test for `setItemState`; `utils.test.ts` for the `[.] ` prefix; `ItemRow.test.tsx` / `BlockItem.test.tsx` for right-click / middle-click toggling and selection suppression
+- **Test type:** Store unit test for `setItemState`; `utils.test.ts` for the `[.] ` prefix; `ItemRow.test.tsx` / `BlockItem.test.tsx` for right-click toggling and selection suppression
+
+### UC-10b-2: Cancelled state
+A fourth completion state, `cancelled`, marks an item that won't be done. It is set two ways: middle-click the checkbox, or the item-menu state picker (the Cancelled segment, shown after Done).
+
+**Acceptance criteria:**
+- Middle-click (`auxclick`, `button === 1`) on a task checkbox (a note's dash, or a block's accent line) toggles `cancelled` ⇄ `todo` (does not call `toggleDone`); a selection being active suppresses it (the bullet toggles selection instead)
+- A `cancelled` task's checkbox shows an **✕ (cross)**; a `cancelled` note renders its dash as `✕`; a `cancelled` block shows an ✕ on its accent line at the header. The text **is** struck through and dimmed (like done), and the time label dims; the box is never filled
+- The item-menu state picker shows a Cancelled segment (✕) **after Done**; choosing it calls `setItemState(id, 'cancelled')` — for all item types incl. blocks
+- A `cancelled` timed item is not treated as the "current" item, and its duration line dims (like done)
+- **Test type:** `ItemRow.test.tsx` / `BlockItem.test.tsx` for middle-click toggling (set and clear) and selection suppression; `ItemMenu.test.tsx` for the Cancelled segment ordering; browser-verified end-to-end
 
 ### UC-10c: Block parity with tasks/notes
 Blocks share most task/note behaviors. The block's **vertical accent line is its bullet**.
 
 **Acceptance criteria:**
-- **Accent-line bullet:** left-click toggles done, right/middle-click toggles `doing`, and in select mode it toggles selection. A selected block's line turns indigo and the block gets a ringed outline.
+- **Accent-line bullet:** left-click toggles done, right-click toggles `doing`, middle-click toggles `cancelled`, and in select mode it toggles selection. A selected block's line turns indigo and the block gets a ringed outline.
 - **Multi-select:** blocks can be selected (accent line + the menu "Select multiple", which is no longer hidden for blocks); Shift-click ranges include blocks.
 - **Priority:** `! `/`!! `/`!!! `/`0! ` prefix in the block header sets priority (`onSetPriority`) and renders a badge, matching tasks.
 - **Collapse/expand:** the header icon slot shows a chevron (children present) / add-child (no children) toggle; children render only when `expanded`. `convertItemType(id, 'block')` forces `expanded: true` so a converted task's children stay visible.
 - **Backspace on an empty block** deletes it (focus moves to the previous item); **committing an empty time field** clears the block's time (`onClear` → `clearItemTime`).
 - Deliberate non-parity (unchanged): `Enter` adds a child (not a sibling), no Enter-at-start-above, no Backspace-merge.
-- **Test type:** `BlockItem.test.tsx` (accent-line left/right/middle-click, select-mode, collapse hides children + expand affordance, priority badge, Backspace-on-empty delete); `store.test.ts` (`convertItemType` → block sets `expanded`); `ItemMenu.test.tsx` ("Select multiple" offered for blocks); browser-verified end-to-end.
+- **Test type:** `BlockItem.test.tsx` (accent-line left-click=done / right-click=doing / middle-click=cancelled, select-mode, collapse hides children + expand affordance, priority badge, Backspace-on-empty delete); `store.test.ts` (`convertItemType` → block sets `expanded`); `ItemMenu.test.tsx` ("Select multiple" offered for blocks); browser-verified end-to-end.
 
 ### UC-11: Time entry via prefix
 Typing `3pm `, `3pm-9pm `, or `- 9pm ` at the start of an item's text field auto-extracts the time.
@@ -187,24 +198,26 @@ Committing an empty value in the time field (e.g. `←` into the field, delete t
 - **Test type:** Store — `moveItemSibling` same-band + holding + child swap (store.test); cross-band order covered under UC-12
 
 ### UC-18: Re-schedule an item (item menu)
-The item menu's "Re-schedule…" row opens a modal that moves the item (from any day or holding) onto a target date and optional division.
+The item menu's "Re-schedule…" row — or the calendar quick-action button at the row's right edge — opens a modal that moves the item (from any day or holding) onto a target date and optional division.
 
 **Acceptance criteria:**
+- The hover-revealed calendar button (`RowQuickActions`, beside the time cluster) opens the same modal, on both surfaces (`ItemRow` and `BlockItem`) and in both areas (day and Inbox)
 - Top section lists today's configured divisions in order; clicking one moves the item to **today** in that band and closes the modal
 - Past divisions (window ended) show the diagonal stripe overlay; the current division is ringed
 - Bottom section: a month-grid calendar and a free-text date field stay in sync (calendar click fills the field; typing `YYYY-MM-DD` or any `Date`-parseable string moves the calendar); an optional division `<select>` defaults to "No division (Anytime)"; the confirm button re-schedules to the chosen date + division
 - `rescheduleItem` extracts the item from wherever it lives and appends it to `days[date]`, setting `division` (or clearing it when none chosen) and **preserving `startTime`**
 - Modal is portaled to `<body>`; its open state lives on the parent row so it survives the menu closing
-- **Test type:** Store — `rescheduleItem` (cross-day + division, division-cleared, from-holding) in `store.test`; manual/E2E for the modal UI (verified: past-band striping, calendar/text sync, both confirm paths)
+- **Test type:** Store — `rescheduleItem` (cross-day + division, division-cleared, from-holding) in `store.test`; Component — `ItemRow.test.tsx` asserts the quick-action button opens the modal; manual/E2E for the modal UI (verified: past-band striping, calendar/text sync, both confirm paths)
 
-### UC-19: Move to Inbox / Move to Today (item menu)
-A single, area-dependent menu row (above "Re-schedule…") is the one-click counterpart to dragging an item between the day and the Inbox.
+### UC-19: Move to Inbox / Move to Today (item menu + row quick action)
+A single, area-dependent menu row (above "Re-schedule…") — mirrored by a hover-revealed tray button at the row's right edge (`RowQuickActions`) — is the one-click counterpart to dragging an item between the day and the Inbox.
 
 **Acceptance criteria:**
 - A **scheduled** item (in a day) shows **Move to Inbox**; clicking it runs `moveItemToHolding`, which clears `startTime` and `division` and appends the item to `holdingItems`. "Move to Today" is not shown.
 - An **Inbox** item (in holding) shows **Move to Today**; clicking it runs `rescheduleItem(id, todayISO())` with no division, landing the item in today's "Anytime" band (preserving `startTime`). "Move to Inbox" is not shown.
 - The action mirrors on both surfaces (`ItemRow` and `BlockItem`); `area` is propagated through `CalendarItem` so nested items report their true location.
-- **Test type:** Component — `ItemMenu.test.tsx` asserts the correct label per `area` and that the right callback fires with today's ISO date; the underlying `moveItemToHolding` / `rescheduleItem` actions are covered in `store.test`.
+- The right-edge tray button performs the same area-dependent action for that single item (it never consumes a multi-selection; the menu row handles bulk moves).
+- **Test type:** Component — `ItemMenu.test.tsx` asserts the correct label per `area` and that the right callback fires with today's ISO date; `ItemRow.test.tsx` asserts the same for the quick-action button; the underlying `moveItemToHolding` / `rescheduleItem` actions are covered in `store.test`.
 
 ### UC-20: Delete an item (item menu)
 The item menu's bottom row (red, below a divider) deletes the item immediately, with no confirmation — the one-click counterpart to the keyboard `Cmd+Delete`.
@@ -226,6 +239,15 @@ Select several items (menu "Select multiple" + bullet toggles, or Shift/Ctrl-cli
 - `moveItemsToHolding` clears `startTime`/`division` on every moved item and appends in order; `rescheduleItems` lands items on the date (Anytime unless a division is given), preserving `startTime`. A selected child whose selected parent is also moved travels with the parent (no duplication). Unknown ids are skipped; all-unknown is a state no-op.
 - The ⋯ menu button renders on gutter-less rows (the Inbox) so the action is reachable there.
 - **Test type:** Store unit tests (`moveItemsToHolding`, `rescheduleItems`), utils (`rangeBetween`), component (`ItemMenu.test.tsx` labels/visibility/routing, `ItemRow.test.tsx` bullet mode + modifier-click); browser-verified end-to-end.
+
+### UC-22: Item menu renders above lower divisions (all themes)
+The ⋯ item menu must overlay everything below it, including later day divisions, regardless of theme. Previously, on the **Soft** theme only, a menu opened from a *past* division was clipped under the divisions below it (its lower rows — down to Delete — were unclickable), because the soft theme's `filter` on `.past-division` creates a CSS stacking context that trapped the in-flow `absolute` menu.
+
+**Acceptance criteria:**
+- `ItemMenu` is portaled to `<body>` (`createPortal`) and positioned `fixed` against its trigger's bounding rect (`anchorRef`); it opens downward and flips up only when there's no room below and there is room above.
+- Opening the menu from an item in a *past* division on the **Soft** theme shows the full menu on top of the lower divisions; every row (incl. **Delete**) is clickable.
+- The menu closes on scroll (it's `fixed`) and on outside `mousedown`; a click on the trigger itself is ignored by the outside-close handler so the trigger's own toggle isn't double-fired.
+- **Test type:** Component — `ItemMenu.test.tsx` asserts the menu root is a direct child of `<body>` (escapes ancestor stacking contexts); browser-verified end-to-end on the Soft theme (menu opened from a past division overlays NOON/AFTERNOON/TWILIGHT, all rows reachable).
 
 ### UC-22: iOS keyboard auto-capitalization on new items (known limitation, not fixed)
 On iOS Safari, pressing `Enter` to create a new item leaves the keyboard lowercase — it doesn't auto-capitalize a programmatically focused new field. This is **intentionally not worked around**, because it can't be: WebKit only re-evaluates the keyboard shift state on a *real* keystroke.
@@ -257,8 +279,8 @@ Define categories (shortcode + name + color) in Settings; an item whose text **s
 - Matching is **case-sensitive** and exact-prefix: `hc ship it`, `HCship`, and a mid-string `do HC later` render plainly (no pill). First matching category wins.
 - The shortcode is **literal text in `item.text`** — entering edit mode shows the raw `HC ship it` in the `<input>` (no pill), and the `HC ` characters can be navigated into and deleted like any text; there is no change to `CalendarItem` and no category store action.
 - Deleting a category stops its pill from rendering but does not alter any item text.
-- **Pill contrast & preview (Phase 11-C):** the pill is a **solid `color` background** with black/white text picked by luminance (`contrastText`, threshold 0.179) — legible for any color, with pure black → white text and pure white → black text; a faint inset hairline keeps near-white/near-black pills visible on the surface. The Settings color box is the live pill preview (shows the shortcode) and clicking it opens the native color picker; item pill and preview share `categoryPillStyle` so they match.
-- **Test type:** Utils unit test (`matchCategoryPrefix`; `contrastText` black/white/light/dark; `categoryPillStyle` solid-bg + contrast text + hairline); component (`SettingsPanel.test.tsx` render/edit-shortcode/reorder/add/delete; `ItemRow.test.tsx` pill on match, plain on non-match, raw shortcode in input while editing); browser-verified end-to-end incl. black/white categories in both themes.
+- **Pill style & preview (Phase 11-C):** the pill uses a **soft theme-aware fill** (`categoryPillStyle` — color mixed ~30% into `--bg-surface`) with theme-ink text (`--text-1`) and a color hairline (the color pushed 30% toward the ink). Legible for any color in every theme — black/white included (no luminance math; pure CSS `color-mix`). The Settings color box is the live pill preview (shows the shortcode) and clicking it opens the native color picker; item pill and preview share `categoryPillStyle` so they match.
+- **Test type:** Utils unit test (`matchCategoryPrefix`; `categoryPillStyle` fill / ink text / hairline formula); component (`SettingsPanel.test.tsx` render/edit-shortcode/reorder/add/delete; `ItemRow.test.tsx` pill on match, plain on non-match, raw shortcode in input while editing); browser-verified end-to-end incl. black/white categories in both themes.
 
 ### UC-14: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.
