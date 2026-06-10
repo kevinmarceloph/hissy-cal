@@ -53,10 +53,9 @@ src/
     Division.tsx        ← band wrapper (user-configured), color-derived bg, always visible, drop target
     SettingsPanel.tsx   ← ⚙ modal: edit divisions (add/remove/reorder/rename/recolor/times) + day-start hour
     RescheduleModal.tsx ← ⋯-menu "Re-schedule": today's divisions (past = striped) + calendar/text date + optional division; portaled to body
-    BlockItem.tsx       ← block header, drop lines, now indicator, children list
-    CalendarItem.tsx    ← drag shell; dispatches to BlockItem (block) or ItemRow+loop (task/note)
-    ItemRow.tsx         ← header row: bullet, time gutter, text/inline-edit, priority badge, expand toggle
-    RowQuickActions.tsx ← hover buttons at the row's right edge (ItemRow + BlockItem): Move to Inbox/Today, Re-schedule
+    CalendarItem.tsx    ← drag shell for ALL types: block accent line/droppable/data-blockid, duration lines, children loop
+    ItemRow.tsx         ← header row for ALL types: bullet (block = spacer), time gutter, text/inline-edit, priority badge, expand toggle
+    RowQuickActions.tsx ← hover buttons at the row's right edge: Move to Inbox/Today, Re-schedule
     SplitDropZone.tsx   ← shared "beside / inside" dual-target drop zone
     DurationLine.tsx    ← never rendered directly; only BULLET_SIZE/LINE_WIDTH constants imported
     HoldingArea.tsx     ← holding panel, SortableContext, CalendarItemComponent + SplitDropZone

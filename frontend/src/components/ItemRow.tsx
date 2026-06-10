@@ -19,6 +19,7 @@ interface Props {
   item: CalendarItem
   lineColor: string
   isDone: boolean
+  isPast?: boolean           // block-only: the block's end time has passed (dims title + time)
   listeners: DragHandle['listeners']
   attributes: DragHandle['attributes']
   isEditing: boolean
@@ -34,6 +35,7 @@ export default function ItemRow({
   item,
   lineColor,
   isDone,
+  isPast = false,
   listeners,
   attributes,
   isEditing,
@@ -57,8 +59,11 @@ export default function ItemRow({
   } = useInlineItemEditing({ item, parentId, area, isEditing, onEditingChange })
   const selectMode = selectedItemIds.size > 0
   const isSelected = selectedItemIds.has(item.id)
+  const isBlock = item.type === 'block'
   const isDoing = item.state === 'doing'
   const isCancelled = item.state === 'cancelled'
+  // Block header title: uppercase/bold in the block's own color, dimmed when past/finished.
+  const blockTextColor = (isPast || isDone || isCancelled) ? '#94a3b8' : lineColor
   // Right-click on the checkbox toggles the in-progress ("doing") state.
   const toggleDoing = () => onSetItemState(item.id, isDoing ? 'todo' : 'doing')
   // Middle-click on the checkbox toggles the "cancelled" state.
@@ -96,7 +101,7 @@ export default function ItemRow({
           startTime={item.startTime}
           endTime={item.endTime}
           showEndTime
-          dimmed={isDone || isCancelled}
+          dimmed={isDone || isCancelled || isPast}
           onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
           onClear={() => onClearItemTime(item.id)}
           onNavigateBack={returnFocusToText}
@@ -106,7 +111,7 @@ export default function ItemRow({
           ref={timeFieldRef}
           showEndTime
           initiallyEditing
-          dimmed={isDone || isCancelled}
+          dimmed={isDone || isCancelled || isPast}
           onCommit={opts => onSetItemTime(item.id, { start: opts.start, end: opts.end })}
           onNavigateBack={() => { setWantsToEditTime(false); returnFocusToText() }}
           onEditingChange={editing => { if (!editing) setWantsToEditTime(false) }}
@@ -130,7 +135,7 @@ export default function ItemRow({
   return (
     <div
       className="group/row flex items-center min-w-0 py-1.5"
-      style={isSelected
+      style={isSelected && !isBlock
         ? { backgroundColor: 'rgba(99,102,241,0.10)', boxShadow: 'inset 0 0 0 1.5px rgba(99,102,241,0.35)', borderRadius: 4 }
         : isCurrent ? { backgroundColor: `${lineColor}22` } : undefined}
     >
@@ -182,7 +187,7 @@ export default function ItemRow({
                 onClick={e => {
                   e.stopPropagation()
                   const lastChild = item.children[item.children.length - 1]
-                  const newId = onCreateAfter(lastChild?.id ?? item.id, item.id, '', item.type)
+                  const newId = onCreateAfter(lastChild?.id ?? item.id, item.id, '', isBlock ? undefined : item.type)
                   onFocusItem(newId)
                 }}
                 className="flex items-center justify-center text-slate-400 hover:text-slate-600 rounded"
@@ -199,7 +204,11 @@ export default function ItemRow({
 
           {/* Bullet */}
           <div className="flex-shrink-0 flex items-center">
-          {item.type === 'note' ? (
+          {isBlock ? (
+            /* Spacer where a task's checkbox would sit — the accent-line bullet
+               (in CalendarItem, z-10) passes through this x position and owns the clicks. */
+            <div className="flex-shrink-0" style={{ width: BULLET_SIZE }} />
+          ) : item.type === 'note' ? (
             <span
               onClick={e => { e.stopPropagation(); if (selectMode) onToggleSelected(item.id); else onToggleDone(item.id) }}
               onContextMenu={e => { if (selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
@@ -261,10 +270,18 @@ export default function ItemRow({
                 onKeyDown={handleKeyDown}
                 onChange={handleChange}
                 onPointerDown={e => e.stopPropagation()}
-                className={`flex-1 min-w-0 text-sm leading-5 bg-transparent border-b border-indigo-400 outline-none ${item.type === 'note' ? 'text-slate-400' : 'text-slate-800'}`}
+                className={isBlock
+                  ? 'flex-1 min-w-0 text-xs font-bold tracking-wider uppercase bg-transparent border-b outline-none leading-5'
+                  : `flex-1 min-w-0 text-sm leading-5 bg-transparent border-b border-indigo-400 outline-none ${item.type === 'note' ? 'text-slate-400' : 'text-slate-800'}`}
+                style={isBlock ? { color: blockTextColor, borderBottomColor: `${blockTextColor}60` } : undefined}
               />
             ) : (
-              <span className={`text-sm leading-5 break-words ${(isDone || isCancelled) ? 'line-through text-slate-400' : item.type === 'note' ? 'text-slate-400' : 'text-slate-800'}`}>
+              <span
+                className={isBlock
+                  ? `text-xs font-bold tracking-wider uppercase leading-5 select-none ${(isDone || isCancelled) ? 'line-through' : ''}`
+                  : `text-sm leading-5 break-words ${(isDone || isCancelled) ? 'line-through text-slate-400' : item.type === 'note' ? 'text-slate-400' : 'text-slate-800'}`}
+                style={isBlock ? { color: blockTextColor } : undefined}
+              >
                 <CategoryText text={item.text} categories={categories} />
               </span>
             )}

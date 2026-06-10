@@ -109,7 +109,7 @@ A third completion state, `doing`, sits between `todo` and `done`. It is set thr
 - The item menu shows a Todo / Doing / Done / Cancelled state picker (replacing the old Complete/Uncomplete row); the current state is highlighted; choosing one calls `setItemState(id, state)` directly — for all item types incl. blocks
 - Typing `[.] ` at the start of an item's text converts it to a task and marks it `doing` (`stripPrefix` → `markDoing`), mirroring `[x] ` (done) and `[ ] ` (todo)
 - `setItemState(id, state)` sets any state directly, on day, holding, and nested items
-- **Test type:** Store unit test for `setItemState`; `utils.test.ts` for the `[.] ` prefix; `ItemRow.test.tsx` / `BlockItem.test.tsx` for right-click toggling and selection suppression
+- **Test type:** Store unit test for `setItemState`; `utils.test.ts` for the `[.] ` prefix; `ItemRow.test.tsx` / `CalendarItem.test.tsx` for right-click toggling and selection suppression
 
 ### UC-10b-2: Cancelled state
 A fourth completion state, `cancelled`, marks an item that won't be done. It is set two ways: middle-click the checkbox, or the item-menu state picker (the Cancelled segment, shown after Done).
@@ -119,7 +119,7 @@ A fourth completion state, `cancelled`, marks an item that won't be done. It is 
 - A `cancelled` task's checkbox shows an **✕ (cross)**; a `cancelled` note renders its dash as `✕`; a `cancelled` block shows an ✕ on its accent line at the header. The text **is** struck through and dimmed (like done), and the time label dims; the box is never filled
 - The item-menu state picker shows a Cancelled segment (✕) **after Done**; choosing it calls `setItemState(id, 'cancelled')` — for all item types incl. blocks
 - A `cancelled` timed item is not treated as the "current" item, and its duration line dims (like done)
-- **Test type:** `ItemRow.test.tsx` / `BlockItem.test.tsx` for middle-click toggling (set and clear) and selection suppression; `ItemMenu.test.tsx` for the Cancelled segment ordering; browser-verified end-to-end
+- **Test type:** `ItemRow.test.tsx` / `CalendarItem.test.tsx` for middle-click toggling (set and clear) and selection suppression; `ItemMenu.test.tsx` for the Cancelled segment ordering; browser-verified end-to-end
 
 ### UC-10c: Block parity with tasks/notes
 Blocks share most task/note behaviors. The block's **vertical accent line is its bullet**.
@@ -131,7 +131,7 @@ Blocks share most task/note behaviors. The block's **vertical accent line is its
 - **Collapse/expand:** the header icon slot shows a chevron (children present) / add-child (no children) toggle; children render only when `expanded`. `convertItemType(id, 'block')` forces `expanded: true` so a converted task's children stay visible.
 - **Backspace on an empty block** deletes it (focus moves to the previous item); **committing an empty time field** clears the block's time (`onClear` → `clearItemTime`).
 - Deliberate non-parity (unchanged): `Enter` adds a child (not a sibling), no Enter-at-start-above, no Backspace-merge.
-- **Test type:** `BlockItem.test.tsx` (accent-line left-click=done / right-click=doing / middle-click=cancelled, select-mode, collapse hides children + expand affordance, priority badge, Backspace-on-empty delete); `store.test.ts` (`convertItemType` → block sets `expanded`); `ItemMenu.test.tsx` ("Select multiple" offered for blocks); browser-verified end-to-end.
+- **Test type:** `CalendarItem.test.tsx` (accent-line left-click=done / right-click=doing / middle-click=cancelled, select-mode, collapse hides children + expand affordance, priority badge, Backspace-on-empty delete); `store.test.ts` (`convertItemType` → block sets `expanded`); `ItemMenu.test.tsx` ("Select multiple" offered for blocks); browser-verified end-to-end.
 
 ### UC-11: Time entry via prefix
 Typing `3pm `, `3pm-9pm `, or `- 9pm ` at the start of an item's text field auto-extracts the time.
@@ -201,7 +201,7 @@ Committing an empty value in the time field (e.g. `←` into the field, delete t
 The item menu's "Re-schedule…" row — or the calendar quick-action button at the row's right edge — opens a modal that moves the item (from any day or holding) onto a target date and optional division.
 
 **Acceptance criteria:**
-- The hover-revealed calendar button (`RowQuickActions`, beside the time cluster) opens the same modal, on both surfaces (`ItemRow` and `BlockItem`) and in both areas (day and Inbox)
+- The hover-revealed calendar button (`RowQuickActions`, beside the time cluster) opens the same modal, on both surfaces (`ItemRow`, all types) and in both areas (day and Inbox)
 - Top section lists today's configured divisions in order; clicking one moves the item to **today** in that band and closes the modal
 - Past divisions (window ended) show the diagonal stripe overlay; the current division is ringed
 - Bottom section: a month-grid calendar and a free-text date field stay in sync (calendar click fills the field; typing `YYYY-MM-DD` or any `Date`-parseable string moves the calendar); an optional division `<select>` defaults to "No division (Anytime)"; the confirm button re-schedules to the chosen date + division
@@ -215,7 +215,7 @@ A single, area-dependent menu row (above "Re-schedule…") — mirrored by a hov
 **Acceptance criteria:**
 - A **scheduled** item (in a day) shows **Move to Inbox**; clicking it runs `moveItemToHolding`, which clears `startTime` and `division` and appends the item to `holdingItems`. "Move to Today" is not shown.
 - An **Inbox** item (in holding) shows **Move to Today**; clicking it runs `rescheduleItem(id, todayISO())` with no division, landing the item in today's "Anytime" band (preserving `startTime`). "Move to Inbox" is not shown.
-- The action mirrors on both surfaces (`ItemRow` and `BlockItem`); `area` is propagated through `CalendarItem` so nested items report their true location.
+- The action mirrors on both surfaces (`ItemRow`, all types); `area` is propagated through `CalendarItem` so nested items report their true location.
 - The right-edge tray button performs the same area-dependent action for that single item (it never consumes a multi-selection; the menu row handles bulk moves).
 - **Test type:** Component — `ItemMenu.test.tsx` asserts the correct label per `area` and that the right callback fires with today's ISO date; `ItemRow.test.tsx` asserts the same for the quick-action button; the underlying `moveItemToHolding` / `rescheduleItem` actions are covered in `store.test`.
 
@@ -225,7 +225,7 @@ The item menu's bottom row (red, below a divider) deletes the item immediately, 
 **Acceptance criteria:**
 - Clicking **Delete** runs `deleteItem(id)` and closes the menu; the item disappears with no confirmation dialog.
 - Deleting a block removes its children too (covered by the recursive `deleteItem` in `store.test`).
-- The row appears on both surfaces (`ItemRow` and `BlockItem`) and in both areas (day and Inbox).
+- The row appears on both surfaces (`ItemRow`, all types) and in both areas (day and Inbox).
 - **Test type:** Component — `ItemMenu.test.tsx` asserts clicking "Delete" calls `onDeleteItem` with the item id; the underlying `deleteItem` action (including child removal) is covered in `store.test`.
 
 ### UC-21: Multi-select & bulk move (Phase 10)
@@ -263,7 +263,7 @@ Each item's `startTime`/`endTime` render as a combined label pinned to the **rig
 
 **Acceptance criteria:**
 - A task/note/block with both times shows the combined range (e.g. `8am-9am`, `1pm-3pm`); with only a start it shows the start alone; with no time it shows a hover "Set time" clock button (gutter rows only).
-- The right-side label aligns horizontally with the division header's live clock time. Bullet/text start near the left edge; the block accent bar and connector lines still align with child bullets (`MENU_COL_WIDTH` is the single source of the left-column width across `ItemRow`, `BlockItem`, `CalendarItem`, `AddItemRow`).
+- The right-side label aligns horizontally with the division header's live clock time. Bullet/text start near the left edge; the block accent bar and connector lines still align with child bullets (`MENU_COL_WIDTH` is the single source of the left-column width across `ItemRow`, `CalendarItem`, `AddItemRow`).
 - Clicking the right-side time edits it inline; committing updates the label; clearing returns the hover clock button.
 - **Keyboard nav follows the layout:** `→` at the end of the text/title jumps into the time field; `←` at the start of the time field commits and returns focus to the text (caret at the text's end). The field's entry select-all does not count as "at the start" (so a single `←` doesn't bounce straight back out). Mid-text `→` and mid-time `←` behave as normal caret motion.
 - **Returning always lands focus on the text**, even though focusing the time field blurs the text input and exits edit mode (unmounting it): the back-nav re-enters editing via `onFocusItem(item.id, end)` when the text input is gone, and focuses it directly when it is still mounted. Regression-tested in `ItemRow.test.tsx` ("navigate-back from time re-enters text editing").
@@ -321,7 +321,7 @@ Drag one Inbox item above/below another to change its order. The Inbox uses the 
 - `SettingsPanel.test.tsx` — division add/reorder/rename/recolor, time commit/revert, day-start, backdrop (exists)
 - `useSettings.test.ts` — prefs round-trip, coexistence with theme, malformed-data fallback (exists; under `hooks/`)
 - `ItemRow.test.tsx` — bullet multi-select mode, `> `/`< ` indent prefixes, modifier-click selection, right-aligned time, iOS autocapitalize, in-progress (doing) right/middle-click (exists)
-- `BlockItem.test.tsx` — accent-line bullet (left/right/middle-click, select mode), collapse hides children, priority badge, Backspace-on-empty delete (exists)
+- `CalendarItem.test.tsx` — block accent-line bullet (left/right/middle-click, select mode), collapse hides children, priority badge, Backspace-on-empty delete, unified children path + nested blocks (exists)
 - Target: verify DOM updates and event-driven state changes
 - *Coverage note:* keyboard behavior is also verified at two lower levels — the pure parsers (`stripPrefix`, `extractPriorityPrefix`, `extractTimePrefixFromInput`, `parseTimeString`) in `utils.test.ts`, and the store actions they drive (`setPriority`, `clearItemTime`, `setItemTime`, `createItem`, `deleteItem`, `indentItem`, `dedentItem`, `moveItemSibling`, merge via `editItem`+`deleteItem`) in `store.test.ts`.
 
@@ -341,7 +341,7 @@ frontend/src/
   components/
     SettingsPanel.test.tsx       (exists)
     ItemRow.test.tsx             (planned)
-    BlockItem.test.tsx           (planned)
+    CalendarItem.test.tsx        (exists)
 ```
 
 ### Setup
