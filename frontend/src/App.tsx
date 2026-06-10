@@ -370,7 +370,7 @@ export default function App() {
       <header className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-white border-b border-slate-200 shadow-sm flex-shrink-0">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <span className="flex items-center gap-1.5">
-            <img src="/favicon.png" alt="" className="w-6 h-6 flex-shrink-0" />
+            <img src={`${import.meta.env.BASE_URL}favicon.png`} alt="" className="w-6 h-6 flex-shrink-0" />
             <span className="hidden sm:inline text-base font-semibold text-slate-800 tracking-tight">HissyCal</span>
           </span>
           <div className="flex items-center gap-1">
