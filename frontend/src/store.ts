@@ -2,8 +2,10 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import type { AppState, CalendarItem, Division, DayData, ItemType, ItemState, DayTemplate } from './types'
 import { cloneItemsWithNewIds, newId, stripViewState, collectExpanded, applyExpanded } from './utils'
 import { sampleData } from './sampleData'
-import { useSettings } from './hooks/useSettings'
-import { isBackendEnabled, fetchState, saveState, SaveConflictError } from './api/state'
+import type { useSettings } from './hooks/useSettings'
+import { isBackendEnabled, fetchState, saveState, SaveConflictError, type SyncDocument } from './api/state'
+
+type Settings = ReturnType<typeof useSettings>
 
 const STORAGE_KEY = 'hissycal-state-v8'
 const DEMO_KEY = 'hissycal-demo-v8'
@@ -148,18 +150,28 @@ function extractFromAnywhere(
 
 // ── Store hook ────────────────────────────────────────────────────────────────
 
-export function useCalendarStore() {
+export function useCalendarStore(settings: Settings) {
   const [state, setState] = useState<AppState>(loadState)
 
   // Current state, readable from empty-dep callbacks (e.g. refresh) without re-creating them.
   const stateRef = useRef(state)
   stateRef.current = state
 
-  // Active division list drives cross-band keyboard moves; read via a ref so the
-  // (empty-dep) useCallback actions always see the current config without re-creating.
-  const { divisions } = useSettings()
+  const { divisions, categories, dayStartHour, setDivisions, setCategories, setDayStartHour } = settings
+  // Active division list drives cross-band keyboard moves; the synced settings block is sent
+  // on every PUT. Read both via a ref so the (empty-dep) useCallback actions and the flush
+  // paths always see the current config without re-creating.
   const divisionsRef = useRef(divisions)
   divisionsRef.current = divisions
+  const settingsRef = useRef({ divisions, categories, dayStartHour })
+  settingsRef.current = { divisions, categories, dayStartHour }
+  // useSettings setters aren't memoized (new identity each render); read them via a ref so
+  // applyServerData can stay stable (empty deps) instead of re-firing the mount GET in a loop.
+  const settersRef = useRef({ setDivisions, setCategories, setDayStartHour })
+  settersRef.current = { setDivisions, setCategories, setDayStartHour }
+
+  // Build the content-only sync document: item content (view-state stripped) + synced settings.
+  const payloadOf = (s: AppState): SyncDocument => ({ ...stripViewState(s), settings: settingsRef.current })
 
   // Hydrated immediately when local-only; when backend-backed, only after the initial
   // GET resolves — guards the auto-save effect from PUTting the empty default over real
@@ -168,28 +180,39 @@ export function useCalendarStore() {
   // Serialized last-synced content payload; lets us skip PUTs for view-only changes.
   // Seed it from the initial state so a view-only change before any real edit is a no-op.
   const lastSyncedRef = useRef<string>('')
-  if (!lastSyncedRef.current) lastSyncedRef.current = JSON.stringify(stripViewState(state))
+  if (!lastSyncedRef.current) lastSyncedRef.current = JSON.stringify(payloadOf(state))
 
   // The server `updated_at` this device last saw — sent as the optimistic-concurrency
   // base on every PUT. null until the first successful GET/PUT (treated as "no base").
   const serverUpdatedAtRef = useRef<string | null>(null)
   // Set when a PUT is rejected because another device wrote in between. Holds the server's
   // current state; while non-null, auto-save is paused until the user resolves (load/keep).
-  const [conflict, setConflict] = useState<{ data: AppState | null; updated_at: string | null } | null>(null)
+  const [conflict, setConflict] = useState<{ data: SyncDocument | null; updated_at: string | null } | null>(null)
   const conflictRef = useRef(false)
   conflictRef.current = conflict !== null
 
   // Merge server content into local state. Server payloads are content-only (no expanded),
   // so we re-apply this device's expand state and keep the currently-viewed date. Shared by
   // the initial mount hydrate and the manual/auto refresh.
-  const applyServerData = useCallback((data: AppState, updatedAt: string | null) => {
+  const applyServerData = useCallback((data: SyncDocument, updatedAt: string | null) => {
     serverUpdatedAtRef.current = updatedAt
+    // Adopt the server's synced settings (divisions/categories/day-start hour). Theme is not synced.
+    if (data.settings) {
+      settersRef.current.setDivisions(data.settings.divisions)
+      settersRef.current.setCategories(data.settings.categories)
+      settersRef.current.setDayStartHour(data.settings.dayStartHour)
+    }
     setState(prev => {
       const expanded = collectExpanded(prev)
       const days: Record<string, DayData> = {}
       for (const [date, d] of Object.entries(data.days)) days[date] = { ...d, items: applyExpanded(d.items, expanded) }
       const hydrated = { days, holdingItems: applyExpanded(data.holdingItems, expanded), selectedDate: prev.selectedDate }
-      lastSyncedRef.current = JSON.stringify(stripViewState(hydrated))  // suppress an echo PUT
+      // Suppress an echo PUT. When the server carried settings we adopted them, so the synced
+      // doc now matches the server's. When it did NOT, leave settings out of lastSynced so the
+      // next PUT pushes this device's local settings up (migrating a settings-less server blob).
+      lastSyncedRef.current = JSON.stringify(
+        data.settings ? { ...stripViewState(hydrated), settings: data.settings } : stripViewState(hydrated)
+      )
       return hydrated
     })
   }, [])
@@ -209,14 +232,22 @@ export function useCalendarStore() {
     return () => { cancelled = true }
   }, [applyServerData])
 
-  // Always cache the full state (incl. expanded) to localStorage. Once hydrated, debounce
-  // a PUT of the content-only payload — but skip it when only view-state changed, so a
-  // collapse/navigation on one device never syncs (or clobbers) another.
-  const putTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Always cache the full state (incl. expanded) to localStorage. Settings cache themselves
+  // separately (useSettings → prefs blob), so this only tracks item content.
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+  }, [state])
+
+  // Once hydrated, debounce a PUT of the content-only document (items + synced settings) — but
+  // skip it when only view-state changed, so a collapse/navigation on one device never syncs (or
+  // clobbers) another. Watches settings too, so editing a division/category/day-start syncs.
+  const putTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Cancel a pending debounced PUT on unmount so it can't fire after teardown (the
+  // localStorage cache still holds the edit; the next session re-syncs it).
+  useEffect(() => () => { if (putTimer.current) clearTimeout(putTimer.current) }, [])
+  useEffect(() => {
     if (!isBackendEnabled() || !hydratedRef.current || conflictRef.current) return
-    const payload = stripViewState(state)
+    const payload = payloadOf(state)
     const serialized = JSON.stringify(payload)
     if (serialized === lastSyncedRef.current) return
     lastSyncedRef.current = serialized
@@ -226,7 +257,7 @@ export function useCalendarStore() {
         .then(({ updated_at }) => { serverUpdatedAtRef.current = updated_at })
         .catch(err => { if (err instanceof SaveConflictError) setConflict(err.server) })
     }, 800)
-  }, [state])
+  }, [state, divisions, categories, dayStartHour])
 
   // Re-fetch the latest server state. Used by pull-to-refresh and the foreground listener
   // below — iOS standalone PWAs have no browser chrome, so neither the native pull-to-refresh
@@ -243,7 +274,7 @@ export function useCalendarStore() {
         clearTimeout(putTimer.current)
         putTimer.current = null
         try {
-          const { updated_at } = await saveState(stripViewState(stateRef.current), serverUpdatedAtRef.current)
+          const { updated_at } = await saveState(payloadOf(stateRef.current), serverUpdatedAtRef.current)
           serverUpdatedAtRef.current = updated_at
         } catch (err) {
           if (err instanceof SaveConflictError) { setConflict(err.server); return }
@@ -268,7 +299,7 @@ export function useCalendarStore() {
   }, [applyServerData])
 
   const resolveConflictKeepMine = useCallback(async () => {
-    const payload = stripViewState(stateRef.current)
+    const payload = payloadOf(stateRef.current)
     try {
       const { updated_at } = await saveState(payload, serverUpdatedAtRef.current, true)
       serverUpdatedAtRef.current = updated_at

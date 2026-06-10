@@ -28,6 +28,10 @@ function formatDate(iso: string) {
 }
 
 export default function App() {
+  // Single useSettings instance — passed into the store so settings sync over the backend,
+  // and threaded through the UI (SettingsPanel, ItemCallbacks) so edits apply live everywhere.
+  const settings = useSettings()
+  const { divisions, categories, dayStartHour, setDivisions, setCategories, setDayStartHour } = settings
   const {
     state,
     selectedDayItems,
@@ -72,11 +76,10 @@ export default function App() {
     conflict,
     resolveConflictLoadLatest,
     resolveConflictKeepMine,
-  } = useCalendarStore()
+  } = useCalendarStore(settings)
 
 
   const { theme, setTheme } = useTheme()
-  const { divisions, categories, dayStartHour, setDivisions, setCategories, setDayStartHour } = useSettings()
   const DIVISION_IDS = useMemo(() => new Set([...divisions.map(d => d.id), 'anytime']), [divisions])
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false)

@@ -1,4 +1,4 @@
-import { minutesToTime, parseDivisionTime, formatTime, type DivisionConfig, type CategoryConfig } from '../utils'
+import { minutesToTime, parseDivisionTime, formatTime, categoryPillStyle, type DivisionConfig, type CategoryConfig } from '../utils'
 
 interface Props {
   divisions: DivisionConfig[]
@@ -159,13 +159,22 @@ export default function SettingsPanel({
                   className="text-slate-400 hover:text-slate-700 disabled:opacity-20 text-xs leading-none h-3"
                 >▼</button>
               </div>
-              <input
-                type="color"
-                value={c.color}
-                onChange={e => updateCat(i, { color: e.target.value })}
-                aria-label={`${c.name} color`}
-                className="w-7 h-7 rounded border border-slate-200 cursor-pointer bg-transparent p-0.5"
-              />
+              {/* Live preview pill — looks exactly like the item pill; clicking it opens the picker. */}
+              <div className="relative w-14 h-7 flex-shrink-0">
+                <span
+                  className="absolute inset-0 flex items-center justify-center rounded text-xs font-semibold overflow-hidden pointer-events-none"
+                  style={categoryPillStyle(c.color)}
+                >
+                  {c.shortcode}
+                </span>
+                <input
+                  type="color"
+                  value={c.color}
+                  onChange={e => updateCat(i, { color: e.target.value })}
+                  aria-label={`${c.name} color`}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                />
+              </div>
               <input
                 type="text"
                 value={c.shortcode}

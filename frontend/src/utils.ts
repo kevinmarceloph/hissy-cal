@@ -59,7 +59,7 @@ export interface CategoryConfig {
   id: string
   shortcode: string   // e.g. "HC" — matched case-sensitively as a "shortcode " prefix
   name: string        // e.g. "HissyCal"
-  color: string       // accent hex; pill bg derived via divisionBg()
+  color: string       // pill background hex; text color is derived for contrast
 }
 
 // No default categories: this is shared, public-facing config, so nothing is seeded for
@@ -76,6 +76,24 @@ export function matchCategoryPrefix(
       return { category: c, rest: text.slice(c.shortcode.length + 1) }
   }
   return null
+}
+
+// Black or white text for legible contrast on a solid `hex` background, via WCAG relative
+// luminance (sRGB-linearized). The 0.179 threshold maximizes the contrast ratio, so any color
+// — including pure black or white — gets a readable label.
+export function contrastText(hex: string): '#000000' | '#ffffff' {
+  const h = hex.replace('#', '')
+  const lin = (c: number) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }
+  const L = 0.2126 * lin(parseInt(h.slice(0, 2), 16)) + 0.7152 * lin(parseInt(h.slice(2, 4), 16)) + 0.0722 * lin(parseInt(h.slice(4, 6), 16))
+  return L > 0.179 ? '#000000' : '#ffffff'
+}
+
+// Inline style for a category pill: solid `color` background, contrast-picked text, and a
+// faint inset hairline so a near-white pill on a light surface (or near-black on dark) still
+// reads as a chip. Shared by the item pill (CategoryText) and the Settings preview swatch.
+export function categoryPillStyle(color: string): React.CSSProperties {
+  const text = contrastText(color)
+  return { backgroundColor: color, color: text, boxShadow: `inset 0 0 0 1px ${text}33` }
 }
 
 export function extractPriorityPrefix(value: string): { priority: Priority; rest: string } | null {
