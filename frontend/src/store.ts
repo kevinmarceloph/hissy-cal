@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import type { AppState, CalendarItem, Division, DayData, ItemType, ItemState, DayTemplate } from './types'
-import { cloneItemsWithNewIds, newId, stripViewState, collectExpanded, applyExpanded } from './utils'
+import type { AppState, CalendarItem, Division, DivisionConfig, DayData, ItemType, ItemState, DayTemplate } from './types'
+import { cloneItemsWithNewIds, effectiveDivisions, newId, stripViewState, collectExpanded, applyExpanded } from './utils'
 import { sampleData } from './sampleData'
 import type { useSettings } from './hooks/useSettings'
 import { isBackendEnabled, fetchState, saveState, SaveConflictError, type SyncDocument } from './api/state'
@@ -746,8 +746,8 @@ export function useCalendarStore(settings: Settings) {
         return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: next } } }
       }
 
-      // At band edge — move to adjacent band
-      const BAND_ORDER: (Division | undefined)[] = [...divisionsRef.current.map(d => d.id), undefined]
+      // At band edge — move to adjacent band (following this day's effective division order)
+      const BAND_ORDER: (Division | undefined)[] = [...effectiveDivisions(dayData, divisionsRef.current).map(d => d.id), undefined]
       const bandOrderIdx = BAND_ORDER.indexOf(itemBand)
       const targetBandIdx = direction === 'up' ? bandOrderIdx - 1 : bandOrderIdx + 1
       if (targetBandIdx < 0 || targetBandIdx >= BAND_ORDER.length) return s
@@ -825,20 +825,55 @@ export function useCalendarStore(settings: Settings) {
     setState(s => updateAnywhere(s, itemId, item => ({ ...item, priority })))
   }, [])
 
-  // Strip a division id from all items everywhere (called when a division is deleted
-  // in settings) so orphaned items fall back into the "Anytime" band.
+  // Strip a deleted division's id from holding items and from days that *track* the
+  // settings template, so their orphaned items fall back into the "Anytime" band.
+  // Days carrying their own division snapshot are skipped — they still render the
+  // division (deletion in settings is prospective; see snapshotDivisionsThroughToday).
   const clearDivisionEverywhere = useCallback((divisionId: string) => {
     setState(s => {
       const holding = clearDivisionInTree(s.holdingItems, divisionId)
       const days: Record<string, DayData> = {}
       let daysChanged = false
       for (const [date, dayData] of Object.entries(s.days)) {
-        const items = clearDivisionInTree(dayData.items, divisionId)
+        const items = dayData.divisions ? dayData.items : clearDivisionInTree(dayData.items, divisionId)
         if (items !== dayData.items) { daysChanged = true; days[date] = { ...dayData, items } }
         else days[date] = dayData
       }
       if (holding === s.holdingItems && !daysChanged) return s
       return { ...s, holdingItems: holding, days }
+    })
+  }, [])
+
+  // ── Per-day division config (Phase 14) ──────────────────────────────────────
+
+  // Freeze the outgoing division config into today + every materialized past day that
+  // doesn't already carry its own snapshot. App calls this right before applying a
+  // settings divisions change, so the change only affects future / untouched days.
+  const snapshotDivisionsThroughToday = useCallback((config: DivisionConfig[]) => {
+    setState(s => {
+      const today = localDateString()
+      const days = { ...s.days }
+      let changed = false
+      for (const [date, dayData] of Object.entries(days)) {
+        if (date < today && !dayData.divisions) { days[date] = { ...dayData, divisions: config }; changed = true }
+      }
+      if (!days[today]?.divisions) {
+        days[today] = { ...(days[today] ?? { items: [] }), divisions: config }
+        changed = true
+      }
+      return changed ? { ...s, days } : s
+    })
+  }, [])
+
+  // Edit one division's time window on the selected day. Copy-on-write: the first edit
+  // snapshots the day's effective list into DayData.divisions, freezing the day against
+  // later settings changes.
+  const setDayDivisionWindow = useCallback((divisionId: string, startMinutes: number, endMinutes: number) => {
+    setState(s => {
+      const dayData = s.days[s.selectedDate] ?? { items: [] }
+      const divisions = effectiveDivisions(dayData, divisionsRef.current)
+        .map(d => d.id === divisionId ? { ...d, startMinutes, endMinutes } : d)
+      return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, divisions } } }
     })
   }, [])
 
@@ -953,6 +988,8 @@ export function useCalendarStore(settings: Settings) {
     setPriority,
     clearItemTime,
     clearDivisionEverywhere,
+    snapshotDivisionsThroughToday,
+    setDayDivisionWindow,
     navigatePrev,
     navigateNext,
     navigateToToday,

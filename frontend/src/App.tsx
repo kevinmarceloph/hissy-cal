@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { findItemById, rangeBetween } from './utils'
+import { effectiveDivisions, findItemById, rangeBetween } from './utils'
 import {
   DndContext,
   pointerWithin,
@@ -55,6 +55,8 @@ export default function App() {
     convertItemType,
     setPriority,
     clearItemTime,
+    snapshotDivisionsThroughToday,
+    setDayDivisionWindow,
     nestItemInto,
     unnestItem,
     reorderChildren,
@@ -80,14 +82,34 @@ export default function App() {
 
 
   const { theme, setTheme } = useTheme()
-  const DIVISION_IDS = useMemo(() => new Set([...divisions.map(d => d.id), 'anytime']), [divisions])
+  // The selected day's effective division list: its own snapshot when customized,
+  // else the settings template. Everything rendering/ordering the day uses this.
+  const dayDivisions = useMemo(
+    () => effectiveDivisions(state.days[state.selectedDate], divisions),
+    [state.days, state.selectedDate, divisions],
+  )
+  const divisionsForDate = useCallback(
+    (date: string) => effectiveDivisions(state.days[date], divisions),
+    [state.days, divisions],
+  )
+  const DIVISION_IDS = useMemo(() => new Set([...dayDivisions.map(d => d.id), 'anytime']), [dayDivisions])
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false)
 
+  // Settings division edits apply prospectively: freeze the outgoing config into
+  // today + materialized past days first, so the change only reaches future /
+  // untouched days. (Server-adopted settings bypass this — they go through the
+  // store's setters directly.)
+  const handleChangeDivisions = useCallback((next: typeof divisions) => {
+    snapshotDivisionsThroughToday(divisions)
+    setDivisions(next)
+  }, [divisions, setDivisions, snapshotDivisionsThroughToday])
+
   const handleDeleteDivision = useCallback((id: string) => {
+    snapshotDivisionsThroughToday(divisions)
     setDivisions(divisions.filter(d => d.id !== id))
     clearDivisionEverywhere(id)
-  }, [divisions, setDivisions, clearDivisionEverywhere])
+  }, [divisions, setDivisions, clearDivisionEverywhere, snapshotDivisionsThroughToday])
 
   const importInputRef = useRef<HTMLInputElement>(null)
   const handleImportFile = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -112,7 +134,7 @@ export default function App() {
     setFocusedItemId(id)
   }, [])
 
-  const dayFlatOrder = useMemo(() => flatDayOrder(selectedDayItems, divisions), [selectedDayItems, divisions])
+  const dayFlatOrder = useMemo(() => flatDayOrder(selectedDayItems, dayDivisions), [selectedDayItems, dayDivisions])
   const holdingFlatOrder = useMemo(() => flatHoldingOrder(state.holdingItems), [state.holdingItems])
 
   // Multi-select (Phase 10) — mode is active iff the set is non-empty; it exits on its
@@ -522,6 +544,8 @@ export default function App() {
           flatDayOrder: dayFlatOrder,
           flatHoldingOrder: holdingFlatOrder,
           categories,
+          divisionsForDate,
+          onSetDivisionWindow: setDayDivisionWindow,
           selectedItemIds,
           onToggleSelected,
           onModifierSelect,
@@ -533,7 +557,7 @@ export default function App() {
             <main className="flex-1 overflow-hidden flex flex-col min-w-0">
               <DayView
                 dayItems={selectedDayItems}
-                divisions={divisions}
+                divisions={dayDivisions}
                 dayStartHour={dayStartHour}
                 isToday={isToday}
                 isPastDay={isPastDay}
@@ -591,7 +615,7 @@ export default function App() {
           divisions={divisions}
           categories={categories}
           dayStartHour={dayStartHour}
-          onChangeDivisions={setDivisions}
+          onChangeDivisions={handleChangeDivisions}
           onChangeCategories={setCategories}
           onChangeDayStartHour={setDayStartHour}
           onDeleteDivision={handleDeleteDivision}

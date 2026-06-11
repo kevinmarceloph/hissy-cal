@@ -1230,3 +1230,117 @@ describe('moveItemSibling same-band & holding', () => {
     expect(result.current.state.days[TODAY].items[0].children.map(i => i.id)).toEqual(['c2', 'c1'])
   })
 })
+
+// ── Per-day division config (Phase 14) ────────────────────────────────────────
+
+const DIV_A = { id: 'a', name: 'A', color: '#000', startMinutes: 0, endMinutes: 720 }
+const DIV_B = { id: 'b', name: 'B', color: '#000', startMinutes: 720, endMinutes: 1440 }
+
+describe('setDayDivisionWindow', () => {
+  it('first edit snapshots the effective list (copy-on-write) with the change applied', () => {
+    seedPrefs({ divisions: [DIV_A, DIV_B] })
+    seedLocalStorage(initialState())
+    const { result } = renderStore()
+    act(() => result.current.setDayDivisionWindow('a', 60, 120))
+    expect(result.current.state.days[TODAY].divisions).toEqual([
+      { ...DIV_A, startMinutes: 60, endMinutes: 120 },
+      DIV_B,
+    ])
+  })
+
+  it('second edit mutates the existing snapshot; settings stay untouched', () => {
+    seedPrefs({ divisions: [DIV_A, DIV_B] })
+    seedLocalStorage(initialState())
+    const { result } = renderStore()
+    act(() => result.current.setDayDivisionWindow('a', 60, 120))
+    act(() => result.current.setDayDivisionWindow('b', 120, 180))
+    expect(result.current.state.days[TODAY].divisions).toEqual([
+      { ...DIV_A, startMinutes: 60, endMinutes: 120 },
+      { ...DIV_B, startMinutes: 120, endMinutes: 180 },
+    ])
+    const prefs = JSON.parse(localStorage.getItem('hissycal-prefs-v1')!)
+    expect(prefs.divisions).toEqual([DIV_A, DIV_B])
+  })
+
+  it('creates the selected day when not materialized, leaving other days untouched', () => {
+    seedPrefs({ divisions: [DIV_A] })
+    const other = '2020-01-01'
+    seedLocalStorage(initialState({ days: { [other]: { items: [makeItem('x')] } } }))
+    const { result } = renderStore()
+    act(() => result.current.setDayDivisionWindow('a', 30, 90))
+    expect(result.current.state.days[TODAY]).toEqual({
+      items: [],
+      divisions: [{ ...DIV_A, startMinutes: 30, endMinutes: 90 }],
+    })
+    expect(result.current.state.days[other].divisions).toBeUndefined()
+  })
+})
+
+describe('snapshotDivisionsThroughToday', () => {
+  it('stamps today + snapshot-less past days; skips future days and existing snapshots', () => {
+    const past = '2020-01-01'
+    const snapshottedPast = '2020-06-01'
+    const future = '2999-01-01'
+    seedLocalStorage(initialState({
+      days: {
+        [TODAY]: { items: [] },
+        [past]: { items: [] },
+        [snapshottedPast]: { items: [], divisions: [DIV_B] },
+        [future]: { items: [] },
+      },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.snapshotDivisionsThroughToday([DIV_A]))
+    const days = result.current.state.days
+    expect(days[TODAY].divisions).toEqual([DIV_A])
+    expect(days[past].divisions).toEqual([DIV_A])
+    expect(days[snapshottedPast].divisions).toEqual([DIV_B])  // already frozen — untouched
+    expect(days[future].divisions).toBeUndefined()            // keeps tracking settings
+  })
+
+  it('materializes today when it has no DayData yet', () => {
+    seedLocalStorage(initialState({ days: {} }))
+    const { result } = renderStore()
+    act(() => result.current.snapshotDivisionsThroughToday([DIV_A]))
+    expect(result.current.state.days[TODAY]).toEqual({ items: [], divisions: [DIV_A] })
+  })
+
+  it('is a state-identity no-op when today is already snapshotted and no past days track', () => {
+    seedLocalStorage(initialState({ days: { [TODAY]: { items: [], divisions: [DIV_B] } } }))
+    const { result } = renderStore()
+    const before = result.current.state
+    act(() => result.current.snapshotDivisionsThroughToday([DIV_A]))
+    expect(result.current.state).toBe(before)
+  })
+})
+
+describe('clearDivisionEverywhere (per-day scoping)', () => {
+  it('skips snapshotted days but clears tracking days and holding', () => {
+    const frozen = '2020-01-01'
+    seedLocalStorage(initialState({
+      days: {
+        [TODAY]: { items: [makeItem('t', { division: 'gone' })] },
+        [frozen]: { items: [makeItem('f', { division: 'gone' })], divisions: [DIV_A] },
+      },
+      holdingItems: [makeItem('h', { division: 'gone' })],
+    }))
+    const { result } = renderStore()
+    act(() => result.current.clearDivisionEverywhere('gone'))
+    expect(result.current.state.days[TODAY].items[0].division).toBeUndefined()
+    expect(result.current.state.days[frozen].items[0].division).toBe('gone')
+    expect(result.current.state.holdingItems[0].division).toBeUndefined()
+  })
+})
+
+describe('moveItemSibling cross-band (per-day snapshot order)', () => {
+  it("follows the day's snapshot order over the settings order", () => {
+    // Settings say a → b, but this day's snapshot reverses them: b → a.
+    seedPrefs({ divisions: [DIV_A, DIV_B] })
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('x', { division: 'b' })], divisions: [DIV_B, DIV_A] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.moveItemSibling('x', 'down'))
+    expect(result.current.state.days[TODAY].items[0].division).toBe('a')
+  })
+})

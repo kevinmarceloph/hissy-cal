@@ -20,8 +20,23 @@ export interface CalendarItem {
   division?: Division          // visual band placement; coexists with startTime
 }
 
+// A day division band: a named, colored time window of the day.
+// The user's list lives in settings (the template for un-edited days); a day that has
+// been customized carries its own snapshot in DayData.divisions.
+export interface DivisionConfig {
+  id: string
+  name: string
+  color: string         // accent hex; band background is derived from it at render time
+  startMinutes: number  // inclusive
+  endMinutes: number    // exclusive
+}
+
 export interface DayData {
   items: CalendarItem[]        // blocks + loose tasks at day level
+  // Per-day division snapshot (Phase 14). Absent ⇒ the day *tracks* the settings
+  // template. Written copy-on-write: by an in-place window edit on this day, or by a
+  // settings change stamping the outgoing config into today + materialized past days.
+  divisions?: DivisionConfig[]
 }
 
 export interface AppState {

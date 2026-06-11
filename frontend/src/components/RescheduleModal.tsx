@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CalendarItem } from '../types'
 import { PAST_STRIPES, divisionBg, formatTime, minutesToTime } from '../utils'
-import { useSettings } from '../hooks/useSettings'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 
 interface Props {
@@ -46,8 +45,7 @@ function monthGrid(year: number, month: number): (Date | null)[] {
 }
 
 export default function RescheduleModal({ item, onClose }: Props) {
-  const { divisions } = useSettings()
-  const { onReschedule } = useItemCallbacks()
+  const { onReschedule, divisionsForDate } = useItemCallbacks()
 
   // Captured once on open: today's date + the current minute-of-day (for past-band striping).
   const { today, nowMinutes } = useMemo(() => {
@@ -115,7 +113,7 @@ export default function RescheduleModal({ item, onClose }: Props) {
         <div className="px-5 pt-4 pb-3">
           <div className="text-[11px] font-semibold tracking-widest uppercase text-slate-400 mb-2">Today</div>
           <div className="space-y-1">
-            {divisions.map(d => {
+            {divisionsForDate(today).map(d => {
               const isPast = d.endMinutes <= nowMinutes
               const isCurrent = nowMinutes >= d.startMinutes && nowMinutes < d.endMinutes
               return (
@@ -185,7 +183,7 @@ export default function RescheduleModal({ item, onClose }: Props) {
             className="mt-2 w-full text-sm px-2 py-1.5 rounded border border-slate-200 text-slate-700"
           >
             <option value="">No division (Anytime)</option>
-            {divisions.map(d => (
+            {divisionsForDate(date).map(d => (
               <option key={d.id} value={d.id}>{d.name}</option>
             ))}
           </select>

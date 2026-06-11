@@ -282,6 +282,19 @@ Define categories (shortcode + name + color) in Settings; an item whose text **s
 - **Pill style & preview (Phase 11-C):** the pill uses a **soft theme-aware fill** (`categoryPillStyle` — color mixed ~30% into `--bg-surface`) with theme-ink text (`--text-1`) and a color hairline (the color pushed 30% toward the ink). Legible for any color in every theme — black/white included (no luminance math; pure CSS `color-mix`). The Settings color box is the live pill preview (shows the shortcode) and clicking it opens the native color picker; item pill and preview share `categoryPillStyle` so they match.
 - **Test type:** Utils unit test (`matchCategoryPrefix`; `categoryPillStyle` fill / ink text / hairline formula); component (`SettingsPanel.test.tsx` render/edit-shortcode/reorder/add/delete; `ItemRow.test.tsx` pill on match, plain on non-match, raw shortcode in input while editing); browser-verified end-to-end incl. black/white categories in both themes.
 
+### UC-25: Per-day division config (Phase 14)
+Division config is per-day: the Settings list is the template for un-customized days; a day freezes (snapshots into `DayData.divisions`) when its windows are edited in-place, or when a Settings change stamps the outgoing config into today/past. Each division header shows its start–end window on the right, editable on click.
+
+**Acceptance criteria:**
+- Every division header shows its window at the right edge (`6am–12pm`; extended boundaries in `25:00` notation; `1440` shown as `12am` — `formatDivisionMinutes`); on the current division, the live red clock renders to the window's **left**
+- Clicking the window swaps in an input pre-filled `HH:MM-HH:MM`; Enter/blur commits, Escape cancels, invalid input (am/pm, single time, garbage) reverts without committing (`DivisionTimeField`, strict `parseDivisionTime` on both ends)
+- The first committed edit snapshots the day's full effective list with the change applied (`setDayDivisionWindow`, copy-on-write); later edits mutate the snapshot; the Settings template and other days are untouched; the day is created if not yet materialized
+- A Settings divisions change first stamps the outgoing config into today + every materialized snapshot-less past day (`snapshotDivisionsThroughToday`); already-snapshotted days and future days are untouched — so the change reaches only future / never-customized days
+- Deleting a division in Settings keeps it (and its items' band placement) on frozen days; `clearDivisionEverywhere` strips the id only from tracking days + holding
+- Cross-band keyboard moves (`Cmd+Shift+↑/↓`), `flatDayOrder`, DayView rendering, and the Re-schedule modal all follow the **effective** list for the relevant date (`effectiveDivisions`)
+- Per-day snapshots persist (localStorage) and sync (they ride inside `days` in the PUT payload — no migration)
+- **Test type:** Utils unit tests (`effectiveDivisions`, `formatDivisionMinutes`); store tests (`setDayDivisionWindow` copy-on-write, `snapshotDivisionsThroughToday` stamping/no-op, scoped `clearDivisionEverywhere`, per-day `BAND_ORDER`); component (`DivisionTimeField.test.tsx` display/commit/revert/escape); browser-verified end-to-end (edit today's window → snapshot + frozen labels; Settings rename reaches tomorrow only)
+
 ### UC-14: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.
 

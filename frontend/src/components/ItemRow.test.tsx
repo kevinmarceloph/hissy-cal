@@ -393,6 +393,7 @@ describe('ItemRow right-edge quick actions (move / re-schedule)', () => {
       onMoveToHolding,
       onReschedule,
       categories: [],
+      divisionsForDate: () => [],
     } as unknown as ItemCallbacksContextValue
     render(
       <ItemCallbacksContext.Provider value={ctx}>
