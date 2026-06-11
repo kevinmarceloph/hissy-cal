@@ -3,7 +3,7 @@
 // The resize handle sits at the bottom of the line.
 
 export const LINE_WIDTH = 6
-export const BULLET_SIZE = 12  // bullet diameter (double the original radius)
+export const BULLET_SIZE = 16  // bullet/checkbox size — kept large enough to tap comfortably
 export const LINE_GAP = 5
 export const LINE_STRIDE = LINE_WIDTH + LINE_GAP   // 11 px per offset level
 export const GUTTER_WIDTH = 52

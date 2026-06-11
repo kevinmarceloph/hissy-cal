@@ -295,7 +295,17 @@ Division config is per-day: the Settings list is the template for un-customized 
 - Per-day snapshots persist (localStorage) and sync (they ride inside `days` in the PUT payload — no migration)
 - **Test type:** Utils unit tests (`effectiveDivisions`, `formatDivisionMinutes`); store tests (`setDayDivisionWindow` copy-on-write, `snapshotDivisionsThroughToday` stamping/no-op, scoped `clearDivisionEverywhere`, per-day `BAND_ORDER`); component (`DivisionTimeField.test.tsx` display/commit/revert/escape); browser-verified end-to-end (edit today's window → snapshot + frozen labels; Settings rename reaches tomorrow only)
 
-### UC-26: Logical day boundary — "day starts at" rollover (Phase 12-B)
+### UC-26: Tap-friendly checkboxes
+Task checkboxes (and note bullets / block spacers, which share the same constant) render at `BULLET_SIZE` = 16px so they're comfortable to tap on touch devices. All gutter alignment math (`bulletCenterX`, block droppable strip, holding-area drop bullet) derives from the same constant, so the layout stays aligned.
+
+**Acceptance criteria:**
+- The task checkbox button is 16×16px; inner glyphs (checkmark, ✕, doing-dot) scale with it
+- `BULLET_SIZE ≥ 16` — guarded by a unit test so a future tweak can't silently shrink the tap target
+- Checking a task off, the doing dot, cancelled ✕, and note bullet all render centered in the larger box
+- Block accent lines and child connector lines still align with the bullet column (alignment derives from `BULLET_SIZE`)
+- **Test type:** Component test (`ItemRow.test.tsx` checkbox size); browser-verified end-to-end (checkbox renders 16px, done state checkmark scales)
+
+### UC-27: Logical day boundary — "day starts at" rollover (Phase 12-B)
 The day-start hour (⚙ settings, default 6 AM) defines when "today" rolls over: between midnight and the day-start hour the app still treats **yesterday** as today, matching the extended Midnight/Graveyard bands (24:00–30:00).
 
 **Acceptance criteria:**

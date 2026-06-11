@@ -51,6 +51,8 @@ A named context block grouping a stretch of the day. Blocks are `CalendarItem` o
 
 Currently: items show a bullet dot on the left. Blocks show a vertical accent bar spanning their full height — the bar is the block's **bullet** (interactive along its whole length, see Item Types). A time label appears for items with a `startTime`; an end-time label appears when `endTime` is also set. End time can be edited by clicking the end-time label; there is no drag resize handle.
 
+Checkboxes and bullets render at `BULLET_SIZE` (16px, in `DurationLine.tsx`) — sized for comfortable tapping on touch devices. All gutter alignment math derives from this constant.
+
 ### Divisions (Time-of-Day Bands)
 
 The day is organized into **named divisions** that render as background bands providing visual rhythm. Divisions are always visible and always act as drop targets.

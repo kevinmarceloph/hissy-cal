@@ -499,7 +499,7 @@ Past midnight but before the day-start hour (default 6 AM), the app should still
    Morning→Evening past-striped, red now-clock in the Midnight band; `dayStartHour: 0` flipped
    the page to the calendar date; restoring 6 flipped it back.
 
-Phase 12-B complete — see TESTING.md UC-26.
+Phase 12-B complete — see TESTING.md UC-27.
 
 ---
 
