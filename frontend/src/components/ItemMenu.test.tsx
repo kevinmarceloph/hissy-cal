@@ -3,6 +3,7 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import ItemMenu from './ItemMenu'
 import type { CalendarItem } from '../types'
 import { ItemCallbacksContext, type ItemCallbacksContextValue } from '../context/ItemCallbacks'
+import { todayISO } from '../utils'
 
 afterEach(cleanup)
 
@@ -50,9 +51,9 @@ describe('ItemMenu Move action', () => {
     const { onRescheduleTo } = setup('holding')
     expect(screen.queryByText('Move to Inbox')).toBeNull()
     fireEvent.click(screen.getByText('Move to Today'))
-    const d = new Date()
-    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-    expect(onRescheduleTo).toHaveBeenCalledWith('x', today)
+    // Logical today (day-start-hour aware) — between midnight and the day-start hour
+    // "today" is still yesterday's page.
+    expect(onRescheduleTo).toHaveBeenCalledWith('x', todayISO())
   })
 })
 

@@ -77,7 +77,13 @@ Each division stores a single accent `color` (hex). The band **background** is d
 
 The division list is ordered. `Cmd+Shift+↑/↓` moves items across division boundaries in this order. Items with no `division` fall into an "Anytime" band beneath all named divisions. **Deleting a division moves its items to Anytime:** the delete action runs `clearDivisionEverywhere`, stripping that division id from every item (day + holding, including nested children); as a safety net, DayView also renders any item whose `division` references an unknown id (e.g. stale imported data) in Anytime.
 
-**Editing (Phase 7, shipped):** The ⚙ header button opens a settings panel to add/remove/reorder/rename/recolor divisions, edit each start/end window, and set the global day-start hour (where the view scrolls open on a non-today day). All edits apply live and persist to `hissycal-prefs-v1`. Use case: a graveyard-shift worker can put Afternoon first, set their day to start at 2 PM, and define past-midnight windows up to `30:00`.
+**Editing (Phase 7, shipped):** The ⚙ header button opens a settings panel to add/remove/reorder/rename/recolor divisions, edit each start/end window, and set the global day-start hour (where the view scrolls open on a non-today day, and the logical day rollover — below). All edits apply live and persist to `hissycal-prefs-v1`. Use case: a graveyard-shift worker can put Afternoon first, set their day to start at 2 PM, and define past-midnight windows up to `30:00`.
+
+**Logical day boundary (shipped).** The day-start hour also defines when "today" rolls over: between midnight and the day-start hour, the app still treats **yesterday** as today — opening it at 1 AM (day start 6 AM) lands on yesterday's page, where the extended Midnight/Graveyard bands are still live. Two helpers in `utils.ts` carry this everywhere:
+- `todayISO(dayStartHour?, now?)` — the logical today as a local ISO date; before the day-start hour it returns yesterday. `dayStartHour` defaults to the prefs value (`readDayStartHour()` reads the `hissycal-prefs-v1` blob directly), so zero-arg call sites (store init, `goToToday`, quick actions, item menu) honor the setting without prop threading.
+- `logicalNowMinutes(dayStartHour, now?)` — the current clock as minutes of the *logical* day: past midnight but before day start it lands in the extended 1440–1800 range (24:00–30:00), so the current-division highlight, current-block detection, and past-striping (DayView and the Re-schedule modal's Today bands) all line up on yesterday's page.
+
+Everything that means "today" goes through the logical today: the initial `selectedDate`, the header Today button (label + disabled state + navigation), `isToday`/`isPastDay`, Move to Today (menu, quick action, and bulk), and the Re-schedule modal's Today section.
 
 ### Categories (Prefix Tags) — Phase 11
 
@@ -198,7 +204,7 @@ The action (`rescheduleItem`) preserves `startTime` — `division` is display-on
 
 **Move to Inbox / Move to Today** — a single, area-dependent menu row above "Re-schedule…", the one-click counterpart to dragging between the day and the Inbox. The displayed action depends on where the item currently lives (`area`, propagated through `CalendarItem` → `ItemRow`):
 - **Scheduled item** (in a day) → **Move to Inbox** runs `moveItemToHolding`, clearing `startTime` and `division`.
-- **Inbox item** (in holding) → **Move to Today** runs `rescheduleItem(id, todayISO())` with no division, landing it in today's "Anytime" band (preserving `startTime`).
+- **Inbox item** (in holding) → **Move to Today** runs `rescheduleItem(id, todayISO())` with no division, landing it in the **logical** today's "Anytime" band (preserving `startTime`) — at 1 AM that is still yesterday's page (see Divisions › Logical day boundary).
 
 **Row quick actions** (`RowQuickActions`) — hover-revealed icon buttons at every row's right edge, just left of the time cluster, on every row (`ItemRow`, all types, day and Inbox): a tray icon for the same area-dependent **Move to Inbox / Move to Today** action above, and a calendar icon that opens the **Re-schedule modal**. They are single-item shortcuts — unlike the menu rows, they never consume a multi-selection.
 

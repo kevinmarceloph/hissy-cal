@@ -466,6 +466,43 @@ whose bullet is a full-height accent line."
 
 ---
 
+## Phase 12-B — Logical day boundary ("day starts at" rollover) *(shipped)*
+
+### Goal
+Make the day-start hour define when "today" rolls over, not just where the view scrolls open.
+Past midnight but before the day-start hour (default 6 AM), the app should still open on
+**yesterday's page** — whose extended Midnight/Graveyard bands (24:00–30:00) cover that window.
+
+### Implementation
+- `utils.ts` — `todayISO(dayStartHour?, now?)` now returns the **logical** today (yesterday's
+  date before the day-start hour); `dayStartHour` defaults via a new `readDayStartHour()` that
+  reads the `hissycal-prefs-v1` blob directly, so zero-arg callers honor the setting without
+  prop threading. New `logicalNowMinutes(dayStartHour, now?)` maps the clock into the extended
+  1440–1800 range over the same window. `DEFAULT_DAY_START_HOUR` moved here from `useSettings`
+  (which now imports `readDayStartHour`).
+- `store.ts` — `TODAY` (initial `selectedDate`) and `navigateToToday` use `todayISO()`
+  (replacing the local `localDateString`).
+- `App.tsx` — `localToday`/`isToday`/`isPastDay` and bulk Move to Today use `todayISO(dayStartHour)`.
+- `DayView.tsx` — the live `nowMinutes` uses `logicalNowMinutes`, so the now-zone/current-block
+  detection lands in the Midnight/Graveyard bands at 1 AM.
+- `RescheduleModal.tsx` — the Today quick-bands target the logical today and stripe with
+  `logicalNowMinutes`.
+- `ItemMenu`/`RowQuickActions` Move to Today needed no change (zero-arg `todayISO()`).
+
+### Verification
+1. `npm run test:run` (293 passing) + `npm run build` — green. New `utils.test.ts` suites:
+   `todayISO` (before/after the boundary, month/year rollover, day-start 0), `logicalNowMinutes`
+   (plain vs extended range), `readDayStartHour` (prefs read, fallbacks, zero-arg default).
+   `store.test.ts`/`ItemMenu.test.tsx` today-helpers aligned to `todayISO()` (they'd otherwise
+   fail when the suite runs between midnight and the day-start hour — which it did, at 00:12).
+2. Browser-verified at a real 00:13 clock: app opened on yesterday's date, Today button disabled,
+   Morning→Evening past-striped, red now-clock in the Midnight band; `dayStartHour: 0` flipped
+   the page to the calendar date; restoring 6 flipped it back.
+
+Phase 12-B complete — see TESTING.md UC-25.
+
+---
+
 ## Phase 13 — Drag-and-Drop Overhaul *(planned)*
 
 ### Goal

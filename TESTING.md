@@ -282,6 +282,17 @@ Define categories (shortcode + name + color) in Settings; an item whose text **s
 - **Pill style & preview (Phase 11-C):** the pill uses a **soft theme-aware fill** (`categoryPillStyle` — color mixed ~30% into `--bg-surface`) with theme-ink text (`--text-1`) and a color hairline (the color pushed 30% toward the ink). Legible for any color in every theme — black/white included (no luminance math; pure CSS `color-mix`). The Settings color box is the live pill preview (shows the shortcode) and clicking it opens the native color picker; item pill and preview share `categoryPillStyle` so they match.
 - **Test type:** Utils unit test (`matchCategoryPrefix`; `categoryPillStyle` fill / ink text / hairline formula); component (`SettingsPanel.test.tsx` render/edit-shortcode/reorder/add/delete; `ItemRow.test.tsx` pill on match, plain on non-match, raw shortcode in input while editing); browser-verified end-to-end incl. black/white categories in both themes.
 
+### UC-25: Logical day boundary — "day starts at" rollover (Phase 12-B)
+The day-start hour (⚙ settings, default 6 AM) defines when "today" rolls over: between midnight and the day-start hour the app still treats **yesterday** as today, matching the extended Midnight/Graveyard bands (24:00–30:00).
+
+**Acceptance criteria:**
+- Opening the app at e.g. 1 AM with a 6 AM day start lands on **yesterday's** page; the header Today button is disabled there and enabled on every other date, and clicking it returns to the logical today.
+- On that page, the now-clock/current-division highlight sits in the extended bands (1 AM → 25:00 in Midnight/Graveyard); divisions ending earlier are past-striped; current-block detection works for blocks with extended times.
+- At/after the day-start hour, "today" is the plain calendar date and minutes are un-extended; a day start of 0 makes midnight roll over immediately.
+- Every "today" target agrees: initial `selectedDate`, Today nav, `isToday`/`isPastDay`, Move to Today (menu row, quick action, bulk), and the Re-schedule modal's Today bands (which also stripe by logical minutes).
+- Zero-arg `todayISO()` reads the day-start hour from the prefs blob (`readDayStartHour`), falling back to 6 when absent/malformed.
+- **Test type:** Utils unit tests (`todayISO`, `logicalNowMinutes`, `readDayStartHour` in `utils.test.ts`); store/component tests pinned to the logical today (`store.test.ts`, `ItemMenu.test.tsx`); browser-verified at a real past-midnight clock (00:13) incl. flipping the setting to 0 and back.
+
 ### UC-14: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.
 

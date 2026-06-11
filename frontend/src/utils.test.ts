@@ -1,5 +1,9 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, afterEach } from 'vitest'
 import {
+  todayISO,
+  logicalNowMinutes,
+  readDayStartHour,
+  DEFAULT_DAY_START_HOUR,
   timeToMinutes,
   minutesToTime,
   formatTime,
@@ -545,5 +549,62 @@ describe('categoryPillStyle', () => {
   it('keeps the same theme-aware formula for any color (incl. black/white)', () => {
     expect(categoryPillStyle('#ffffff').backgroundColor).toBe('color-mix(in srgb, #ffffff 30%, var(--bg-surface))')
     expect(categoryPillStyle('#000000').color).toBe('var(--text-1)')
+  })
+})
+
+describe('todayISO (logical today)', () => {
+  it('is the calendar date at or after the day-start hour', () => {
+    expect(todayISO(6, new Date(2026, 5, 12, 6, 0))).toBe('2026-06-12')
+    expect(todayISO(6, new Date(2026, 5, 12, 14, 30))).toBe('2026-06-12')
+  })
+
+  it('is still yesterday before the day-start hour', () => {
+    expect(todayISO(6, new Date(2026, 5, 12, 0, 0))).toBe('2026-06-11')
+    expect(todayISO(6, new Date(2026, 5, 12, 5, 59))).toBe('2026-06-11')
+  })
+
+  it('rolls across month and year boundaries', () => {
+    expect(todayISO(6, new Date(2026, 6, 1, 2, 0))).toBe('2026-06-30')
+    expect(todayISO(6, new Date(2027, 0, 1, 3, 0))).toBe('2026-12-31')
+  })
+
+  it('with a day start of 0, midnight already belongs to the new day', () => {
+    expect(todayISO(0, new Date(2026, 5, 12, 0, 0))).toBe('2026-06-12')
+  })
+})
+
+describe('logicalNowMinutes', () => {
+  it('is plain minutes-of-day from the day-start hour onward', () => {
+    expect(logicalNowMinutes(6, new Date(2026, 5, 12, 6, 0))).toBe(360)
+    expect(logicalNowMinutes(6, new Date(2026, 5, 12, 14, 30))).toBe(870)
+  })
+
+  it('extends past 1440 between midnight and the day-start hour', () => {
+    expect(logicalNowMinutes(6, new Date(2026, 5, 12, 0, 0))).toBe(1440)  // 24:00
+    expect(logicalNowMinutes(6, new Date(2026, 5, 12, 1, 15))).toBe(1515) // 25:15
+    expect(logicalNowMinutes(6, new Date(2026, 5, 12, 5, 59))).toBe(1799)
+  })
+})
+
+describe('readDayStartHour', () => {
+  afterEach(() => localStorage.removeItem('hissycal-prefs-v1'))
+
+  it('reads the hour from the shared prefs blob', () => {
+    localStorage.setItem('hissycal-prefs-v1', JSON.stringify({ dayStartHour: 9 }))
+    expect(readDayStartHour()).toBe(9)
+  })
+
+  it('falls back to the default when absent or malformed', () => {
+    expect(readDayStartHour()).toBe(DEFAULT_DAY_START_HOUR)
+    localStorage.setItem('hissycal-prefs-v1', JSON.stringify({ dayStartHour: 'late' }))
+    expect(readDayStartHour()).toBe(DEFAULT_DAY_START_HOUR)
+    localStorage.setItem('hissycal-prefs-v1', 'not json')
+    expect(readDayStartHour()).toBe(DEFAULT_DAY_START_HOUR)
+  })
+
+  it('is the default for todayISO, so zero-arg callers honor the setting', () => {
+    localStorage.setItem('hissycal-prefs-v1', JSON.stringify({ dayStartHour: 23 }))
+    // 22:00 with a 23:00 day start → still "yesterday" regardless of the real clock.
+    expect(todayISO(readDayStartHour(), new Date(2026, 5, 12, 22, 0))).toBe('2026-06-11')
   })
 })

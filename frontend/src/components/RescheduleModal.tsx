@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CalendarItem } from '../types'
-import { PAST_STRIPES, divisionBg, formatTime, minutesToTime } from '../utils'
+import { PAST_STRIPES, divisionBg, formatTime, minutesToTime, todayISO, logicalNowMinutes } from '../utils'
 import { useSettings } from '../hooks/useSettings'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 
@@ -46,14 +46,16 @@ function monthGrid(year: number, month: number): (Date | null)[] {
 }
 
 export default function RescheduleModal({ item, onClose }: Props) {
-  const { divisions } = useSettings()
+  const { divisions, dayStartHour } = useSettings()
   const { onReschedule } = useItemCallbacks()
 
-  // Captured once on open: today's date + the current minute-of-day (for past-band striping).
-  const { today, nowMinutes } = useMemo(() => {
-    const d = new Date()
-    return { today: toISO(d), nowMinutes: d.getHours() * 60 + d.getMinutes() }
-  }, [])
+  // Captured once on open: the logical today + current logical-day minutes (for past-band
+  // striping) — past midnight before the day-start hour, "today" is yesterday's page and
+  // the minutes are in the extended 1440–1800 range.
+  const { today, nowMinutes } = useMemo(
+    () => ({ today: todayISO(dayStartHour), nowMinutes: logicalNowMinutes(dayStartHour) }),
+    [dayStartHour]
+  )
 
   const [date, setDate] = useState(today)
   const [dateText, setDateText] = useState(today)

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, act, cleanup } from '@testing-library/react'
 import { useCalendarStore } from './store'
 import { useSettings } from './hooks/useSettings'
-import { DEFAULT_DIVISIONS } from './utils'
+import { DEFAULT_DIVISIONS, todayISO } from './utils'
 import type { AppState, CalendarItem } from './types'
 
 // Mock the backend client; default to disabled so existing (local-only) tests are unaffected.
@@ -25,12 +25,9 @@ vi.mock('./api/state', () => apiMock)
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function today(): string {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
-const TODAY = today()
+// The store's logical today (day-start-hour aware) — must match the store's own computation
+// or these tests break when run between midnight and the day-start hour.
+const TODAY = todayISO()
 
 function makeItem(id: string, overrides: Partial<CalendarItem> = {}): CalendarItem {
   return {

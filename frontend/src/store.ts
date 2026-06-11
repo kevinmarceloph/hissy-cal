@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import type { AppState, CalendarItem, Division, DayData, ItemType, ItemState, DayTemplate } from './types'
-import { cloneItemsWithNewIds, newId, stripViewState, collectExpanded, applyExpanded } from './utils'
+import { cloneItemsWithNewIds, newId, stripViewState, collectExpanded, applyExpanded, todayISO } from './utils'
 import { sampleData } from './sampleData'
 import type { useSettings } from './hooks/useSettings'
 import { isBackendEnabled, fetchState, saveState, SaveConflictError, type SyncDocument } from './api/state'
@@ -18,14 +18,9 @@ function loadDemo(): AppState {
   return { ...sampleData, selectedDate: TODAY }
 }
 
-function localDateString(d: Date = new Date()): string {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
-const TODAY = localDateString()
+// Logical today (day-start-hour aware): past midnight but before the day-start hour,
+// the app opens on yesterday's page.
+const TODAY = todayISO()
 
 function makeNewItem(id: string, overrides: Partial<CalendarItem> = {}): CalendarItem {
   return { id, type: 'task', text: '', children: [], state: 'todo', priority: 0, expanded: false, ...overrides }
@@ -870,7 +865,7 @@ export function useCalendarStore(settings: Settings) {
   }, [])
 
   const navigateToToday = useCallback(() => {
-    setState(s => ({ ...s, selectedDate: localDateString() }))
+    setState(s => ({ ...s, selectedDate: todayISO() }))
   }, [])
 
   const navigateToDate = useCallback((date: string) => {

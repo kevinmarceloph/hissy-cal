@@ -1,11 +1,9 @@
 import { useState } from 'react'
-import { DEFAULT_DIVISIONS, DEFAULT_CATEGORIES, type DivisionConfig, type CategoryConfig } from '../utils'
+import { DEFAULT_DIVISIONS, DEFAULT_CATEGORIES, readDayStartHour, type DivisionConfig, type CategoryConfig } from '../utils'
 
 // Shared with useTheme — both read/modify/write the same prefs blob, each touching
 // only its own field, so they never clobber one another.
 const PREFS_KEY = 'hissycal-prefs-v1'
-
-const DEFAULT_DAY_START_HOUR = 6
 
 function readPrefs(): Record<string, unknown> {
   try { return JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') }
@@ -41,11 +39,6 @@ function readCategories(): CategoryConfig[] {
   const raw = readPrefs().categories
   if (Array.isArray(raw) && raw.every(isCategoryConfig)) return raw
   return DEFAULT_CATEGORIES
-}
-
-function readDayStartHour(): number {
-  const raw = readPrefs().dayStartHour
-  return typeof raw === 'number' && raw >= 0 && raw <= 23 ? raw : DEFAULT_DAY_START_HOUR
 }
 
 function writePref(key: string, value: unknown) {

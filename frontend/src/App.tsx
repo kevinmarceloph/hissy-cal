@@ -13,7 +13,7 @@ import {
 import type { Division } from './types'
 import { useCalendarStore } from './store'
 import { ItemCallbacksContext } from './context/ItemCallbacks'
-import { flatDayOrder, flatHoldingOrder, parseDayTemplate } from './utils'
+import { flatDayOrder, flatHoldingOrder, parseDayTemplate, todayISO } from './utils'
 import DayView from './components/DayView'
 import HoldingArea from './components/HoldingArea'
 import ThemePicker from './components/ThemePicker'
@@ -166,11 +166,9 @@ export default function App() {
   }, [moveItemsToHolding, orderedSelectedIds])
 
   const onMoveSelectedToToday = useCallback(() => {
-    const d = new Date()
-    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-    rescheduleItems(orderedSelectedIds(), today)
+    rescheduleItems(orderedSelectedIds(), todayISO(dayStartHour))
     setSelectedItemIds(new Set())
-  }, [rescheduleItems, orderedSelectedIds])
+  }, [rescheduleItems, orderedSelectedIds, dayStartHour])
 
   const onMergeWithPrev = useCallback((itemId: string, currentText: string): { prevId: string; cursorPos: number } | null => {
     const dayIdx = dayFlatOrder.indexOf(itemId)
@@ -351,8 +349,7 @@ export default function App() {
     window.addEventListener('mouseup', onMouseUp)
   }, [sidebarWidth])
 
-  const d = new Date()
-  const localToday = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const localToday = todayISO(dayStartHour)
   const isToday = state.selectedDate === localToday
   const isPastDay = !isToday && state.selectedDate < localToday
   const label = formatDate(state.selectedDate)

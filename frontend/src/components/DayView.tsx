@@ -2,7 +2,7 @@ import { useRef, useState, useEffect } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { CalendarItem } from '../types'
-import { timeToMinutes } from '../utils'
+import { timeToMinutes, logicalNowMinutes } from '../utils'
 import type { DivisionConfig } from '../utils'
 import CalendarItemComponent from './CalendarItem'
 import DivisionComp from './Division'
@@ -28,18 +28,15 @@ const PULL_MAX = 110
 export default function DayView({ dayItems, divisions, dayStartHour, isToday, isPastDay, onRefresh, refreshing }: Props) {
   const { activeDragId, onAddItemToDivision, onFocusItem } = useItemCallbacks()
 
-  const [nowMinutes, setNowMinutes] = useState(() => {
-    const d = new Date()
-    return d.getHours() * 60 + d.getMinutes()
-  })
+  // Logical-day minutes: past midnight but before the day-start hour this is in the
+  // extended 1440–1800 range, so the now-zone lands in the Midnight/Graveyard bands.
+  const [nowMinutes, setNowMinutes] = useState(() => logicalNowMinutes(dayStartHour))
   useEffect(() => {
     if (!isToday) return
-    const id = setInterval(() => {
-      const d = new Date()
-      setNowMinutes(d.getHours() * 60 + d.getMinutes())
-    }, 60_000)
+    setNowMinutes(logicalNowMinutes(dayStartHour))
+    const id = setInterval(() => setNowMinutes(logicalNowMinutes(dayStartHour)), 60_000)
     return () => clearInterval(id)
-  }, [isToday])
+  }, [isToday, dayStartHour])
 
   const todayMinutes = isToday ? nowMinutes : isPastDay ? 1800 : null
 

@@ -20,10 +20,32 @@ export function minutesToTime(minutes: number): string {
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 }
 
-// Today as a local-time ISO date (YYYY-MM-DD) — not toISOString(), which shifts days in non-UTC zones.
-export function todayISO(): string {
-  const d = new Date()
+export const DEFAULT_DAY_START_HOUR = 6
+
+// Day-start hour read straight from the shared prefs blob (same key useSettings/useTheme
+// use), so plain call sites (store init, quick actions) resolve the logical today without
+// threading the setting through props.
+export function readDayStartHour(): number {
+  try {
+    const raw = (JSON.parse(localStorage.getItem('hissycal-prefs-v1') ?? '{}') as { dayStartHour?: unknown }).dayStartHour
+    return typeof raw === 'number' && raw >= 0 && raw <= 23 ? raw : DEFAULT_DAY_START_HOUR
+  } catch { return DEFAULT_DAY_START_HOUR }
+}
+
+// Logical "today" as a local-time ISO date (YYYY-MM-DD) — not toISOString(), which shifts
+// days in non-UTC zones. A day's page runs until the day-start hour the next morning
+// (extended hours 24:00–30:00), so before that hour "today" is still yesterday's date.
+export function todayISO(dayStartHour: number = readDayStartHour(), now: Date = new Date()): string {
+  const d = new Date(now)
+  if (d.getHours() < dayStartHour) d.setDate(d.getDate() - 1)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+// Minutes since the logical day's midnight: past real midnight but before the day-start
+// hour this lands in the extended 1440–1800 range, matching divisions like 24:00–30:00.
+export function logicalNowMinutes(dayStartHour: number, now: Date = new Date()): number {
+  const mins = now.getHours() * 60 + now.getMinutes()
+  return now.getHours() < dayStartHour ? mins + 1440 : mins
 }
 
 export const PAST_STRIPES: React.CSSProperties = {
