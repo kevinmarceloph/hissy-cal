@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import ItemRow from './ItemRow'
 import type { CalendarItem } from '../types'
 import { ItemCallbacksContext, type ItemCallbacksContextValue } from '../context/ItemCallbacks'
-import { formatTimeCompact, type CategoryConfig } from '../utils'
+import { formatTimeCompact, todayISO, type CategoryConfig } from '../utils'
 
 const item: CalendarItem = {
   id: 'x', type: 'task', text: 'Hello', children: [], state: 'todo', priority: 0, expanded: false,
@@ -51,7 +51,7 @@ function setup(opts: { selected?: string[]; focusedId?: string | null; editing?:
 describe('ItemRow bullet in multi-select mode', () => {
   it('toggles done when no selection is active', () => {
     const { onToggleDone, onToggleSelected } = setup()
-    fireEvent.click(screen.getByTitle('Toggle done (right-click: in progress)'))
+    fireEvent.click(screen.getByTitle('Toggle done (right-click: in progress, middle-click: cancelled)'))
     expect(onToggleDone).toHaveBeenCalledWith('x')
     expect(onToggleSelected).not.toHaveBeenCalled()
   })
@@ -73,18 +73,9 @@ describe('ItemRow bullet in multi-select mode', () => {
 describe('ItemRow in-progress (doing) state', () => {
   it('right-click on the checkbox sets the doing state', () => {
     const { onSetItemState, onToggleDone } = setup()
-    fireEvent.contextMenu(screen.getByTitle('Toggle done (right-click: in progress)'))
+    fireEvent.contextMenu(screen.getByTitle('Toggle done (right-click: in progress, middle-click: cancelled)'))
     expect(onSetItemState).toHaveBeenCalledWith('x', 'doing')
     expect(onToggleDone).not.toHaveBeenCalled()
-  })
-
-  it('middle-click on the checkbox sets the doing state', () => {
-    const { onSetItemState } = setup()
-    fireEvent(
-      screen.getByTitle('Toggle done (right-click: in progress)'),
-      new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }),
-    )
-    expect(onSetItemState).toHaveBeenCalledWith('x', 'doing')
   })
 
   it('right-click on a doing item clears it back to todo', () => {
@@ -101,8 +92,46 @@ describe('ItemRow in-progress (doing) state', () => {
 
   it('right-click on a note dash sets the doing state', () => {
     const { onSetItemState } = setup({ type: 'note' })
-    fireEvent.contextMenu(screen.getByTitle('Toggle done (right-click: in progress)'))
+    fireEvent.contextMenu(screen.getByTitle('Toggle done (right-click: in progress, middle-click: cancelled)'))
     expect(onSetItemState).toHaveBeenCalledWith('x', 'doing')
+  })
+})
+
+describe('ItemRow cancelled state', () => {
+  it('middle-click on the checkbox sets the cancelled state', () => {
+    const { onSetItemState } = setup()
+    fireEvent(
+      screen.getByTitle('Toggle done (right-click: in progress, middle-click: cancelled)'),
+      new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }),
+    )
+    expect(onSetItemState).toHaveBeenCalledWith('x', 'cancelled')
+  })
+
+  it('middle-click on a cancelled item clears it back to todo', () => {
+    const { onSetItemState } = setup({ state: 'cancelled' })
+    fireEvent(
+      screen.getByTitle('Cancelled — middle-click to clear'),
+      new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }),
+    )
+    expect(onSetItemState).toHaveBeenCalledWith('x', 'todo')
+  })
+
+  it('middle-click on a note dash sets the cancelled state', () => {
+    const { onSetItemState } = setup({ type: 'note' })
+    fireEvent(
+      screen.getByTitle('Toggle done (right-click: in progress, middle-click: cancelled)'),
+      new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }),
+    )
+    expect(onSetItemState).toHaveBeenCalledWith('x', 'cancelled')
+  })
+
+  it('does not toggle cancelled while a selection is active', () => {
+    const { onSetItemState } = setup({ selected: ['other'] })
+    fireEvent(
+      screen.getByTitle('Select'),
+      new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }),
+    )
+    expect(onSetItemState).not.toHaveBeenCalled()
   })
 })
 
@@ -167,6 +196,58 @@ describe('ItemRow "> " / "< " prefix indents / dedents', () => {
     fireEvent.keyDown(input, { key: ' ' })
     expect(onIndentItem).not.toHaveBeenCalled()
     expect(onDedentItem).not.toHaveBeenCalled()
+  })
+})
+
+describe('ItemRow Enter at start of text', () => {
+  function setupEditing(text: string) {
+    const onEdit = vi.fn()
+    const onCreateBefore = vi.fn(() => 'new-id')
+    const onFocusItem = vi.fn()
+    const ctx = {
+      onToggleDone: vi.fn(),
+      onSetItemState: vi.fn(),
+      onToggleExpanded: vi.fn(),
+      onConvertType: vi.fn(),
+      onCreateAfter: vi.fn(),
+      onCreateBefore,
+      onFocusItem,
+      onEdit,
+      focusedItemIdRef: { current: 'x' },
+      focusCursorAtRef: { current: null },
+      flatDayOrder: [],
+      flatHoldingOrder: [],
+      selectedItemIds: new Set<string>(),
+      onToggleSelected: vi.fn(),
+      onModifierSelect: vi.fn(),
+      categories: [],
+    } as unknown as ItemCallbacksContextValue
+    render(
+      <ItemCallbacksContext.Provider value={ctx}>
+        <ItemRow item={{ ...item, text }} lineColor="#94a3b8" isDone={false} listeners={undefined}
+          attributes={{} as never} isEditing onEditingChange={vi.fn()} />
+      </ItemCallbacksContext.Provider>,
+    )
+    return { input: screen.getByRole('textbox') as HTMLInputElement, onEdit, onCreateBefore, onFocusItem }
+  }
+
+  it('commits typed-but-unsaved text before inserting the sibling above', () => {
+    // New item: store text is still '' — the typed text lives only in the input.
+    const { input, onEdit, onCreateBefore, onFocusItem } = setupEditing('')
+    input.value = 'World'
+    input.setSelectionRange(0, 0)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onEdit).toHaveBeenCalledWith('x', 'World')
+    expect(onCreateBefore).toHaveBeenCalledWith('x', null, '', 'task')
+    expect(onFocusItem).toHaveBeenCalledWith('new-id', 0)
+  })
+
+  it('does not rewrite already-committed text', () => {
+    const { input, onEdit, onCreateBefore } = setupEditing('Hello')
+    input.setSelectionRange(0, 0)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onEdit).not.toHaveBeenCalled()
+    expect(onCreateBefore).toHaveBeenCalledWith('x', null, '', 'task')
   })
 })
 
@@ -296,6 +377,51 @@ describe('ItemRow ArrowRight-at-end opens the time field', () => {
     input.setSelectionRange(2, 2)
     fireEvent.keyDown(input, { key: 'ArrowRight' })
     expect(screen.getAllByRole('textbox')).toHaveLength(1)
+  })
+})
+
+describe('ItemRow right-edge quick actions (move / re-schedule)', () => {
+  function renderRow(area: 'day' | 'holding') {
+    const onMoveToHolding = vi.fn()
+    const onReschedule = vi.fn()
+    const ctx = {
+      focusedItemIdRef: { current: null },
+      focusCursorAtRef: { current: null },
+      flatDayOrder: [],
+      flatHoldingOrder: [],
+      selectedItemIds: new Set<string>(),
+      onMoveToHolding,
+      onReschedule,
+      categories: [],
+    } as unknown as ItemCallbacksContextValue
+    render(
+      <ItemCallbacksContext.Provider value={ctx}>
+        <ItemRow item={item} lineColor="#94a3b8" isDone={false} listeners={undefined}
+          attributes={{} as never} isEditing={false} onEditingChange={vi.fn()}
+          area={area} showTimeGutter={area === 'day'} />
+      </ItemCallbacksContext.Provider>,
+    )
+    return { onMoveToHolding, onReschedule }
+  }
+
+  it('day item: "Move to Inbox" sends the item to holding', () => {
+    const { onMoveToHolding, onReschedule } = renderRow('day')
+    fireEvent.click(screen.getByTitle('Move to Inbox'))
+    expect(onMoveToHolding).toHaveBeenCalledWith('x')
+    expect(onReschedule).not.toHaveBeenCalled()
+  })
+
+  it('Inbox item: "Move to Today" re-schedules onto today (gutter-less row)', () => {
+    const { onMoveToHolding, onReschedule } = renderRow('holding')
+    fireEvent.click(screen.getByTitle('Move to Today'))
+    expect(onReschedule).toHaveBeenCalledWith('x', todayISO())
+    expect(onMoveToHolding).not.toHaveBeenCalled()
+  })
+
+  it('"Re-schedule" opens the re-schedule modal', () => {
+    renderRow('day')
+    fireEvent.click(screen.getByTitle('Re-schedule'))
+    expect(screen.getByRole('heading', { name: 'Re-schedule' })).toBeInTheDocument()
   })
 })
 

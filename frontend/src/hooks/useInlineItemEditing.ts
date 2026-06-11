@@ -117,6 +117,9 @@ export function useInlineItemEditing({ item, parentId, area, isEditing, onEditin
       const input = inputRef.current!
       const cursor = input.selectionStart ?? input.value.length
       if (cursor === 0 && input.value !== '') {
+        // Save this item's text now — inputRef.current may be nullified by React
+        // before onBlur fires when onFocusItem triggers a re-render that unmounts this input.
+        saveEdit(input.value.trim())
         const newId = onCreateBefore(item.id, parentId ?? null, '', isBlock ? 'task' : item.type)
         onFocusItem(newId, 0)
         return

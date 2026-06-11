@@ -47,7 +47,7 @@ Restore the vertical time dimension that makes this feel like a calendar, not ju
 
 - **6a + 6b — Timeline column + duration lines** ✅
   - Left fixed-width timeline column (`TIME_COL_WIDTH`) showing each item's start/end time; per-nesting-level indent (`DEPTH_INDENT`).
-  - Vertical **connector line** drawn for any item with expanded children (in `CalendarItem.tsx`) and a **block accent bar** (`BlockItem.tsx`), each spanning the full rendered height of the item + its children. Done/past lines dim to gray. Color comes from the parent block's `blockColor` or the division color.
+  - Vertical **connector line** drawn for any item with expanded children (in `CalendarItem.tsx`) and a **block accent bar** (since Phase 12 both in `CalendarItem.tsx`), each spanning the full rendered height of the item + its children. Done/past lines dim to gray. Color comes from the parent block's `blockColor` or the division color.
   - Holding area collapse.
 - **6c — Time-of-day indicators** ✅
   - Each division carries a start/end window. The **current** division highlights and shows the live clock time on its label; **past** divisions get a diagonal stripe background (`past-stripes` + `past-division` class). The current **block** and current **item** also highlight (background tint) when `now` falls inside their `startTime`–`endTime`.
@@ -63,7 +63,7 @@ Restore the vertical time dimension that makes this feel like a calendar, not ju
 The duration line shipped as a **content-height** bar (height = item + children), not a **time-proportional** one. Still unbuilt:
 
 - **Duration-proportional height floor.** A long item (`startTime`→`endTime` > ~1 hr) should occupy a minimum of ~two rows of height even with no children, so that duration reads as vertical space ("an item that takes two hours should take more space than a 15-minute one"). Today height is driven only by content + children. *Intended resolution (unchanged): duration contributes a minimum floor, never a fixed pixel-per-minute grid — this preserves the bullet-list feel rather than reverting to a fixed-height time grid.*
-- **Stacked lines for same-`startTime` items.** When several items share a `startTime`, their lines should fan left-to-right with visible spacing instead of overlapping. The `offsetIndex` / `LINE_STRIDE` scaffolding (and end-of-line start/end labels, and a resize handle) lives in `DurationLine.tsx`, but **that component is not currently rendered** — the bar is drawn inline in `CalendarItem`/`BlockItem`. Wiring this up (or deleting the dead scaffolding) is the open work.
+- **Stacked lines for same-`startTime` items.** When several items share a `startTime`, their lines should fan left-to-right with visible spacing instead of overlapping. The `offsetIndex` / `LINE_STRIDE` scaffolding (and end-of-line start/end labels, and a resize handle) lives in `DurationLine.tsx`, but **that component is not currently rendered** — the bar is drawn inline in `CalendarItem`. Wiring this up (or deleting the dead scaffolding) is the open work.
 - See also Future #10 (Phase 6b — left-column cleanup), #20 (fuzzy end times), and #21 (prep/recovery time).
 
 ---
@@ -347,25 +347,26 @@ Make category pills legible for **any** color (the original tint-bg + colored-te
 for near-black/near-white) and turn the Settings color box into a true WYSIWYG preview.
 
 ### Decisions
-- **Solid pill + luminance-picked text.** Replaced the `divisionBg(color)` tint + colored-text pill
-  with a **solid `color` background** and black/white text chosen by WCAG relative luminance
-  (`contrastText`, threshold 0.179) — general contrast that handles black→white / white→black as
-  natural cases rather than special-casing extremes. A faint inset hairline (text color @ ~20%) keeps
-  near-white pills visible on light surfaces and near-black on dark. One helper `categoryPillStyle(color)`
-  drives both the item pill and the Settings swatch, so they can't drift.
+- **Soft, theme-aware fill (`categoryPillStyle`).** Replaced the original `divisionBg` tint +
+  colored-text pill (which was illegible for near-black/near-white) with a **soft fill** — the color
+  mixed ~30% into `--bg-surface` — and the theme ink (`--text-1`) for text, which stays legible on the
+  soft fill for any color, black/white included. (Briefly shipped a fully-solid + black/white
+  luminance-text version first; the user preferred the lighter fill, so `contrastText` was dropped.)
+  A 1px inset hairline = the color pushed 30% toward the ink, so a near-white pill on a light surface
+  (or near-black on dark) keeps a visible edge. All CSS `color-mix` + theme vars → adapts across
+  default/dark/soft with no JS color math. One helper drives both item pill and Settings swatch.
 - **Settings color box → live preview.** The category color "swatch" now *is* the pill (showing the
   shortcode); a transparent `<input type="color">` overlays it so clicking still opens the native picker.
   Divisions keep their plain swatch (no shortcode).
 
 ### Implementation
-- `utils.ts` — `contrastText(hex)` + `categoryPillStyle(color)`.
+- `utils.ts` — `categoryPillStyle(color)` (CSS `color-mix` over `--bg-surface` / `--text-1`).
 - `CategoryText.tsx` — use `categoryPillStyle` (dropped `divisionBg`).
 - `SettingsPanel.tsx` — category rows render the preview pill + transparent color input overlay.
 
 ### Verification
-1. `npm run test:run` (280 passing) + `npm run build` — green. New `utils.test.ts`: `contrastText`
-   (black→white, white→black, light/dark colors, `#`-less input) and `categoryPillStyle` (solid bg +
-   contrast text + hairline).
+1. `npm run test:run` (275 passing) + `npm run build` — green. `utils.test.ts` asserts the
+   `categoryPillStyle` formula (fill / ink text / color hairline).
 2. Browser-verified with the user's real category set (incl. black `IGS`, white `IG1`): all pills legible
    on items **and** in the Settings preview, in both Default and Dark themes; clicking a swatch opens the picker.
 
@@ -373,7 +374,7 @@ Phase 11-C complete — see TESTING.md UC-24.
 
 ---
 
-## Phase 12 — Block Parity & Renderer Unification *(in progress)*
+## Phase 12 — Block Parity & Renderer Unification *(complete)*
 
 ### Goal
 Bring `block` to full behavioral parity with `task`/`note`, then collapse the two leaf
@@ -399,22 +400,29 @@ whose bullet is a full-height accent line."
 - Deliberately *kept* different (for now): Enter adds a child (not a sibling); no Enter-at-start
   insert-above; no Backspace-merge.
 
-### Planned — renderer merge (`ItemRow` + `BlockItem` → one renderer)
-- Extract shared inline-editing into a `useInlineItemEditing` hook (`inputRef`, `commitEdit`,
+### Shipped — renderer merge (`ItemRow` + `BlockItem` → one renderer, 2026-06-10)
+- Extracted shared inline-editing into a `useInlineItemEditing` hook (`inputRef`, `commitEdit`,
   `handleKeyDown`, the `onChange` prefix pipeline: autocapitalize → `stripPrefix` → priority →
-  time). This is the main **drift source** — the parity-work merge conflicts (autocapitalize
+  time). This was the main **drift source** — the parity-work merge conflicts (autocapitalize
   rework, `onNavigateBack` rename, the `markDoing` line) all came from editing this logic in two
   files at once.
-- `CalendarItem` renders children for **all** types (blocks stop rendering their own
-  `SortableContext`/child loop). The full-height accent line lives in `CalendarItem`'s wrapper for
-  blocks (it naturally spans header + children subtree).
-- **Eliminate block chrome:** remove `PAST_STRIPES` overlay, current-time band, and the bg tint.
-  Keep the full-height accent line and make the **whole line** the bullet click target (it sits
+- `CalendarItem` renders children for **all** types (blocks stopped rendering their own
+  `SortableContext`/child loop; the in-block `SplitDropZone` reorder slot moved with it). The
+  full-height accent line lives in `CalendarItem`'s wrapper for blocks (it naturally spans
+  header + children subtree), as do the `block-${id}` droppable and the `data-blockid` marker.
+- **Eliminated block chrome:** removed `PAST_STRIPES` overlay, current-time band, and the bg tint.
+  Kept the full-height accent line and made the **whole line** the bullet click target (it sits
   left of every descendant's bullet/icons, so no overlap — holds even when blocks nest).
+- **`BlockItem.tsx` is deleted.** The block header renders through `ItemRow` behind the residual
+  branches below (spacer bullet, uppercase/colored title, `isPast` dimming, default-task
+  add-child); `BlockItem.test.tsx` became `CalendarItem.test.tsx` (same coverage + unified
+  children-path and nested-block render tests).
+- Side effects of unification: blocks now indent with `depth` (nested blocks render correctly —
+  the Phase 13 enabler), and a block's children in the **Inbox** now propagate `area='holding'`
+  (the old `BlockItem` child loop dropped it, so nested Inbox items showed day-area menu actions).
 - Other resolved differences: Enter→child stays a `type==='block'` branch (accepted);
-  Backspace-merge becomes a shared, **type-aware merge rule** (groundwork for disallowing e.g.
-  note↔task merges); Enter-at-start (`createBefore`) is added to blocks but inserts a **default
-  `task`** above.
+  Enter-at-start (`createBefore`) inserts a **default `task`** above a block. Backspace-merge as
+  a shared, **type-aware merge rule** (e.g. disallowing note↔task merges) remains future work.
 
 ### Decisions (resolved)
 - **Block title look — keep distinct.** Uppercase/bold/colored block header stays (residual branch
@@ -434,12 +442,27 @@ whose bullet is a full-height accent line."
 
 ### Sequencing
 1. ✅ Remove the window-conflict (⚠) feature — strips a branch from all three files first.
-2. Extract `useInlineItemEditing`; adopt in both renderers (no behavior change).
-3. Strip block chrome + make the full-height accent line the bullet target.
-4. Collapse `BlockItem` into the `ItemRow`/`CalendarItem` path behind the residual branches above.
+2. ✅ Extract `useInlineItemEditing`; adopt in both renderers (no behavior change).
+3. ✅ Strip block chrome + make the full-height accent line the bullet target.
+4. ✅ Collapse `BlockItem` into the `ItemRow`/`CalendarItem` path behind the residual branches above.
 
-### Verification
-TBD as stages land.
+### Verification (E2E, renderer merge)
+- [ ] A block renders as before: uppercase colored title, priority badge, right-edge time range,
+      full-height accent line left of its children's bullets, bottom spacing, no bg tint.
+- [ ] Accent line interactions: left-click toggles done (line dims, title struck), right-click
+      toggles `doing` (white dot at header height), middle-click toggles `cancelled` (white ✕),
+      select mode toggles selection (indigo line + outline around header **and** children).
+- [ ] Block past-dimming: a block whose end time has passed dims its line, title, and time.
+- [ ] Block header editing: click title to edit (colored underline), Enter creates a first/last
+      child task, Enter-at-start inserts a task above, Backspace on an empty title deletes,
+      type/time prefixes work, `[x]`/`[.]`/`[ ]` are **not** state-marked.
+- [ ] Children: tasks/notes inside a block keep the block's color, indent, reorder drop slots
+      while dragging, and collapse/expand via the header chevron.
+- [ ] A block nested inside a block renders with its own accent line, indented one level.
+- [ ] A block in the Inbox renders with its menu column + time cluster; its children's ⋯ menus
+      show Inbox actions (Move to Today).
+- [ ] Tasks/notes are unchanged: checkbox/dash bullets, duration lines, current-item band,
+      selection highlight, Inbox gutter-less layout.
 
 ---
 
@@ -621,6 +644,8 @@ Items in this section are ideas noted during development — not yet planned for
 6. **The Holding Phase.** Multiple holding areas, all draggable to and from the day. Button to fully collapse a holding area.
 
 7. **Rethink SplitDropZone.** Another dedicated drag-and-drop phase to replace/unify `SplitDropZone` with our own coherent design language around drop targets.
+
+8. **Combine the Times and Re-schedule controls.** The row's right edge now has both a time cluster (clock button / time range) and a Re-schedule quick-action button (calendar icon, opens `RescheduleModal`). These could merge into a single control covering both "when today" (time) and "which day / band" (re-schedule) — one affordance instead of two.
 
 8. **Better interface to edit item's start/end dates.** Current `TimeField` is functional but could be improved — scope in a dedicated editing phase.
 

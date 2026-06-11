@@ -1,10 +1,17 @@
-import { useRef, useEffect } from 'react'
+import { useRef, useEffect, useState, useLayoutEffect } from 'react'
+import type { RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import type { CalendarItem, ItemState, ItemType } from '../types'
+import { todayISO } from '../utils'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 
 interface Props {
   item: CalendarItem
   area: 'day' | 'holding'
+  // The trigger element the menu hangs off. The menu is portaled to <body> and
+  // positioned against this rect, so it escapes any ancestor stacking context
+  // (e.g. the soft theme's filtered .past-division, which would otherwise clip it).
+  anchorRef: RefObject<HTMLElement | null>
   onClose: () => void
   onReschedule: () => void
 }
@@ -16,17 +23,13 @@ const TYPE_OPTIONS: { type: ItemType; bullet: string; label: string }[] = [
 ]
 
 const STATE_OPTIONS: { state: ItemState; bullet: string; label: string }[] = [
-  { state: 'todo',  bullet: '○', label: 'Todo'  },
-  { state: 'doing', bullet: '◑', label: 'Doing' },
-  { state: 'done',  bullet: '✓', label: 'Done'  },
+  { state: 'todo',      bullet: '○', label: 'Todo'      },
+  { state: 'doing',     bullet: '◑', label: 'Doing'     },
+  { state: 'done',      bullet: '✓', label: 'Done'      },
+  { state: 'cancelled', bullet: '✕', label: 'Cancelled' },
 ]
 
-function todayISO(): string {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
-export default function ItemMenu({ item, area, onClose, onReschedule }: Props) {
+export default function ItemMenu({ item, area, anchorRef, onClose, onReschedule }: Props) {
   const {
     onSetItemState, onConvertType, onMoveToHolding, onReschedule: onRescheduleTo, onDeleteItem,
     selectedItemIds, onToggleSelected, onMoveSelectedToHolding, onMoveSelectedToToday,
@@ -38,20 +41,48 @@ export default function ItemMenu({ item, area, onClose, onReschedule }: Props) {
   const menuRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
+  // Hidden until measured so the open-up flip can't flash in the wrong place.
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
+
+  useLayoutEffect(() => {
+    const anchor = anchorRef.current
+    const menu = menuRef.current
+    if (!anchor || !menu) return
+    const a = anchor.getBoundingClientRect()
+    const gap = 4
+    const h = menu.offsetHeight
+    // Open downward from the anchor's left edge. Only flip above when there isn't
+    // room below AND there is room above — otherwise downward is the safer default.
+    const roomBelow = window.innerHeight - a.bottom
+    const flipUp = roomBelow < h + gap && a.top > h + gap
+    setPos({ left: a.left, top: flipUp ? a.top - gap - h : a.bottom + gap })
+  }, [anchorRef])
 
   useEffect(() => {
     function handleMouseDown(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) onCloseRef.current()
+      const t = e.target as Node
+      if (menuRef.current?.contains(t)) return
+      // Clicks on the trigger are handled by its own toggle — don't double-fire.
+      if (anchorRef.current?.contains(t)) return
+      onCloseRef.current()
     }
+    // The menu is fixed-positioned, so any scroll would strand it — close instead.
+    function handleScroll() { onCloseRef.current() }
     document.addEventListener('mousedown', handleMouseDown)
-    return () => document.removeEventListener('mousedown', handleMouseDown)
-  }, [])
+    window.addEventListener('scroll', handleScroll, true)
+    window.addEventListener('resize', handleScroll)
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown)
+      window.removeEventListener('scroll', handleScroll, true)
+      window.removeEventListener('resize', handleScroll)
+    }
+  }, [anchorRef])
 
-  return (
+  return createPortal(
     <div
       ref={menuRef}
-      className="absolute left-0 top-full mt-1 z-50 bg-white rounded-lg shadow-lg border border-slate-200 py-1"
-      style={{ minWidth: 168 }}
+      className="fixed z-50 bg-white rounded-lg shadow-lg border border-slate-200 py-1"
+      style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, minWidth: 230, visibility: pos ? 'visible' : 'hidden' }}
       onPointerDown={e => e.stopPropagation()}
     >
       {/* Type picker */}
@@ -77,7 +108,7 @@ export default function ItemMenu({ item, area, onClose, onReschedule }: Props) {
           <button
             key={state}
             onClick={() => { onSetItemState(item.id, state); onClose() }}
-            className={`flex-1 flex items-center justify-center gap-1 py-0.5 rounded text-xs transition-colors
+            className={`flex-1 flex items-center justify-center gap-1 py-0.5 rounded text-xs whitespace-nowrap transition-colors
               ${item.state === state
                 ? 'bg-slate-100 text-slate-700 font-medium'
                 : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'}`}
@@ -129,6 +160,7 @@ export default function ItemMenu({ item, area, onClose, onReschedule }: Props) {
       >
         Delete
       </button>
-    </div>
+    </div>,
+    document.body,
   )
 }
