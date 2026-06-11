@@ -4,6 +4,7 @@ import type { CalendarItem } from '../types'
 import { PAST_STRIPES, formatTime, minutesToTime, divisionBg, type DivisionConfig } from '../utils'
 import CalendarItemComponent from './CalendarItem'
 import AddItemRow from './AddItemRow'
+import DivisionTimeField from './DivisionTimeField'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 
 interface Props {
@@ -13,7 +14,7 @@ interface Props {
 }
 
 export default function Division({ config, items, todayMinutes }: Props) {
-  const { activeDragId, onAddItemToDivision, onFocusItem } = useItemCallbacks()
+  const { activeDragId, onAddItemToDivision, onFocusItem, onSetDivisionWindow } = useItemCallbacks()
   const isDragActive = activeDragId !== null
 
   const { isOver, setNodeRef } = useDroppable({
@@ -54,6 +55,11 @@ export default function Division({ config, items, todayMinutes }: Props) {
             {formatTime(minutesToTime(todayMinutes % 1440))}
           </span>
         )}
+        <DivisionTimeField
+          startMinutes={config.startMinutes}
+          endMinutes={config.endMinutes}
+          onCommit={(start, end) => onSetDivisionWindow(config.id, start, end)}
+        />
       </div>
 
       {items.length > 0 && (

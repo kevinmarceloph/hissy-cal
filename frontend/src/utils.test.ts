@@ -24,6 +24,8 @@ import {
   collectExpanded,
   applyExpanded,
   DEFAULT_DIVISIONS,
+  effectiveDivisions,
+  formatDivisionMinutes,
   matchCategoryPrefix,
   categoryPillStyle,
   type CategoryConfig,
@@ -606,5 +608,40 @@ describe('readDayStartHour', () => {
     localStorage.setItem('hissycal-prefs-v1', JSON.stringify({ dayStartHour: 23 }))
     // 22:00 with a 23:00 day start → still "yesterday" regardless of the real clock.
     expect(todayISO(readDayStartHour(), new Date(2026, 5, 12, 22, 0))).toBe('2026-06-11')
+  })
+})
+
+// ── Per-day division config (Phase 14) ────────────────────────────────────────
+
+describe('effectiveDivisions', () => {
+  const snapshot = [{ id: 's', name: 'Snap', color: '#000', startMinutes: 0, endMinutes: 1440 }]
+
+  it('returns the day snapshot when present', () => {
+    expect(effectiveDivisions({ items: [], divisions: snapshot }, DEFAULT_DIVISIONS)).toBe(snapshot)
+  })
+
+  it('falls back to the settings template for a tracking day', () => {
+    expect(effectiveDivisions({ items: [] }, DEFAULT_DIVISIONS)).toBe(DEFAULT_DIVISIONS)
+  })
+
+  it('falls back for a day with no DayData at all', () => {
+    expect(effectiveDivisions(undefined, DEFAULT_DIVISIONS)).toBe(DEFAULT_DIVISIONS)
+  })
+})
+
+describe('formatDivisionMinutes', () => {
+  it('formats in-day boundaries compactly', () => {
+    expect(formatDivisionMinutes(360)).toBe('6am')
+    expect(formatDivisionMinutes(750)).toBe('12:30pm')
+    expect(formatDivisionMinutes(0)).toBe('12am')
+  })
+
+  it('shows 1440 as next midnight (12am), not 24:00', () => {
+    expect(formatDivisionMinutes(1440)).toBe('12am')
+  })
+
+  it('uses the raw extended notation past midnight', () => {
+    expect(formatDivisionMinutes(1500)).toBe('25:00')
+    expect(formatDivisionMinutes(1800)).toBe('30:00')
   })
 })

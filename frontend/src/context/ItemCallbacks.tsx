@@ -1,6 +1,6 @@
 import type React from 'react'
 import { createContext, useContext } from 'react'
-import type { Division, ItemState, ItemType, Priority } from '../types'
+import type { Division, DivisionConfig, ItemState, ItemType, Priority } from '../types'
 import type { CategoryConfig } from '../utils'
 
 export interface ItemCallbacksContextValue {
@@ -34,6 +34,11 @@ export interface ItemCallbacksContextValue {
   flatDayOrder: string[]
   flatHoldingOrder: string[]
   categories: CategoryConfig[]
+  // Phase 14: per-day division config — resolves a date's effective list (its own
+  // snapshot when customized, else the settings template).
+  divisionsForDate: (date: string) => DivisionConfig[]
+  // Edit one division's window on the selected day (copy-on-write snapshot).
+  onSetDivisionWindow: (divisionId: string, startMinutes: number, endMinutes: number) => void
   // Phase 10: multi-select. Mode is active iff selectedItemIds is non-empty.
   selectedItemIds: Set<string>
   onToggleSelected: (id: string) => void

@@ -1,5 +1,5 @@
 import type React from 'react'
-import type { AppState, CalendarItem, DayData, ItemType, Priority } from './types'
+import type { AppState, CalendarItem, DayData, DivisionConfig, ItemType, Priority } from './types'
 
 const VALID_ITEM_TYPES: ItemType[] = ['task', 'note', 'block']
 
@@ -53,12 +53,16 @@ export const PAST_STRIPES: React.CSSProperties = {
   backgroundAttachment: 'fixed',
 }
 
-export interface DivisionConfig {
-  id: string
-  name: string
-  color: string         // accent hex; band background is derived from it at render time
-  startMinutes: number  // inclusive
-  endMinutes: number    // exclusive
+// DivisionConfig lives in types.ts (DayData embeds per-day snapshots); re-exported here
+// so existing `from './utils'` imports keep working.
+export type { DivisionConfig } from './types'
+
+// Resolve the division list for a day: its own snapshot if it has one, else the
+// settings template. Every divisions consumer goes through this.
+export function effectiveDivisions(
+  day: DayData | undefined, settingsDivisions: DivisionConfig[],
+): DivisionConfig[] {
+  return day?.divisions ?? settingsDivisions
 }
 
 // Default division set. User config (in the prefs store) overrides this; it is also
@@ -300,6 +304,15 @@ export function formatTimeCompact(hhmm: string): string {
   const suffix = h < 12 ? 'am' : 'pm'
   const displayH = h % 12 === 0 ? 12 : h % 12
   return m === 0 ? `${displayH}${suffix}` : `${displayH}:${String(m).padStart(2, '0')}${suffix}`
+}
+
+// Display form for a division window boundary: compact am/pm within the day, raw
+// HH:MM for extended past-midnight hours (the `25:00` notation, matching Settings).
+// 1440 exactly is the next midnight — show it as 12am, not "24:00".
+export function formatDivisionMinutes(m: number): string {
+  if (m > 1440) return minutesToTime(m)
+  if (m === 1440) return '12am'
+  return formatTimeCompact(minutesToTime(m))
 }
 
 const _T = '(?:(?:1[3-9]|2[0-3])(?::\\d{2})?|\\d{1,2}(?::\\d{2})?\\s*[ap]\\.?m\\.?)'
