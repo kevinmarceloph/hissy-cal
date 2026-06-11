@@ -4,6 +4,7 @@ import ItemRow from './ItemRow'
 import type { CalendarItem } from '../types'
 import { ItemCallbacksContext, type ItemCallbacksContextValue } from '../context/ItemCallbacks'
 import { formatTimeCompact, todayISO, type CategoryConfig } from '../utils'
+import { BULLET_SIZE } from './DurationLine'
 
 const item: CalendarItem = {
   id: 'x', type: 'task', text: 'Hello', children: [], state: 'todo', priority: 0, expanded: false,
@@ -465,5 +466,15 @@ describe('ItemRow category pill', () => {
     renderWithCats({ text: 'HC ship it', editing: true })
     expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('HC ship it')
     expect(screen.queryByTitle('HissyCal')).not.toBeInTheDocument()
+  })
+})
+
+describe('checkbox tap target', () => {
+  it('renders the task checkbox at BULLET_SIZE, large enough to tap (≥16px)', () => {
+    setup()
+    const box = screen.getByTitle('Toggle done (right-click: in progress, middle-click: cancelled)')
+    expect(BULLET_SIZE).toBeGreaterThanOrEqual(16)
+    expect(box.style.width).toBe(`${BULLET_SIZE}px`)
+    expect(box.style.height).toBe(`${BULLET_SIZE}px`)
   })
 })

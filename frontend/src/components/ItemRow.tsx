@@ -214,7 +214,7 @@ export default function ItemRow({
               onContextMenu={e => { if (selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
               onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleCancelled() }}
               className="select-none cursor-pointer transition-opacity hover:opacity-60"
-              style={{ fontSize: 13, lineHeight: 1, width: BULLET_SIZE, textAlign: 'center', display: 'block', opacity: (isDone || isCancelled) ? 0.4 : 1, color: isSelected ? '#6366f1' : '#94a3b8' }}
+              style={{ fontSize: 15, lineHeight: 1, width: BULLET_SIZE, textAlign: 'center', display: 'block', opacity: (isDone || isCancelled) ? 0.4 : 1, color: isSelected ? '#6366f1' : '#94a3b8' }}
               title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : isCancelled ? 'Cancelled — middle-click to clear' : 'Toggle done (right-click: in progress, middle-click: cancelled)'}
             >{isCancelled ? '✕' : isDoing && !isDone ? '•' : '–'}</span>
           ) : (
@@ -235,15 +235,15 @@ export default function ItemRow({
               title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : isCancelled ? 'Cancelled — middle-click to clear' : 'Toggle done (right-click: in progress, middle-click: cancelled)'}
             >
               {(isDone || isSelected) ? (
-                <svg width="8" height="6" viewBox="0 0 8 6" fill="none">
+                <svg width="10" height="7.5" viewBox="0 0 8 6" fill="none">
                   <path d="M1 3L3 5L7 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>
               ) : isCancelled ? (
-                <svg width="7" height="7" viewBox="0 0 8 8" fill="none">
+                <svg width="9" height="9" viewBox="0 0 8 8" fill="none">
                   <path d="M1.5 1.5L6.5 6.5M6.5 1.5L1.5 6.5" stroke="#94a3b8" strokeWidth="1.5" strokeLinecap="round"/>
                 </svg>
               ) : isDoing ? (
-                <span style={{ width: 4, height: 4, borderRadius: '50%', backgroundColor: lineColor, display: 'block' }} />
+                <span style={{ width: 5, height: 5, borderRadius: '50%', backgroundColor: lineColor, display: 'block' }} />
               ) : null}
             </button>
           )}
