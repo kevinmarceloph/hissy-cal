@@ -11,7 +11,7 @@ const item: CalendarItem = {
 }
 
 // Minimal context: spies for what these tests assert, stubs for the rest.
-function setup(opts: { selected?: string[]; focusedId?: string | null; editing?: boolean; text?: string; state?: CalendarItem['state']; type?: CalendarItem['type']; isLocked?: boolean; showLink?: boolean } = {}) {
+function setup(opts: { selected?: string[]; focusedId?: string | null; editing?: boolean; text?: string; state?: CalendarItem['state']; type?: CalendarItem['type']; isLocked?: boolean } = {}) {
   const renderItem: CalendarItem = { ...item, state: opts.state ?? item.state, text: opts.text ?? item.text, type: opts.type ?? item.type }
   const onToggleDone = vi.fn()
   const onSetItemState = vi.fn()
@@ -44,7 +44,6 @@ function setup(opts: { selected?: string[]; focusedId?: string | null; editing?:
         isEditing={opts.editing ?? false}
         onEditingChange={onEditingChange}
         isLocked={opts.isLocked ?? false}
-        showLink={opts.showLink ?? false}
       />
     </ItemCallbacksContext.Provider>,
   )
@@ -74,13 +73,8 @@ describe('ItemRow bullet in multi-select mode', () => {
 })
 
 describe('ItemRow linked / locked (Phase 15)', () => {
-  it('shows the chain glyph when linked to an elder', () => {
-    setup({ showLink: true })
-    expect(screen.getByTitle('Linked — locked until the item above is done or cancelled')).toBeTruthy()
-  })
-
-  it('keeps the checkbox clickable while locked', () => {
-    const { onToggleDone } = setup({ isLocked: true, showLink: true })
+  it('keeps the checkbox clickable while locked (dim is opacity, not pointer-events)', () => {
+    const { onToggleDone } = setup({ isLocked: true })
     fireEvent.click(screen.getByTitle('Toggle done (right-click: in progress, middle-click: cancelled)'))
     expect(onToggleDone).toHaveBeenCalledWith('x')
   })

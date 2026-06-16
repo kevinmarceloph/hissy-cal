@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import type { AppState, CalendarItem, Division, DivisionConfig, DayData, ItemType, ItemState, DayTemplate } from './types'
-import { cloneItemsWithNewIds, effectiveDivisions, newId, stripViewState, collectExpanded, applyExpanded, todayISO, chainIds, prevSiblingId } from './utils'
+import { cloneItemsWithNewIds, effectiveDivisions, newId, stripViewState, collectExpanded, applyExpanded, todayISO, chainIds, prevSiblingId, resolveSiblings, isTerminalState } from './utils'
 import { sampleData } from './sampleData'
 import type { useSettings } from './hooks/useSettings'
 import { isBackendEnabled, fetchState, saveState, SaveConflictError, type SyncDocument } from './api/state'
@@ -485,15 +485,31 @@ export function useCalendarStore(settings: Settings) {
 
   // ── State & display ─────────────────────────────────────────────────────────
 
+  // Completing/cancelling an elder *severs* its link to the immediate younger (the dependency is
+  // met — the younger is freed for good, not merely un-greyed). A no-op when the younger isn't linked.
+  function severLinkToYounger(s: AppState, itemId: string): AppState {
+    const day = s.days[s.selectedDate]
+    const group = resolveSiblings(day?.items ?? [], s.holdingItems, effectiveDivisions(day, divisionsRef.current), itemId)
+    const younger = group?.siblings[group.index + 1]
+    if (!younger?.linked) return s
+    return updateAnywhere(s, younger.id, it => ({ ...it, linked: undefined }))
+  }
+
   const toggleDone = useCallback((itemId: string) => {
-    setState(s => updateAnywhere(s, itemId, item => ({
-      ...item,
-      state: item.state === 'done' ? 'todo' : 'done',
-    })))
+    setState(s => {
+      const day = s.days[s.selectedDate]
+      const group = resolveSiblings(day?.items ?? [], s.holdingItems, effectiveDivisions(day, divisionsRef.current), itemId)
+      const becomingDone = !!group && group.siblings[group.index].state !== 'done'
+      const s2 = updateAnywhere(s, itemId, item => ({ ...item, state: item.state === 'done' ? 'todo' : 'done' }))
+      return becomingDone ? severLinkToYounger(s2, itemId) : s2
+    })
   }, [])
 
   const setItemState = useCallback((itemId: string, state: ItemState) => {
-    setState(s => updateAnywhere(s, itemId, item => ({ ...item, state })))
+    setState(s => {
+      const s2 = updateAnywhere(s, itemId, item => ({ ...item, state }))
+      return isTerminalState(state) ? severLinkToYounger(s2, itemId) : s2
+    })
   }, [])
 
   // Phase 15: link an item to the sibling above it (`+ `) or unlink it (`0+ `). Lock state

@@ -193,6 +193,28 @@ export default function CalendarItemComponent({
           />
         ) : null}
 
+        {/* Linked indicator (Phase 15): a connector between this bullet and the elder's bullet
+            above it, with a small link glyph centered in the gap. Sits in the bullet column and
+            reaches up across the row boundary (top:0 = the boundary between the two rows). */}
+        {showLink && (
+          <>
+            <div
+              className="absolute pointer-events-none rounded-full"
+              style={{ left: bulletCenterX - 1, top: -16, height: 32, width: 2, backgroundColor: '#94a3b8' }}
+            />
+            <div
+              className="absolute pointer-events-none flex items-center justify-center"
+              style={{ left: bulletCenterX - 6, top: -6, width: 12, height: 12, borderRadius: '50%', backgroundColor: 'var(--bg-surface, #fff)', color: '#94a3b8' }}
+              title="Linked to the item above"
+            >
+              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 13a4 4 0 0 0 5.66 0l2.5-2.5a4 4 0 0 0-5.66-5.66l-1.3 1.3" />
+                <path d="M15 11a4 4 0 0 0-5.66 0l-2.5 2.5a4 4 0 0 0 5.66 5.66l1.3-1.3" />
+              </svg>
+            </div>
+          </>
+        )}
+
         <ItemRow
           item={item}
           lineColor={accent}
@@ -208,7 +230,6 @@ export default function CalendarItemComponent({
           showTimeGutter={effectiveShowTimeGutter}
           isCurrent={isCurrentItem}
           isLocked={isLocked}
-          showLink={showLink}
         />
 
         {/* Children — sortable within their parent */}

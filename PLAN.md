@@ -744,6 +744,34 @@ so create/indent/dedent/keyboard-move/bulk-move never silently split a chain or 
 
 ---
 
+## Phase 15.2 — Sever-on-complete + connector indicator *(shipped)*
+
+Two refinements to the linked-items UX:
+
+- **Completing/cancelling an elder severs the link** to its immediate younger (instead of merely
+  un-greying it). `toggleDone` / `setItemState`, on a transition to a terminal state, clear `linked` on
+  the next sibling (`severLinkToYounger`, using `resolveSiblings`). The younger is freed for good —
+  re-opening the elder does not re-lock; a mid-chain completion makes the freed younger the new head of
+  the remainder. The render lock stays derived; this only adds the mutation.
+- **The linked indicator is now a connector between the two checkboxes** (a vertical line in the bullet
+  column with a small link glyph centered in the gap), replacing the chain icon in the row's icon slot.
+  Drawn in `CalendarItem` at `top: -16, height: 32` (bridges the 48px row pitch); `ItemRow` no longer
+  takes `showLink`.
+
+### Verification *(done 2026-06-16)*
+1. ✅ `npm run build` + `npm run test:run` — **354 passing** (new store tests: `toggleDone` severs the
+   younger; `setItemState cancelled` severs while `doing`/`todo` don't; re-opening doesn't re-link).
+2. ✅ Browser-verified live: a 4-item chain shows connector lines + centered link glyphs between
+   checkboxes; completing the head severs its link (line gone, younger un-greyed and freed) while the
+   rest of the chain stays locked; no console errors.
+
+### Deferred
+- The connector assumes the elder is the directly-adjacent row; if the elder has *expanded children*
+  between it and the younger, the line points up into the subtree rather than the elder's checkbox.
+  Uncommon (chains are usually leaf siblings); revisit with the Phase 13 DND/line work.
+
+---
+
 ## Long-term Product Milestones
 
 | Milestone | Summary |

@@ -107,26 +107,33 @@ A **category** is a user-defined prefix tag: a `shortcode` (e.g. `HC`), a `name`
 ### Linked Items (sibling locks / chains) — Phase 15
 
 A **linked** item (`linked: true`) depends on the sibling directly above it — its **elder**. It stays
-**locked** (greyed, with a small chain glyph left of its bullet) until the elder reaches a terminal
-state (`done` or `cancelled`), at which point it un-greys but **stays linked** (re-completing or
-re-opening the elder re-locks it). This expresses "do B only after A" *without nesting* B under A — B
-remains a sibling.
+**locked** (greyed) until the elder reaches a terminal state (`done` or `cancelled`) — at which point
+completing/cancelling the elder **severs the link**, freeing the younger for good (it is no longer
+linked; re-opening the elder does **not** re-lock it). This expresses "do B only after A" *without
+nesting* B under A — B remains a sibling.
 
+- **Indicator — a connector between checkboxes.** A linked item draws a vertical connector in the
+  bullet column joining its checkbox to the elder's, with a small link glyph centered in the gap
+  (`CalendarItem`, positioned `top: -16, height: 32` to bridge the 48px row pitch). Severing the link
+  removes the connector.
 - **Adjacency model.** `linked` means "linked to my previous *visual* sibling." A **chain** is a
   maximal contiguous run of linked siblings; each link depends only on its **own** immediate elder, so
-  completing/cancelling a mid-chain item unlocks just the item below it. *Visual sibling* = previous
-  item in the same render group: same division for top-level day items, `parent.children` for nested
-  items, and `holdingItems`/`parent.children` in the Inbox. (`chainIds` / `findChain` in `utils.ts`.)
-- **Lock is purely derived.** Each render site passes a child its elder's state (`elderState` prop on
-  `CalendarItem`); `isLocked = linked && elder exists && !isTerminalState(elder)`. No completion state
-  is stored or migrated — there is no store logic in the lock itself, only the `linked` flag.
+  completing/cancelling a mid-chain item severs the link to just the item below it (which becomes the
+  new head of the remainder). *Visual sibling* = previous item in the same render group: same division
+  for top-level day items, `parent.children` for nested items, and `holdingItems`/`parent.children` in
+  the Inbox. (`chainIds` / `findChain` / `resolveSiblings` in `utils.ts`.)
+- **Lock is derived; severance is a mutation.** The *lock* is derived at render — each site passes a
+  child its elder's state (`elderState` prop), `isLocked = linked && elder exists &&
+  !isTerminalState(elder)`. The *unlink-on-completion* is an explicit store mutation: `toggleDone` /
+  `setItemState`, on a transition to a terminal state, clear `linked` on the immediate younger sibling
+  (`severLinkToYounger`). No completion state is otherwise stored or migrated.
 - **Still interactive while locked.** Greying is a `0.5` opacity on the row content, which does **not**
-  block pointer events: the checkbox still takes left- / right- / middle-click. (You can complete a
-  locked item directly, which unlocks its own younger.)
+  block pointer events: the checkbox still takes left- / right- / middle-click. (Completing a locked
+  item directly severs *its own* younger's link.)
 - **Set / clear.** `+ ` at line start links to the elder; `0+ ` unlinks (explicit set/clear, mirroring
   the `! `…/`0! ` priority prefix — not a same-code toggle). Also a **Link to / Unlink from above**
   item-menu row. Store action: `setLinked(id, linked)`. Linking the first item in a group is a no-op
-  (no elder → never locked, no glyph).
+  (no elder → never locked, no connector).
 - **Chains drag as a unit.** Dragging any chain member relocates the whole chain: `App.handleDragEnd`
   moves the chain **head** through the normal drop rules, then re-attaches the tail behind it with
   `placeAfter` (functional `setState` composes the moves within one drop). Dropping a chain onto one of

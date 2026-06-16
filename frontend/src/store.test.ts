@@ -556,6 +556,33 @@ describe('Phase 15.1 — chain integrity', () => {
     expect(items.filter(i => i.division === 'morning').map(i => i.id)).toEqual(['a', 'b'])
     expect(items.find(i => i.id === 'b')!.linked).toBe(true)
   })
+
+  // Completing/cancelling an elder severs (not merely unlocks) the link to its immediate younger.
+  it('toggleDone on an elder unlinks the immediate younger; the rest of the chain is untouched', () => {
+    seedLocalStorage(chainDay())   // a, b(linked), c(linked)
+    const { result } = renderStore()
+    act(() => result.current.toggleDone('a'))
+    const items = result.current.state.days[TODAY].items
+    expect(items.find(i => i.id === 'b')!.linked).toBeFalsy()   // b freed
+    expect(items.find(i => i.id === 'c')!.linked).toBe(true)    // c still linked to b
+  })
+
+  it('setItemState cancelled severs; doing/todo do not', () => {
+    seedLocalStorage(chainDay())
+    const { result } = renderStore()
+    act(() => result.current.setItemState('b', 'doing'))
+    expect(result.current.state.days[TODAY].items.find(i => i.id === 'c')!.linked).toBe(true)
+    act(() => result.current.setItemState('b', 'cancelled'))
+    expect(result.current.state.days[TODAY].items.find(i => i.id === 'c')!.linked).toBeFalsy()
+  })
+
+  it('re-opening a completed elder does not re-link (severance is permanent)', () => {
+    seedLocalStorage(chainDay())
+    const { result } = renderStore()
+    act(() => result.current.toggleDone('a'))   // sever a→b
+    act(() => result.current.toggleDone('a'))   // back to todo
+    expect(result.current.state.days[TODAY].items.find(i => i.id === 'b')!.linked).toBeFalsy()
+  })
 })
 
 // ── nestItemInto ──────────────────────────────────────────────────────────────
