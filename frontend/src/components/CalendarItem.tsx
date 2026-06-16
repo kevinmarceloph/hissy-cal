@@ -2,13 +2,13 @@ import { Fragment } from 'react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import type { CalendarItem as CalendarItemType } from '../types'
+import type { CalendarItem as CalendarItemType, ItemState } from '../types'
 import { BULLET_SIZE, LINE_WIDTH, MENU_COL_WIDTH, ICON_AREA_W, ITEM_GAP, DEPTH_INDENT } from './DurationLine'
 import ItemRow from './ItemRow'
 import AddItemRow from './AddItemRow'
 import SplitDropZone from './SplitDropZone'
 import { useItemCallbacks } from '../context/ItemCallbacks'
-import { timeToMinutes } from '../utils'
+import { timeToMinutes, isTerminalState } from '../utils'
 interface Props {
   item: CalendarItemType
   containerColor?: string    // accent color inherited from parent block; default slate
@@ -18,6 +18,7 @@ interface Props {
   showTimeGutter?: boolean   // passed to ItemRow; false hides the w-14 time column
   todayMinutes?: number | null  // used for block past-dimming and the current-item band
   area?: 'day' | 'holding'  // propagated to children so nested holding items navigate correctly
+  elderState?: ItemState | null  // previous visual sibling's state; null if first in its group (Phase 15 lock)
 }
 
 export default function CalendarItemComponent({
@@ -29,6 +30,7 @@ export default function CalendarItemComponent({
   showTimeGutter,
   todayMinutes = null,
   area,
+  elderState = null,
 }: Props) {
   const itemArea: 'day' | 'holding' = area ?? (containerId === 'holding' ? 'holding' : 'day')
   const {
@@ -80,7 +82,11 @@ export default function CalendarItemComponent({
   // Block past-dimming: the whole block dims once its end time has passed.
   const blockEnd = item.endTime ? timeToMinutes(item.endTime) : null
   const isPast = isBlock && todayMinutes !== null && blockEnd !== null && blockEnd <= todayMinutes
-  const accentColor = isSelected ? '#6366f1' : (isPast || isDone || isCancelled) ? '#cbd5e1' : accent
+  // Phase 15: a linked item shows a chain glyph and stays locked (greyed) until its elder
+  // (previous visual sibling) is done/cancelled. Lock is purely derived from elderState.
+  const showLink = !!item.linked && elderState != null
+  const isLocked = showLink && !isTerminalState(elderState!)
+  const accentColor = isSelected ? '#6366f1' : (isPast || isDone || isCancelled || isLocked) ? '#cbd5e1' : accent
   const toggleDoing = () => onSetItemState(item.id, isDoing ? 'todo' : 'doing')
   const toggleCancelled = () => onSetItemState(item.id, isCancelled ? 'todo' : 'cancelled')
 
@@ -201,12 +207,14 @@ export default function CalendarItemComponent({
           depth={depth}
           showTimeGutter={effectiveShowTimeGutter}
           isCurrent={isCurrentItem}
+          isLocked={isLocked}
+          showLink={showLink}
         />
 
         {/* Children — sortable within their parent */}
         {item.expanded && item.children.length > 0 && (
           <SortableContext items={item.children.map(c => c.id)} strategy={verticalListSortingStrategy}>
-            {item.children.map(child => (
+            {item.children.map((child, i) => (
               <Fragment key={child.id}>
                 <CalendarItemComponent
                   item={child}
@@ -214,6 +222,7 @@ export default function CalendarItemComponent({
                   depth={depth + 1}
                   parentId={item.id}
                   area={itemArea}
+                  elderState={i > 0 ? item.children[i - 1].state : null}
                 />
                 {/* In-block reorder drop slot — part of the block's dedicated drop model
                     (Phase 13 folds it into the generic mechanism). */}

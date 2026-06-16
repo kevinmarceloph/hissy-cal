@@ -150,8 +150,13 @@ export default function DayView({ dayItems, divisions, dayStartHour, isToday, is
         </div>
         {unplacedItems.length > 0 && (
           <SortableContext items={unplacedItems.map(i => i.id)} strategy={verticalListSortingStrategy}>
-            {unplacedItems.map(item => (
-              <CalendarItemComponent key={item.id} item={item} containerId="anytime" />
+            {unplacedItems.map((item, i) => (
+              <CalendarItemComponent
+                key={item.id}
+                item={item}
+                containerId="anytime"
+                elderState={i > 0 ? unplacedItems[i - 1].state : null}
+              />
             ))}
           </SortableContext>
         )}

@@ -32,7 +32,7 @@ const STATE_OPTIONS: { state: ItemState; bullet: string; label: string }[] = [
 export default function ItemMenu({ item, area, anchorRef, onClose, onReschedule }: Props) {
   const {
     onSetItemState, onConvertType, onMoveToHolding, onReschedule: onRescheduleTo, onDeleteItem,
-    selectedItemIds, onToggleSelected, onMoveSelectedToHolding, onMoveSelectedToToday,
+    onSetLinked, selectedItemIds, onToggleSelected, onMoveSelectedToHolding, onMoveSelectedToToday,
   } = useItemCallbacks()
   // When this item is part of the selection, the move actions consume the whole selection.
   const inSelection = selectedItemIds.has(item.id)
@@ -118,6 +118,14 @@ export default function ItemMenu({ item, area, anchorRef, onClose, onReschedule 
           </button>
         ))}
       </div>
+      {/* Link to / unlink from the sibling above. A linked item stays greyed (locked) until
+          that elder is completed or cancelled. */}
+      <button
+        onClick={() => { onSetLinked(item.id, !item.linked); onClose() }}
+        className="w-full flex items-center px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
+      >
+        {item.linked ? 'Unlink from above' : 'Link to above'}
+      </button>
       {/* Select multiple — starts (or extends) the multi-select mode with this item.
           Blocks participate too: their accent line acts as the selection bullet. */}
       {!inSelection && (

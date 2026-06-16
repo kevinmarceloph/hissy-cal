@@ -143,6 +143,30 @@ function extractFromAnywhere(
   return [state, null]
 }
 
+// Insert `toInsert` immediately after the item with `anchorId`, wherever it lives in the
+// tree. Returns null when the anchor isn't found at this level or below.
+function insertAfterInTree(
+  items: CalendarItem[],
+  anchorId: string,
+  toInsert: CalendarItem,
+): CalendarItem[] | null {
+  const idx = items.findIndex(i => i.id === anchorId)
+  if (idx !== -1) {
+    const next = [...items]
+    next.splice(idx + 1, 0, toInsert)
+    return next
+  }
+  for (let k = 0; k < items.length; k++) {
+    const nc = insertAfterInTree(items[k].children, anchorId, toInsert)
+    if (nc) {
+      const next = [...items]
+      next[k] = { ...items[k], children: nc }
+      return next
+    }
+  }
+  return null
+}
+
 // ── Store hook ────────────────────────────────────────────────────────────────
 
 export function useCalendarStore(settings: Settings) {
@@ -433,6 +457,45 @@ export function useCalendarStore(settings: Settings) {
 
   const setItemState = useCallback((itemId: string, state: ItemState) => {
     setState(s => updateAnywhere(s, itemId, item => ({ ...item, state })))
+  }, [])
+
+  // Phase 15: link an item to the sibling above it (`+ `) or unlink it (`0+ `). Lock state
+  // is derived at render from the elder's state — this only flips the flag.
+  const setLinked = useCallback((itemId: string, linked: boolean) => {
+    setState(s => updateAnywhere(s, itemId, item => ({ ...item, linked })))
+  }, [])
+
+  // Move `movingId` to sit immediately after `anchorId`, inheriting the anchor's placement
+  // (top-level day item → its division; Inbox → cleared time/division; nested → its parent).
+  // Used by chain-drag to re-attach a chain's tail behind its head after the head's move.
+  const placeAfter = useCallback((movingId: string, anchorId: string) => {
+    if (movingId === anchorId) return
+    setState(s => {
+      const [s2, moving] = extractFromAnywhere(s, movingId)
+      if (!moving) return s
+      // Inbox top-level anchor → holding semantics (no startTime/division).
+      const hIdx = s2.holdingItems.findIndex(i => i.id === anchorId)
+      if (hIdx !== -1) {
+        const next = [...s2.holdingItems]
+        next.splice(hIdx + 1, 0, { ...moving, startTime: undefined, division: undefined })
+        return { ...s2, holdingItems: next }
+      }
+      // Day trees: a top-level anchor lends its division; deeper anchors keep the moving item as-is.
+      for (const [date, dayData] of Object.entries(s2.days)) {
+        const topIdx = dayData.items.findIndex(i => i.id === anchorId)
+        if (topIdx !== -1) {
+          const next = [...dayData.items]
+          next.splice(topIdx + 1, 0, { ...moving, division: dayData.items[topIdx].division })
+          return { ...s2, days: { ...s2.days, [date]: { ...dayData, items: next } } }
+        }
+        const nested = insertAfterInTree(dayData.items, anchorId, moving)
+        if (nested) return { ...s2, days: { ...s2.days, [date]: { ...dayData, items: nested } } }
+      }
+      // Nested Inbox anchor.
+      const nestedH = insertAfterInTree(s2.holdingItems, anchorId, moving)
+      if (nestedH) return { ...s2, holdingItems: nestedH }
+      return s   // anchor vanished — abort (keeps the moving item where it was)
+    })
   }, [])
 
   const toggleExpanded = useCallback((itemId: string) => {
@@ -963,6 +1026,8 @@ export function useCalendarStore(settings: Settings) {
     setItemTime,
     toggleDone,
     setItemState,
+    setLinked,
+    placeAfter,
     toggleExpanded,
     nestItem,
     nestItemInto,

@@ -18,6 +18,7 @@ export interface CalendarItem {
   priority: Priority
   expanded: boolean
   division?: Division          // visual band placement; coexists with startTime
+  linked?: boolean             // linked to the previous visual sibling ("elder"); locked (greyed) until that elder is done/cancelled
 }
 
 // A day division band: a named, colored time window of the day.

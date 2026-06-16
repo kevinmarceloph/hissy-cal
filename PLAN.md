@@ -526,6 +526,10 @@ phase makes "drag an item somewhere" behave predictably regardless of source/tar
 - Non-block drag/drop behaviors the user wants to fix — **enumerate before starting.** Placeholder
   for: drop-target precision/affordances, holding↔day moves, nest vs reorder disambiguation, the
   drag overlay, auto-scroll while dragging, keyboard-move parity, touch/long-press, etc.
+- **Linked-chain drag (from Phase 15):** chains relocate as a unit (`handleDragEnd` moves the head,
+  then `placeAfter` re-attaches the tail), but the **drag preview is still single-item** — wire a
+  `DragOverlay` that shows the whole chain in motion. Also re-examine the adjacency-link model: today
+  arbitrary single-item reorders/deletes silently re-derive "who is whose elder."
 
 ### Notes
 - Highest-risk area of the app; do it as its own phase **after** the Phase 12 renderer merge so the
@@ -635,6 +639,67 @@ fall to Anytime via the existing unknown-id safety net.
    the template `6am–12pm`. No console errors.
 3. Backend round-trip (snapshot syncs to a second device) rides the existing content PUT —
    covered by the store suite; spot-check live after deploy.
+
+---
+
+## Phase 15 — Linked Items (sibling locks / chains) *(shipped)*
+
+### Goal
+Express a **sequential dependency** between siblings: a *linked* item depends on the sibling above
+it (its **elder**) and stays **locked** (greyed, with a chain glyph) until the elder is
+done/cancelled — without nesting it under the elder. Linking forms **chains** (each link depends only
+on its own immediate elder), and a chain drags as a unit.
+
+> Distinct from Future #17 ("item lock" = immovable appointments). This lock is a *completion-order*
+> dependency, not a move guard.
+
+### Decisions
+- **Adjacency boolean** (`linked?: boolean` on `CalendarItem`) — "linked to my previous *visual*
+  sibling." A chain is a maximal contiguous run of linked siblings. Matches the user's framing and the
+  codebase's no-bookkeeping style; lock is **purely derived** from the elder's state (no stored
+  completion logic, no migration). Optional field ⇒ no storage-key bump, rides the synced doc free.
+- **Trigger:** explicit `+ ` (link) / `0+ ` (unlink) prefixes — mirrors the `! `…/`0! ` priority
+  pattern, **not** a same-code toggle (the alternative the user asked for, chosen over `+ `-toggles).
+  Plus a **Link to / Unlink from above** item-menu row.
+- **Locked but interactive:** greying is `0.5` opacity on row content, which doesn't block pointer
+  events — the checkbox still takes left/right/middle-click.
+- **Chain-drag built now** (not deferred): move the head via the normal drop rules, then re-attach the
+  tail with `placeAfter` (functional `setState` composes within one drop).
+
+### Implementation
+- `types.ts` — `linked?: boolean`.
+- `utils.ts` — `extractLinkPrefix` (`+ `/`0+ `), `isTerminalState`, `chainIds(siblings, id)`,
+  `findChain(dayItems, holdingItems, divisions, id)` (locates the render-sibling group — division
+  grouping at top level, `children` nested, holding — then `chainIds`).
+- `store.ts` — `setLinked(id, linked)`; `placeAfter(movingId, anchorId)` (extract + insert after the
+  anchor, inheriting its placement: day division / Inbox-cleared / nested parent) via a new
+  `insertAfterInTree` helper.
+- `context/ItemCallbacks.tsx` + `App.tsx` — `onSetLinked`; chain-drag in `handleDragEnd`
+  (`findChain` → `moveOne(head)` → `placeAfter` the tail; no-op if dropped onto the chain's own member).
+- `hooks/useInlineItemEditing.ts` — link step in the live `handleChange` prefix pipeline.
+- `components/ItemMenu.tsx` — Link/Unlink row.
+- `components/CalendarItem.tsx` — `elderState` prop; derives `showLink`/`isLocked`, dims the block
+  accent line, threads `elderState` to children. `ItemRow.tsx` — `0.5` content dim + chain glyph in
+  the icon slot. `Division.tsx` / `DayView.tsx` / `HoldingArea.tsx` — pass `elderState` (prev sibling).
+
+### Verification *(done 2026-06-16)*
+1. ✅ `npm run build` + `npm run test:run` green — **338 passing** (new: `extractLinkPrefix`,
+   `isTerminalState`, `chainIds`, `findChain` ×5 incl. division-bounded/nested/holding, `setLinked`,
+   `placeAfter` ×4 incl. the chain-reassembly composition; `ItemMenu` Link/Unlink ×2; `ItemRow`
+   locked-glyph + checkbox-still-clickable ×2).
+2. ✅ Browser-verified (seeded local state): a linked younger renders dimmed with the chain glyph;
+   completing the elder un-greys it (glyph stays); completing a **mid-chain** item un-greys only its
+   immediate younger; typing `+ ` links and preserves the item text (`linked:true`, text intact); the
+   item menu shows **Unlink from above** for a linked item and routing clears the flag. No console errors.
+3. Chain-drag relocation is covered by the `placeAfter` composition store test (head move + tail
+   re-attach lands the chain contiguous in the new division); the in-browser dnd-kit pointer gesture
+   wasn't simulated (deferred to the Phase 13 manual pass).
+
+### Deferred
+- **Multi-item drag *preview*** (an overlay showing the whole chain in motion) — the app has no
+  `DragOverlay`; only the drop *result* moves the chain today. Pairs with the Phase 13 DND overhaul.
+- Adjacency links are re-derived on arbitrary single-item reorders/deletes (the documented limitation);
+  revisit with Phase 13.
 
 ---
 

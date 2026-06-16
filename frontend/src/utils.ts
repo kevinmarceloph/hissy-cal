@@ -1,5 +1,5 @@
 import type React from 'react'
-import type { AppState, CalendarItem, DayData, DivisionConfig, ItemType, Priority } from './types'
+import type { AppState, CalendarItem, DayData, DivisionConfig, ItemState, ItemType, Priority } from './types'
 
 const VALID_ITEM_TYPES: ItemType[] = ['task', 'note', 'block']
 
@@ -131,6 +131,19 @@ export function extractPriorityPrefix(value: string): { priority: Priority; rest
   return null
 }
 
+// Link prefix (Phase 15): `+ ` links an item to the one above ("elder"); `0+ ` unlinks.
+// Explicit set/clear, mirroring the priority prefix (`!`…/`0! `) — not a same-code toggle.
+export function extractLinkPrefix(value: string): { linked: boolean } | null {
+  if (value.startsWith('0+ ')) return { linked: false }
+  if (value.startsWith('+ '))  return { linked: true }
+  return null
+}
+
+// A linked ("younger") item unlocks once its elder reaches a terminal state.
+export function isTerminalState(state: ItemState): boolean {
+  return state === 'done' || state === 'cancelled'
+}
+
 export function stripPrefix(text: string): { stripped: string; newType: ItemType | null; markDone?: true; markUndone?: true; markDoing?: true } {
   if (text.startsWith('# ')) return { stripped: text.slice(2), newType: 'block' }
   if (text.startsWith('- ')) return { stripped: text.slice(2), newType: 'note' }
@@ -214,6 +227,50 @@ export function findItemById(items: CalendarItem[], id: string): CalendarItem | 
     if (item.id === id) return item
     const found = findItemById(item.children, id)
     if (found) return found
+  }
+  return null
+}
+
+// Phase 15: the linked chain containing `id`. A chain is the maximal contiguous run of
+// siblings where every item after the head carries `linked === true`. Head-first; returns
+// just `[id]` when `id` isn't part of a multi-item chain.
+export function chainIds(siblings: CalendarItem[], id: string): string[] {
+  const idx = siblings.findIndex(s => s.id === id)
+  if (idx === -1) return [id]
+  let start = idx
+  while (start > 0 && siblings[start].linked) start--          // walk up while *this* item links to the one above
+  let end = idx
+  while (end + 1 < siblings.length && siblings[end + 1].linked) end++  // walk down while the *next* item links to us
+  return siblings.slice(start, end + 1).map(s => s.id)
+}
+
+// Locates `id`'s render-sibling list — top-level day items grouped by division (the visual
+// grouping, matching DayView), nested children, and the holding tree — then returns its chain.
+export function findChain(
+  dayItems: CalendarItem[],
+  holdingItems: CalendarItem[],
+  divisions: DivisionConfig[],
+  id: string,
+): string[] {
+  const top = dayItems.find(i => i.id === id)
+  if (top) {
+    const known = (d?: string) => !!d && divisions.some(div => div.id === d)
+    const siblings = known(top.division)
+      ? dayItems.filter(i => i.division === top.division)
+      : dayItems.filter(i => !known(i.division))   // Anytime band: no division or an unknown one
+    return chainIds(siblings, id)
+  }
+  return findChainNested(dayItems, id)
+    ?? (holdingItems.some(i => i.id === id) ? chainIds(holdingItems, id) : null)
+    ?? findChainNested(holdingItems, id)
+    ?? [id]
+}
+
+function findChainNested(items: CalendarItem[], id: string): string[] | null {
+  for (const item of items) {
+    if (item.children.some(c => c.id === id)) return chainIds(item.children, id)
+    const deeper = findChainNested(item.children, id)
+    if (deeper) return deeper
   }
   return null
 }

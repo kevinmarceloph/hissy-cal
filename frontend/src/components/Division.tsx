@@ -64,12 +64,13 @@ export default function Division({ config, items, todayMinutes }: Props) {
 
       {items.length > 0 && (
         <SortableContext items={items.map(i => i.id)} strategy={verticalListSortingStrategy}>
-          {items.map((item) => (
+          {items.map((item, i) => (
             <div key={item.id}>
               <CalendarItemComponent
                 item={item}
                 containerId={config.id}
                 todayMinutes={todayMinutes}
+                elderState={i > 0 ? items[i - 1].state : null}
               />
             </div>
           ))}

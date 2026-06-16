@@ -13,7 +13,7 @@ import {
 import type { Division } from './types'
 import { useCalendarStore } from './store'
 import { ItemCallbacksContext } from './context/ItemCallbacks'
-import { flatDayOrder, flatHoldingOrder, parseDayTemplate, todayISO } from './utils'
+import { findChain, flatDayOrder, flatHoldingOrder, parseDayTemplate, todayISO } from './utils'
 import DayView from './components/DayView'
 import HoldingArea from './components/HoldingArea'
 import ThemePicker from './components/ThemePicker'
@@ -43,6 +43,8 @@ export default function App() {
     setItemTime,
     toggleDone,
     setItemState,
+    setLinked,
+    placeAfter,
     toggleExpanded,
     editItem,
     mergeIntoPrev,
@@ -282,74 +284,68 @@ export default function App() {
 
     const draggedId = String(active.id)
     const targetId = String(over.id)
-
-    // Nest into any item
-    if (targetId.startsWith('nest-')) {
-      nestItemInto(draggedId, targetId.replace('nest-', ''))
-      return
-    }
-
-    // Reorder within the same container (division or block children)
     const activeParentId = active.data.current?.parentId as string | undefined
     const overParentId = over.data.current?.parentId as string | undefined
-    if (activeParentId && activeParentId === overParentId) {
-      if (DIVISION_IDS.has(activeParentId)) {
-        reorderDivisionItems(draggedId, targetId)
-      } else if (activeParentId === 'holding') {
-        reorderHolding(draggedId, targetId)
-      } else {
-        reorderChildren(activeParentId, draggedId, targetId)
+
+    // Phase 15: a linked chain drags as a unit. Move the head through the normal rules, then
+    // re-attach the tail behind it (placeAfter). Dropping a chain onto one of its own members
+    // is a no-op. Unlinked items have a length-1 chain → identical to the old single-item path.
+    const chain = findChain(selectedDayItems, state.holdingItems, dayDivisions, draggedId)
+    if (chain.length > 1 && chain.includes(targetId)) return
+
+    // The single-item move, parameterized by subject id so the chain head can stand in for
+    // the grabbed member (head and grabbed member are siblings → same active/over context).
+    function moveOne(id: string) {
+      // Nest into any item
+      if (targetId.startsWith('nest-')) {
+        nestItemInto(id, targetId.replace('nest-', ''))
+        return
       }
-      return
-    }
-
-    // Dropped onto an item in a different container
-    if (overParentId && overParentId !== activeParentId) {
-      if (DIVISION_IDS.has(overParentId)) {
-        moveItemToDivision(draggedId, overParentId)
-      } else if (overParentId === 'holding') {
-        moveItemToHolding(draggedId)
-      } else {
-        nestItemInto(draggedId, overParentId)
+      // Reorder within the same container (division or block children)
+      if (activeParentId && activeParentId === overParentId) {
+        if (DIVISION_IDS.has(activeParentId)) reorderDivisionItems(id, targetId)
+        else if (activeParentId === 'holding') reorderHolding(id, targetId)
+        else reorderChildren(activeParentId, id, targetId)
+        return
       }
-      return
-    }
-
-    // Drop to holding
-    if (targetId === 'holding') {
-      if (isNestedInHolding(draggedId)) {
-        unnestItem(draggedId)
-      } else {
-        moveItemToHolding(draggedId)
+      // Dropped onto an item in a different container
+      if (overParentId && overParentId !== activeParentId) {
+        if (DIVISION_IDS.has(overParentId)) moveItemToDivision(id, overParentId)
+        else if (overParentId === 'holding') moveItemToHolding(id)
+        else nestItemInto(id, overParentId)
+        return
       }
-      return
-    }
-
-    // Drop onto a block container
-    if (targetId.startsWith('block-')) {
-      nestItemInto(draggedId, targetId.replace('block-', ''))
-      return
-    }
-
-    // Reorder-in-block drop zone (SplitDropZone "beside" inside a block)
-    if (targetId.startsWith('reorder-')) {
-      const afterId = over.data.current?.afterId as string | undefined
-      const blockId = over.data.current?.blockId as string | undefined
-      if (!blockId) return
-      if (activeParentId === blockId) {
-        if (afterId) reorderChildren(blockId, draggedId, afterId)
-      } else {
-        nestItemInto(draggedId, blockId)
+      // Drop to holding
+      if (targetId === 'holding') {
+        if (isNestedInHolding(id)) unnestItem(id)
+        else moveItemToHolding(id)
+        return
       }
-      return
+      // Drop onto a block container
+      if (targetId.startsWith('block-')) {
+        nestItemInto(id, targetId.replace('block-', ''))
+        return
+      }
+      // Reorder-in-block drop zone (SplitDropZone "beside" inside a block)
+      if (targetId.startsWith('reorder-')) {
+        const afterId = over!.data.current?.afterId as string | undefined
+        const blockId = over!.data.current?.blockId as string | undefined
+        if (!blockId) return
+        if (activeParentId === blockId) { if (afterId) reorderChildren(blockId, id, afterId) }
+        else nestItemInto(id, blockId)
+        return
+      }
+      // Drop into a division band
+      if (targetId.startsWith('division-')) {
+        moveItemToDivision(id, targetId.replace('division-', '') as Division)
+        return
+      }
     }
 
-    // Drop into a division band
-    if (targetId.startsWith('division-')) {
-      const division = targetId.replace('division-', '') as Division
-      moveItemToDivision(draggedId, division)
-      return
-    }
+    moveOne(chain[0])
+    // Functional setState composes: each placeAfter sees the prior move's result, so the tail
+    // lands contiguous and in order right behind the head.
+    for (let i = 1; i < chain.length; i++) placeAfter(chain[i], chain[i - 1])
   }
 
   // Sidebar horizontal resize
@@ -514,6 +510,7 @@ export default function App() {
         <ItemCallbacksContext.Provider value={{
           onToggleDone: toggleDone,
           onSetItemState: setItemState,
+          onSetLinked: setLinked,
           onToggleExpanded: toggleExpanded,
           onEdit: editItem,
           activeDragId,

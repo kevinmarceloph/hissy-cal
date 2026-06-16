@@ -316,6 +316,18 @@ The day-start hour (⚙ settings, default 6 AM) defines when "today" rolls over:
 - Zero-arg `todayISO()` reads the day-start hour from the prefs blob (`readDayStartHour`), falling back to 6 when absent/malformed.
 - **Test type:** Utils unit tests (`todayISO`, `logicalNowMinutes`, `readDayStartHour` in `utils.test.ts`); store/component tests pinned to the logical today (`store.test.ts`, `ItemMenu.test.tsx`); browser-verified at a real past-midnight clock (00:13) incl. flipping the setting to 0 and back.
 
+### UC-28: Linked items — sibling locks / chains (Phase 15)
+A *linked* item (`linked: true`) depends on the sibling directly above it (its **elder**). It stays **locked** (greyed, with a chain glyph) until the elder is done/cancelled, then un-greys but stays linked. Consecutive linked siblings form a **chain**; the chain drags as a unit.
+
+**Acceptance criteria:**
+- Typing `+ ` at the start of an item links it to the item above (its text is preserved, the prefix consumed); `0+ ` unlinks. The item menu shows **Link to above** / **Unlink from above** (label keyed off `linked`) and routes `onSetLinked`.
+- A linked item whose elder is `todo`/`doing` renders dimmed (0.5 opacity) with a chain glyph in the icon slot; completing or cancelling the elder un-greys it (the glyph stays — it's still linked); re-opening the elder re-locks it.
+- Locks are per-immediate-elder: in a chain A→B→C, completing the **mid-chain** B unlocks only C; B's lock still depends on A. Linking the first item in a group is a no-op (no elder → never locked, no glyph).
+- A locked item's checkbox stays clickable (left = done, right = doing, middle = cancelled) — the dim is opacity, not `pointer-events`.
+- Lock is **purely derived** from the elder's state (`elderState` prop → `isLocked = linked && elder && !isTerminalState(elder)`); no completion state is stored or migrated. `linked` is an optional field — no storage-key bump; rides the synced doc and localStorage free.
+- Dragging any chain member relocates the **whole chain**, contiguous and in order: `handleDragEnd` moves the head via the normal drop rules, then `placeAfter` re-attaches the tail (functional `setState` composes the moves). Dropping a chain onto one of its own members is a no-op. *(The drag preview is single-item for now — see Phase 13.)*
+- **Test type:** Utils unit tests (`extractLinkPrefix`, `isTerminalState`, `chainIds`, `findChain` incl. division-bounded / nested / holding); store tests (`setLinked`, `placeAfter` reorder/into-Inbox/nested + the chain-reassembly composition); component (`ItemMenu` Link/Unlink label + routing, `ItemRow` locked glyph + checkbox-still-clickable); browser-verified end-to-end (lock dim + glyph, elder-completion unlock, mid-chain unlock, `+ ` link preserving text, menu unlink).
+
 ### UC-14: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.
 

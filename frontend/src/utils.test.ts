@@ -12,6 +12,10 @@ import {
   parseDivisionTime,
   extractTimePrefixFromInput,
   extractPriorityPrefix,
+  extractLinkPrefix,
+  isTerminalState,
+  chainIds,
+  findChain,
   stripPrefix,
   flatDayOrder,
   flatHoldingOrder,
@@ -45,6 +49,75 @@ function makeItem(overrides: Partial<CalendarItem> & { id: string }): CalendarIt
     ...overrides,
   }
 }
+
+// ── Phase 15: linked items ──────────────────────────────────────────────────
+
+describe('extractLinkPrefix', () => {
+  it('links on "+ "', () => expect(extractLinkPrefix('+ buy milk')).toEqual({ linked: true }))
+  it('unlinks on "0+ "', () => expect(extractLinkPrefix('0+ buy milk')).toEqual({ linked: false }))
+  it('requires the trailing space / exact prefix', () => {
+    expect(extractLinkPrefix('+buy')).toBeNull()
+    expect(extractLinkPrefix('0+buy')).toBeNull()
+    expect(extractLinkPrefix('a + b')).toBeNull()
+  })
+})
+
+describe('isTerminalState', () => {
+  it('done and cancelled are terminal (they unlock the younger)', () => {
+    expect(isTerminalState('done')).toBe(true)
+    expect(isTerminalState('cancelled')).toBe(true)
+  })
+  it('todo and doing are not', () => {
+    expect(isTerminalState('todo')).toBe(false)
+    expect(isTerminalState('doing')).toBe(false)
+  })
+})
+
+describe('chainIds', () => {
+  it('an unlinked item is a chain of just itself', () => {
+    const sibs = [makeItem({ id: 'a' }), makeItem({ id: 'b' })]
+    expect(chainIds(sibs, 'a')).toEqual(['a'])
+  })
+  it('walks up and down a contiguous linked run from any member', () => {
+    const sibs = [makeItem({ id: 'a' }), makeItem({ id: 'b', linked: true }), makeItem({ id: 'c', linked: true })]
+    expect(chainIds(sibs, 'a')).toEqual(['a', 'b', 'c'])
+    expect(chainIds(sibs, 'b')).toEqual(['a', 'b', 'c'])
+    expect(chainIds(sibs, 'c')).toEqual(['a', 'b', 'c'])
+  })
+  it('stops at an unlinked boundary (two separate chains)', () => {
+    const sibs = [
+      makeItem({ id: 'a' }), makeItem({ id: 'b', linked: true }),
+      makeItem({ id: 'c' }), makeItem({ id: 'd', linked: true }),
+    ]
+    expect(chainIds(sibs, 'b')).toEqual(['a', 'b'])
+    expect(chainIds(sibs, 'c')).toEqual(['c', 'd'])
+  })
+  it('returns [id] when the id is absent', () => expect(chainIds([], 'x')).toEqual(['x']))
+})
+
+describe('findChain', () => {
+  const divs = DEFAULT_DIVISIONS
+  it('chains within a division', () => {
+    const day = [makeItem({ id: 'a', division: 'morning' }), makeItem({ id: 'b', division: 'morning', linked: true })]
+    expect(findChain(day, [], divs, 'b')).toEqual(['a', 'b'])
+  })
+  it('is division-bounded — neighbors in different divisions do not chain', () => {
+    const day = [makeItem({ id: 'a', division: 'morning' }), makeItem({ id: 'b', division: 'noon', linked: true })]
+    expect(findChain(day, [], divs, 'b')).toEqual(['b'])
+  })
+  it('groups unplaced items in the Anytime band', () => {
+    const day = [makeItem({ id: 'a' }), makeItem({ id: 'b', linked: true })]
+    expect(findChain(day, [], divs, 'a')).toEqual(['a', 'b'])
+  })
+  it('chains nested children by their parent.children order', () => {
+    const parent = makeItem({ id: 'p', children: [makeItem({ id: 'c1' }), makeItem({ id: 'c2', linked: true })] })
+    expect(findChain([parent], [], divs, 'c2')).toEqual(['c1', 'c2'])
+  })
+  it('chains top-level Inbox items', () => {
+    const hold = [makeItem({ id: 'h1' }), makeItem({ id: 'h2', linked: true })]
+    expect(findChain([], hold, divs, 'h2')).toEqual(['h1', 'h2'])
+  })
+})
 
 // ── timeToMinutes ─────────────────────────────────────────────────────────────
 

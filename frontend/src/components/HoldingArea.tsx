@@ -77,12 +77,13 @@ export default function HoldingArea({ items, onAddItem, onCollapse }: Props) {
         )}
 
         <SortableContext items={items.map(i => i.id)} strategy={verticalListSortingStrategy}>
-          {items.map(item => (
+          {items.map((item, i) => (
             <CalendarItemComponent
               key={item.id}
               item={item}
               containerId="holding"
               showTimeGutter={false}
+              elderState={i > 0 ? items[i - 1].state : null}
             />
           ))}
         </SortableContext>

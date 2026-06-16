@@ -6,6 +6,7 @@ import type { CategoryConfig } from '../utils'
 export interface ItemCallbacksContextValue {
   onToggleDone: (id: string) => void
   onSetItemState: (id: string, state: ItemState) => void
+  onSetLinked: (id: string, linked: boolean) => void
   onToggleExpanded: (id: string) => void
   onEdit: (id: string, text: string) => void
   activeDragId: string | null

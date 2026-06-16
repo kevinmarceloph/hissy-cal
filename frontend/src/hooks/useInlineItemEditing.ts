@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import type { CalendarItem } from '../types'
-import { stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix } from '../utils'
+import { stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix, extractLinkPrefix } from '../utils'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 import type { TimeFieldHandle } from '../components/TimeField'
 
@@ -21,7 +21,7 @@ export function useInlineItemEditing({ item, parentId, area, isEditing, onEditin
     onToggleDone, onSetItemState, onEdit, onConvertType, onSetPriority,
     onFocusItem, focusedItemIdRef, focusCursorAtRef, onCreateAfter, onCreateBefore, onDeleteItem,
     onIndentItem, onDedentItem, onMoveItemSibling, onSetItemTime, onMergeWithPrev,
-    flatDayOrder, flatHoldingOrder, onModifierSelect,
+    flatDayOrder, flatHoldingOrder, onModifierSelect, onSetLinked,
   } = useItemCallbacks()
 
   const isBlock = item.type === 'block'
@@ -256,6 +256,12 @@ export function useInlineItemEditing({ item, parentId, area, isEditing, onEditin
     if (tp) {
       onSetItemTime(item.id, { start: tp.startTime, end: tp.endTime })
       e.target.value = tp.rest
+    }
+    // `+ ` links this item to the one above; `0+ ` unlinks. The prefix is consumed, not typed.
+    const lp = extractLinkPrefix(e.target.value)
+    if (lp) {
+      onSetLinked(item.id, lp.linked)
+      e.target.value = e.target.value.slice(lp.linked ? 2 : 3)
     }
   }
 

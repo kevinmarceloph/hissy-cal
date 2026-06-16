@@ -31,6 +31,7 @@ The basic unit of HissyCal. An item is a **nestable bullet point** that can opti
 | `startTime` | `string?` | Start time (shared by tasks and blocks), e.g. `"09:00"` |
 | `endTime` | `string?` | End time (shared by tasks and blocks). Optional; displayed when set |
 | `division` | `string?` | Loose visual band placement (division ID). Preserved on structural moves |
+| `linked` | `boolean?` | Linked to the previous visual sibling ("elder"). Locked (greyed) until the elder is done/cancelled. See [Linked Items](#linked-items-sibling-locks--chains) |
 | `blockColor` | `string?` | Accent color (blocks only) |
 | `blockBgClass` | `string?` | Tailwind bg class (blocks only) |
 
@@ -103,6 +104,35 @@ A **category** is a user-defined prefix tag: a `shortcode` (e.g. `HC`), a `name`
 - **Soft theme-aware pill (`categoryPillStyle`).** The pill is a **soft fill** — the color mixed ~30% into `--bg-surface` (pale on light themes, muted-dark on the dark theme) — with the theme ink (`--text-1`) for text, which stays legible on the soft fill for *any* color (black/white included; no luminance math needed). A 1px inset hairline is the color pushed 30% toward the ink, so a near-white pill on a light surface (or near-black on dark) keeps a visible edge. All CSS `color-mix` + theme vars, so it adapts across the default/dark/soft themes automatically. Used identically by the item pill and the Settings preview swatch, so the preview is WYSIWYG.
 - `categories` reaches the rows through the `ItemCallbacks` context from App's single `useSettings()` instance (so pills update live when settings change). The ⚙ settings panel has a **Categories** section — preview swatch / shortcode / name, with reorder, add, and delete — mirroring the divisions editor. The color "swatch" is the live pill preview itself (showing the shortcode); clicking it opens the native color picker (a transparent `<input type="color">` overlays the pill). Deleting a category needs no item mutation: its pill simply stops rendering.
 
+### Linked Items (sibling locks / chains) — Phase 15
+
+A **linked** item (`linked: true`) depends on the sibling directly above it — its **elder**. It stays
+**locked** (greyed, with a small chain glyph left of its bullet) until the elder reaches a terminal
+state (`done` or `cancelled`), at which point it un-greys but **stays linked** (re-completing or
+re-opening the elder re-locks it). This expresses "do B only after A" *without nesting* B under A — B
+remains a sibling.
+
+- **Adjacency model.** `linked` means "linked to my previous *visual* sibling." A **chain** is a
+  maximal contiguous run of linked siblings; each link depends only on its **own** immediate elder, so
+  completing/cancelling a mid-chain item unlocks just the item below it. *Visual sibling* = previous
+  item in the same render group: same division for top-level day items, `parent.children` for nested
+  items, and `holdingItems`/`parent.children` in the Inbox. (`chainIds` / `findChain` in `utils.ts`.)
+- **Lock is purely derived.** Each render site passes a child its elder's state (`elderState` prop on
+  `CalendarItem`); `isLocked = linked && elder exists && !isTerminalState(elder)`. No completion state
+  is stored or migrated — there is no store logic in the lock itself, only the `linked` flag.
+- **Still interactive while locked.** Greying is a `0.5` opacity on the row content, which does **not**
+  block pointer events: the checkbox still takes left- / right- / middle-click. (You can complete a
+  locked item directly, which unlocks its own younger.)
+- **Set / clear.** `+ ` at line start links to the elder; `0+ ` unlinks (explicit set/clear, mirroring
+  the `! `…/`0! ` priority prefix — not a same-code toggle). Also a **Link to / Unlink from above**
+  item-menu row. Store action: `setLinked(id, linked)`. Linking the first item in a group is a no-op
+  (no elder → never locked, no glyph).
+- **Chains drag as a unit.** Dragging any chain member relocates the whole chain: `App.handleDragEnd`
+  moves the chain **head** through the normal drop rules, then re-attaches the tail behind it with
+  `placeAfter` (functional `setState` composes the moves within one drop). Dropping a chain onto one of
+  its own members is a no-op. *(The drag preview still shows a single row; only the drop result moves
+  the chain — fuller multi-item drag visuals are deferred to the Phase 13 DND overhaul.)*
+
 ### Loose Placement
 
 All items are "loose" — there is no pinned or scheduled mode. An item's `startTime` and `division` are both optional annotations that influence where it appears visually, but neither locks it to that position. An item in the Morning division with `startTime: "09:00"` is displayed at the top of the Morning band with a time label; nothing prevents another item from also having `startTime: "09:00"`. The user resolves conflicts manually.
@@ -171,6 +201,7 @@ The keyboard is the primary editing surface (the app is a bullet-list editor fir
 - *Type:* `# ` → block, `- ` → note, `* ` → task, `[ ] ` → task (marks todo), `[.] ` → task (marks in-progress), `[x] ` → task (marks done). (`stripPrefix`)
 - *Priority:* `! ` → 1, `!! ` → 2, `!!! ` → 3, `0! ` → clear to 0. (`extractPriorityPrefix`)
 - *Time:* `3pm `, `3pm-5pm `, `- 5pm ` → set `startTime` / `endTime`; ambiguous bare times like `3:00` (no am/pm) are rejected. (`extractTimePrefixFromInput`)
+- *Link:* `+ ` → link to the item above (lock until its elder is done/cancelled), `0+ ` → unlink. (`extractLinkPrefix`; see [Linked Items](#linked-items-sibling-locks--chains))
 
 **Time field** (`TimeField`) — `Enter` commits, `Escape` cancels, `←` at the start commits and returns to the text (`onNavigateBack`); committing an **empty** value clears the item's time (`clearItemTime`).
 
@@ -197,6 +228,7 @@ The menu is **portaled to `<body>`** and positioned `fixed` against its trigger'
 | Move to Inbox / Move to Today | — (drag only) | Move to Inbox ✓ (scheduled item) / Move to Today ✓ (Inbox item) |
 | Re-schedule (move to a day / division) | — (drag only) | Re-schedule… ✓ (opens modal) |
 | Set priority | `! ` / `!! ` / `!!! ` / `0! ` prefix | — (keyboard only) |
+| Link / unlink from above | `+ ` / `0+ ` prefix | Link to / Unlink from above ✓ |
 | Set / clear time | `→` (at text end) to time field, or time prefix | — (click the clock; keyboard only) |
 | Indent / dedent | `Tab` / `Shift+Tab`, or `> ` / `< ` line-start prefix | — (drag only) |
 | Move among siblings | `Cmd+Shift+↑/↓` | — (drag only) |

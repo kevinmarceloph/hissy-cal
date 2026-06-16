@@ -348,6 +348,86 @@ describe('setItemState', () => {
   })
 })
 
+// ── Phase 15: linked items ────────────────────────────────────────────────────
+
+describe('setLinked', () => {
+  it('sets and clears the linked flag', () => {
+    seedLocalStorage(initialState({ days: { [TODAY]: { items: [makeItem('a'), makeItem('b')] } } }))
+    const { result } = renderStore()
+    act(() => result.current.setLinked('b', true))
+    expect(result.current.state.days[TODAY].items[1].linked).toBe(true)
+    act(() => result.current.setLinked('b', false))
+    expect(result.current.state.days[TODAY].items[1].linked).toBe(false)
+  })
+})
+
+describe('placeAfter', () => {
+  it('reorders within a division, inheriting the anchor division', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [
+        makeItem('a', { division: 'morning' }),
+        makeItem('b', { division: 'morning' }),
+        makeItem('c', { division: 'morning' }),
+      ] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.placeAfter('c', 'a'))
+    const items = result.current.state.days[TODAY].items
+    expect(items.map(i => i.id)).toEqual(['a', 'c', 'b'])
+    expect(items.find(i => i.id === 'c')!.division).toBe('morning')
+  })
+
+  it('into the Inbox clears startTime/division', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { division: 'morning', startTime: '09:00' })] } },
+      holdingItems: [makeItem('h')],
+    }))
+    const { result } = renderStore()
+    act(() => result.current.placeAfter('a', 'h'))
+    expect(result.current.state.days[TODAY].items).toHaveLength(0)
+    const held = result.current.state.holdingItems
+    expect(held.map(i => i.id)).toEqual(['h', 'a'])
+    expect(held[1].division).toBeUndefined()
+    expect(held[1].startTime).toBeUndefined()
+  })
+
+  it('places after a nested anchor, into the parent children', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [
+        makeItem('p', { children: [makeItem('c1'), makeItem('c2')] }),
+        makeItem('x'),
+      ] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.placeAfter('x', 'c1'))
+    const items = result.current.state.days[TODAY].items
+    expect(items.map(i => i.id)).toEqual(['p'])
+    expect(items[0].children.map(i => i.id)).toEqual(['c1', 'x', 'c2'])
+  })
+
+  it('reassembles a chain contiguously after its head moves divisions (the drag composition)', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [
+        makeItem('a', { division: 'morning' }),
+        makeItem('b', { division: 'morning', linked: true }),
+        makeItem('c', { division: 'morning', linked: true }),
+      ] } },
+    }))
+    const { result } = renderStore()
+    // Mirrors App.handleDragEnd for a 3-item chain dropped into 'evening'.
+    act(() => {
+      result.current.moveItemToDivision('a', 'evening')
+      result.current.placeAfter('b', 'a')
+      result.current.placeAfter('c', 'b')
+    })
+    const items = result.current.state.days[TODAY].items
+    expect(items.map(i => i.id)).toEqual(['a', 'b', 'c'])
+    expect(items.every(i => i.division === 'evening')).toBe(true)
+    expect(items[1].linked).toBe(true)
+    expect(items[2].linked).toBe(true)
+  })
+})
+
 // ── nestItemInto ──────────────────────────────────────────────────────────────
 
 describe('nestItemInto', () => {

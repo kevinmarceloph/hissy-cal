@@ -29,6 +29,8 @@ interface Props {
   depth?: number
   showTimeGutter?: boolean
   isCurrent?: boolean
+  isLocked?: boolean         // Phase 15: linked & elder not yet done/cancelled → greyed (still clickable)
+  showLink?: boolean         // Phase 15: linked to an existing elder → show the chain glyph
 }
 
 export default function ItemRow({
@@ -45,6 +47,8 @@ export default function ItemRow({
   depth = 0,
   showTimeGutter = true,
   isCurrent = false,
+  isLocked = false,
+  showLink = false,
 }: Props) {
   const {
     onToggleDone, onSetItemState, onToggleExpanded, onClearItemTime,
@@ -157,11 +161,25 @@ export default function ItemRow({
         {...listeners}
         {...attributes}
         className="flex flex-1 items-center gap-2 min-w-0 pr-3 cursor-grab active:cursor-grabbing"
-        style={{ paddingLeft: depth * DEPTH_INDENT }}
+        style={{ paddingLeft: depth * DEPTH_INDENT, opacity: isLocked ? 0.5 : undefined }}
       >
         {/* Left group: icon + bullet with tight gap-1 */}
         <div className="flex-shrink-0 flex items-center gap-1">
-          {/* Expand/collapse or add-child button — opacity:0 by default, no layout shift */}
+          {/* Expand/collapse or add-child button — opacity:0 by default, no layout shift.
+              A linked item shows a chain glyph here at rest; hover swaps in the control. */}
+          <div className="relative flex items-center" style={{ width: ICON_AREA_W }}>
+          {showLink && (
+            <span
+              className="absolute inset-0 flex items-center justify-center group-hover/row:opacity-0 transition-opacity pointer-events-none"
+              style={{ color: '#94a3b8' }}
+              title="Linked — locked until the item above is done or cancelled"
+            >
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 13a4 4 0 0 0 5.66 0l2.5-2.5a4 4 0 0 0-5.66-5.66l-1.3 1.3" />
+                <path d="M15 11a4 4 0 0 0-5.66 0l-2.5 2.5a4 4 0 0 0 5.66 5.66l1.3-1.3" />
+              </svg>
+            </span>
+          )}
           <div
             className="flex items-center opacity-0 group-hover/row:opacity-100 transition-opacity"
             style={{ width: ICON_AREA_W }}
@@ -200,6 +218,7 @@ export default function ItemRow({
                 </svg>
               </button>
             )}
+          </div>
           </div>
 
           {/* Bullet */}

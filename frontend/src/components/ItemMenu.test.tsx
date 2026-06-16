@@ -19,12 +19,14 @@ function setup(area: 'day' | 'holding', opts: { selected?: string[]; menuItem?: 
   const onToggleSelected = vi.fn()
   const onMoveSelectedToHolding = vi.fn()
   const onMoveSelectedToToday = vi.fn()
+  const onSetLinked = vi.fn()
   const ctx = {
     onToggleDone: vi.fn(),
     onConvertType: vi.fn(),
     onMoveToHolding,
     onReschedule: onRescheduleTo,
     onDeleteItem,
+    onSetLinked,
     selectedItemIds: new Set(opts.selected ?? []),
     onToggleSelected,
     onMoveSelectedToHolding,
@@ -36,7 +38,7 @@ function setup(area: 'day' | 'holding', opts: { selected?: string[]; menuItem?: 
       <ItemMenu item={opts.menuItem ?? item} area={area} anchorRef={anchorRef} onClose={vi.fn()} onReschedule={vi.fn()} />
     </ItemCallbacksContext.Provider>,
   )
-  return { onMoveToHolding, onRescheduleTo, onDeleteItem, onToggleSelected, onMoveSelectedToHolding, onMoveSelectedToToday }
+  return { onMoveToHolding, onRescheduleTo, onDeleteItem, onToggleSelected, onMoveSelectedToHolding, onMoveSelectedToToday, onSetLinked }
 }
 
 describe('ItemMenu Move action', () => {
@@ -54,6 +56,20 @@ describe('ItemMenu Move action', () => {
     // Logical today (day-start-hour aware) — between midnight and the day-start hour
     // "today" is still yesterday's page.
     expect(onRescheduleTo).toHaveBeenCalledWith('x', todayISO())
+  })
+})
+
+describe('ItemMenu Link action', () => {
+  it('an unlinked item shows "Link to above" and routes onSetLinked(id, true)', () => {
+    const { onSetLinked } = setup('day')
+    fireEvent.click(screen.getByText('Link to above'))
+    expect(onSetLinked).toHaveBeenCalledWith('x', true)
+  })
+
+  it('a linked item shows "Unlink from above" and routes onSetLinked(id, false)', () => {
+    const { onSetLinked } = setup('day', { menuItem: { ...item, linked: true } })
+    fireEvent.click(screen.getByText('Unlink from above'))
+    expect(onSetLinked).toHaveBeenCalledWith('x', false)
   })
 })
 
