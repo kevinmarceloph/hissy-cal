@@ -107,31 +107,65 @@ A **category** is a user-defined prefix tag: a `shortcode` (e.g. `HC`), a `name`
 ### Linked Items (sibling locks / chains) — Phase 15
 
 A **linked** item (`linked: true`) depends on the sibling directly above it — its **elder**. It stays
-**locked** (greyed, with a small chain glyph left of its bullet) until the elder reaches a terminal
-state (`done` or `cancelled`), at which point it un-greys but **stays linked** (re-completing or
-re-opening the elder re-locks it). This expresses "do B only after A" *without nesting* B under A — B
-remains a sibling.
+**locked** (greyed) until the elder reaches a terminal state (`done` or `cancelled`) — at which point
+completing/cancelling the elder **severs the link**, freeing the younger for good (it is no longer
+linked; re-opening the elder does **not** re-lock it). This expresses "do B only after A" *without
+nesting* B under A — B remains a sibling.
 
+- **Indicator — a connector between checkboxes.** A linked item draws a vertical connector in the
+  bullet column joining its checkbox to the elder's, with a small link glyph centered in the gap
+  (`CalendarItem`, positioned `top: -16, height: 32` to bridge the 48px row pitch). Severing the link
+  removes the connector.
 - **Adjacency model.** `linked` means "linked to my previous *visual* sibling." A **chain** is a
   maximal contiguous run of linked siblings; each link depends only on its **own** immediate elder, so
-  completing/cancelling a mid-chain item unlocks just the item below it. *Visual sibling* = previous
-  item in the same render group: same division for top-level day items, `parent.children` for nested
-  items, and `holdingItems`/`parent.children` in the Inbox. (`chainIds` / `findChain` in `utils.ts`.)
-- **Lock is purely derived.** Each render site passes a child its elder's state (`elderState` prop on
-  `CalendarItem`); `isLocked = linked && elder exists && !isTerminalState(elder)`. No completion state
-  is stored or migrated — there is no store logic in the lock itself, only the `linked` flag.
+  completing/cancelling a mid-chain item severs the link to just the item below it (which becomes the
+  new head of the remainder). *Visual sibling* = previous item in the same render group: same division
+  for top-level day items, `parent.children` for nested items, and `holdingItems`/`parent.children` in
+  the Inbox. (`chainIds` / `findChain` / `resolveSiblings` in `utils.ts`.)
+- **Lock is derived; severance is a mutation.** The *lock* is derived at render — each site passes a
+  child its elder's state (`elderState` prop), `isLocked = linked && elder exists &&
+  !isTerminalState(elder)`. The *unlink-on-completion* is an explicit store mutation: `toggleDone` /
+  `setItemState`, on a transition to a terminal state, clear `linked` on the immediate younger sibling
+  (`severLinkToYounger`). No completion state is otherwise stored or migrated.
 - **Still interactive while locked.** Greying is a `0.5` opacity on the row content, which does **not**
-  block pointer events: the checkbox still takes left- / right- / middle-click. (You can complete a
-  locked item directly, which unlocks its own younger.)
+  block pointer events: the checkbox still takes left- / right- / middle-click. (Completing a locked
+  item directly severs *its own* younger's link.)
 - **Set / clear.** `+ ` at line start links to the elder; `0+ ` unlinks (explicit set/clear, mirroring
   the `! `…/`0! ` priority prefix — not a same-code toggle). Also a **Link to / Unlink from above**
   item-menu row. Store action: `setLinked(id, linked)`. Linking the first item in a group is a no-op
-  (no elder → never locked, no glyph).
+  (no elder → never locked, no connector).
 - **Chains drag as a unit.** Dragging any chain member relocates the whole chain: `App.handleDragEnd`
   moves the chain **head** through the normal drop rules, then re-attaches the tail behind it with
   `placeAfter` (functional `setState` composes the moves within one drop). Dropping a chain onto one of
   its own members is a no-op. *(The drag preview still shows a single row; only the drop result moves
   the chain — fuller multi-item drag visuals are deferred to the Phase 13 DND overhaul.)*
+
+#### Chain integrity across mutations (Phase 15.1)
+
+Because links are adjacency-based, every structural mutation is made chain-coherent by four rules
+(`resolveSiblings` / `prevSiblingId` / `chainIds` resolve "who are X's visual siblings"):
+
+- **R1 — splice preserves.** A newly inserted/dedented sibling links *iff the item it displaces
+  downward is linked* (gated to the same division at the day's top level). So `Enter` **between** two
+  chained items joins the chain; `Enter` after the last member (nothing linked below) starts a fresh
+  unlinked item; `createBefore`/dedent follow the same rule (dedenting *into* a chain links the item).
+- **R2 — leaving the group clears.** Indent (becomes a child), nest-into, move-to-Inbox/division/slot,
+  and single reschedule clear `linked` on the moved item; survivors heal via R4.
+- **R3 — chain-preserving relocations keep links.** `placeAfter`/chain-drag, chain-aware
+  `moveItemSibling` (the whole chain slides past one neighbor; at a band edge it re-homes to the
+  adjacent band), and bulk multi-select moves (keep `linked` on a member iff its elder is in the moved
+  set) are the only paths that carry links across a move.
+- **R4 — a head is never effectively linked.** The first item in a group renders unlocked (`elderState
+  == null`), so delete / reorder that promotes a linked item to head — or removes an elder — self-heals
+  with no data fix.
+
+| Mutation | Behavior |
+|---|---|
+| `createItem` / `createBefore` / `dedentItem` | link iff the displaced-below sibling is linked (R1) |
+| `indentItem` / `nestItemInto` / `moveItemTo*` / `rescheduleItem` | clear (R2) |
+| `moveItemSibling` (`Cmd+Shift+↑/↓`) | whole chain moves as a block; band-edge re-homes the chain (R3) |
+| bulk `moveItemsToHolding` / `rescheduleItems` | keep `linked` iff the elder is also moving (R3) |
+| `deleteItem` / merge / state / type / time | no change — survivors self-heal (R4) |
 
 ### Loose Placement
 
@@ -175,7 +209,7 @@ Nesting depth is **infinite** (Workflowy model). A note sub-item inside a task p
 
 The keyboard is the primary editing surface (the app is a bullet-list editor first). All actions below are handled in `ItemRow.tsx` (tasks/notes) unless noted; block headers differ (see below). Focus order follows visual order (`flatDayOrder` / `flatHoldingOrder`).
 
-### Modal editing — Normal / Edit modes (Phase 16)
+### Modal editing — Normal / Edit modes (Phase 17)
 
 Editing is modal, like vim. Two pieces of state in `App.tsx` (threaded through `ItemCallbacks`):
 - **`focusedItemId`** — the item whose `<input>` is mounted & focused. Non-null ⟺ **Edit mode**.
@@ -188,7 +222,7 @@ Mode is derived: `editing = focusedItemId !== null`; `normal = focusedItemId ===
 - **`↑`/`↓` (and `k`/`j`) in Normal mode** — move the cursor through the combined day + Inbox visual order (`stepCursor`). A `window` keydown listener handles Normal mode; it bails when focus is in another text field (e.g. a `TimeField`) or while Settings / the conflict banner is open.
 - **Blur** (clicking empty space) also drops Edit → Normal keeping the cursor (`onExitEdit`), so the indicator is always present.
 
-Transitions: `onFocusItem(id)` (enter Edit, sets both), `onExitEdit(id)` (Edit→Normal, keep cursor), `onSetCursor(id)` (move cursor / land after a delete, clears focus). *Richer Normal-mode single-key actions are deferred to Phase 16-B (PLAN Future #12).*
+Transitions: `onFocusItem(id)` (enter Edit, sets both), `onExitEdit(id)` (Edit→Normal, keep cursor), `onSetCursor(id)` (move cursor / land after a delete, clears focus). *Richer Normal-mode single-key actions are deferred to Phase 17-B (PLAN Future #12).*
 
 **Navigation & focus**
 - `↑` / `↓` — move focus to the previous / next item in visual order (commits the current edit first).
@@ -336,5 +370,8 @@ A Django + DRF backend (`backend/`) persists state server-side so the app can be
 - **Client sync** (`api/state.ts` + `store.ts`) — opt-in via build-time `VITE_API_URL`. When enabled: render instantly from the localStorage cache, then `GET /api/state` on mount and hydrate (`selectedDate` still reset to today); a null response keeps the empty state (no sampleData). Every change writes the localStorage cache and, once hydrated, a **debounced (~800ms) PUT**. A guard prevents PUTs before the initial GET resolves (so the empty default never clobbers server data); GET failures fall back to the cache. When `VITE_API_URL` is unset, the app is local-only and seeds from `sampleData`.
 - **The synced document is content + settings, not view-state.** Item content plus the `settings` block (above) make up the PUT payload; per-day division snapshots (`DayData.divisions`, Phase 14) ride inside `days` as ordinary content — no migration, no API change, and they participate in the 409 conflict flow like any item edit. View state (`expanded`, `selectedDate`) is stripped (`stripViewState`) and kept device-local — so collapsing a bullet or changing day on one device never syncs to (or clobbers) another. PUTs are skipped entirely when only view-state changed. On hydrate, the device's `expanded` map is re-applied onto the server's content (`collectExpanded`/`applyExpanded`); items with no local state (a fresh session/device) **default to expanded** so hydrated content is shown rather than hidden. This also matches the eventual normalized/row-sync shape (see [Collaboration & sync evolution](PLAN.md)).
 - **Item ids are globally-unique UUIDs** (`newId(prefix)` → `<prefix>-<uuid>` in `utils.ts`), used by `createItem`/`addItemToDivision`/`addHoldingItem`/import. Not `Date.now()` — UUIDs are collision-free and merge-safe, a prerequisite for any future multi-device/CRDT sync.
-- **Refresh (`store.refresh()` + `refreshing`).** Re-fetches the server document on demand: flushes any pending debounced PUT first (so newer local edits aren't clobbered by stale server data), then `GET`s and re-applies via the shared `applyServerData` (re-applies device-local expand state and **keeps the currently-viewed date**, unlike the mount hydrate which resets to today). No-op when the backend is disabled. Triggered two ways: (1) **auto on foreground** — a `visibilitychange→visible` listener re-fetches whenever the app returns to the foreground (PWA reopen, tab switch); (2) **pull-to-refresh** — in `DayView`, native non-passive touch listeners on the scroll container detect a downward pull from the top (skipped during a dnd drag, threshold ~60px damped) and call `refresh()`. Both exist because iOS standalone PWAs (added to home screen) have no browser chrome and thus no native pull-to-refresh or address-bar reload.
+- **Refresh (`store.refresh()` + `refreshing`).** Re-fetches the server document on demand: flushes any pending debounced PUT first (so newer local edits aren't clobbered by stale server data), then `GET`s and re-applies via the shared `applyServerData` (re-applies device-local expand state and **keeps the currently-viewed date**, unlike the mount hydrate which resets to today). No-op when the backend is disabled. Triggered three ways: (1) **auto on foreground** — a `visibilitychange→visible` listener re-fetches whenever the app returns to the foreground (PWA reopen, tab switch); (2) **on reconnect** — a `window 'online'` listener re-fetches and flushes unsynced edits the moment the connection returns; (3) **pull-to-refresh** — in `DayView`, native non-passive touch listeners on the scroll container detect a downward pull from the top (skipped during a dnd drag, threshold ~60px damped) and call `refresh()`. (1) and (3) exist because iOS standalone PWAs (added to home screen) have no browser chrome and thus no native pull-to-refresh or address-bar reload.
+- **Unstable-connection behavior & the unsynced indicator (`store.unsynced`).** The app is offline-first: reads fall back to the localStorage cache (swallowed GET failures) and every edit always writes the cache. Saves go through one `flushSave` used by every trigger; it advances `lastSyncedRef` (the "in sync" marker) **only on a successful ack**, so a swallowed network failure stays dirty and the next edit / reconnect / foreground refresh retries it — nothing is lost because each PUT carries the whole document. A `savingRef` serializes PUTs so concurrent triggers (timer + `online` + foreground) can't race into a phantom 409. While local content differs from what the server acked, `store.unsynced` is true and `App.tsx` shows a small amber "Unsynced" hint (a pill on desktop, a dot on the overflow menu); the conflict banner supersedes it. The **diverged alert is connection-gated by construction** — it only fires on an actual `409`, so offline you never see one; if another device wrote while you were offline, the first successful PUT after reconnecting surfaces it then.
+- **Offline boot reconcile (`serverSeenRef`).** A null PUT base normally means "clean server, safe to PUT"; but a null base caused by an *offline boot* (the mount GET never landed) would make the server `409` a first save as a phantom conflict. `serverSeenRef` (true once any GET resolves) distinguishes the two. On reconnect, `refresh` skips the pre-flush when the server was never seen and instead reconciles the fetched data against local: with **no offline edits** it adopts the server copy; with offline edits and server data present it surfaces a real conflict for the user to resolve (load/keep) rather than silently clobbering either side.
+- **Offline app-shell (`frontend/public/sw.js`).** A hand-rolled service worker makes the *page itself* load offline (after one online visit), complementing the offline-first data layer above. Strategy: navigations are network-first with a cached-shell fallback (a fresh deploy is picked up online, the app still boots offline); `/static/*` (hashed, immutable) is cache-first (and self-populates on first controlled load); `/api/*` is never touched (the store owns sync). Registered **prod-only** from `main.tsx` (in dev it would fight Vite HMR, and assets aren't under `/static/` there). It's hand-rolled rather than `vite-plugin-pwa` because the bundle is served under `/static/` while a SW only controls URLs beneath its own path — so Django serves `sw.js` from the **origin root** (`config/urls.py` → `/sw.js`, `Service-Worker-Allowed: /`, `Cache-Control: no-cache`) to give it `/` scope. The `manifest.webmanifest` (PWA install metadata, `scope`/`start_url` = `/`) can ride under `/static/` since a manifest's own URL doesn't constrain scope.
 - **Conflict handling (`store.conflict` + resolvers).** The store tracks the last server `updated_at` (`serverUpdatedAtRef`) and sends it as the PUT base. When a PUT comes back `409` (another device wrote in between), the store stores the server's current state in `conflict` and **pauses auto-save** (no further PUTs fire) so the two divergent versions can't overwrite each other. `App.tsx` renders a banner offering: **Load latest** (`resolveConflictLoadLatest` — adopt the server copy via `applyServerData`, discarding this device's unsaved edits) or **Keep mine** (`resolveConflictKeepMine` — `force` PUT this device's state over the server). A pull-to-refresh while a conflict is open behaves as Load latest. This is the optimistic-concurrency stop, not a merge — the tree's concurrent moves/deletes make automatic merge a CRDT problem (see Stage 1 in [Collaboration & sync evolution](PLAN.md)); the 409 turns silent cross-device data loss into a visible, recoverable choice.

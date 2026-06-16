@@ -77,6 +77,7 @@ export default function App() {
     importDayItems,
     refresh,
     refreshing,
+    unsynced,
     conflict,
     resolveConflictLoadLatest,
     resolveConflictKeepMine,
@@ -130,7 +131,7 @@ export default function App() {
   const [focusedItemId, setFocusedItemId] = useState<string | null>(null)
   const focusedItemIdRef = useRef<string | null>(null)
   const focusCursorAtRef = useRef<number | null>(null)
-  // Phase 16 (modal editing): the Normal-mode cursor — the always-visible current item.
+  // Phase 17 (modal editing): the Normal-mode cursor — the always-visible current item.
   // While editing it tracks focusedItemId; it persists after Esc/blur drop to Normal mode.
   const [cursorItemId, setCursorItemId] = useState<string | null>(null)
   const cursorItemIdRef = useRef<string | null>(null)
@@ -162,7 +163,7 @@ export default function App() {
   const dayFlatOrder = useMemo(() => flatDayOrder(selectedDayItems, dayDivisions), [selectedDayItems, dayDivisions])
   const holdingFlatOrder = useMemo(() => flatHoldingOrder(state.holdingItems), [state.holdingItems])
 
-  // Phase 16: Normal-mode keyboard. Active only when a cursor exists but no item is being
+  // Phase 17: Normal-mode keyboard. Active only when a cursor exists but no item is being
   // edited (focusedItemId === null). Esc/Enter re-enter Edit on the cursor item; ↑/↓ (and
   // k/j) walk it through the combined day+inbox visual order. Bails when focus is in any
   // other text field (e.g. a TimeField) or while a modal is open, so it never hijacks typing.
@@ -484,6 +485,15 @@ export default function App() {
 
         {/* Desktop controls */}
         <div className="hidden xl:flex items-center gap-2">
+          {unsynced && !conflict && (
+            <span
+              title="Unsynced changes — they'll sync automatically when the connection returns"
+              className="flex items-center gap-1.5 text-xs text-amber-600 whitespace-nowrap"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+              Unsynced
+            </span>
+          )}
           <ThemePicker theme={theme} onChange={setTheme} />
           <button
             onClick={() => setSettingsOpen(true)}
@@ -515,6 +525,12 @@ export default function App() {
           >
             ⋯
           </button>
+          {unsynced && !conflict && (
+            <span
+              title="Unsynced changes — they'll sync automatically when the connection returns"
+              className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white"
+            />
+          )}
           {headerMenuOpen && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setHeaderMenuOpen(false)} />

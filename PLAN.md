@@ -698,12 +698,133 @@ on its own immediate elder), and a chain drags as a unit.
 ### Deferred
 - **Multi-item drag *preview*** (an overlay showing the whole chain in motion) — the app has no
   `DragOverlay`; only the drop *result* moves the chain today. Pairs with the Phase 13 DND overhaul.
-- Adjacency links are re-derived on arbitrary single-item reorders/deletes (the documented limitation);
-  revisit with Phase 13.
 
 ---
 
-## Phase 16 — Modal editing (Normal / Edit modes) *(shipped)*
+## Phase 15.1 — Chain integrity across structural mutations *(shipped)*
+
+### Goal
+Phase 15 made only *drag* chain-aware. Make the whole mutation surface chain-coherent via four rules,
+so create/indent/dedent/keyboard-move/bulk-move never silently split a chain or leave stale links.
+
+### The four rules
+- **R1 — splice preserves.** A newly inserted/dedented sibling links iff the sibling it displaces
+  downward is linked (same-division gated at top level). `createItem` (incl. mid-text split),
+  `createBefore`, `dedentItem`. → "create *between* linked items links them"; "dedent *into* a chain
+  links it"; end-of-chain `Enter` stays unlinked.
+- **R2 — leaving the group clears.** `indentItem`, `nestItemInto`, `moveItemToHolding` /
+  `moveItemToDivision` / `moveItemToSlot`, `rescheduleItem` drop `linked` on the moved item.
+- **R3 — chain-preserving relocations keep links.** `placeAfter`/chain-drag (Phase 15); chain-aware
+  `moveItemSibling` (whole chain slides past one neighbor via `moveChainInList`; band-edge re-homes all
+  members to the adjacent band); bulk `moveItemsToHolding` / `rescheduleItems` (keep `linked` iff the
+  elder is in the moved set — `chainKeptIds`).
+- **R4 — a head is never effectively linked.** First-in-group renders unlocked (`elderState == null`),
+  so delete/reorder that removes an elder or promotes a member to head self-heals — no data fix.
+
+### Implementation
+- `utils.ts` — factored `resolveSiblings` (the single sibling-group resolver) out of `findChain`; added
+  `prevSiblingId`. `store.ts` — `moveChainInList` + `chainKeptIds` helpers; R1 set / R2 clear / R3 keep
+  threaded through the listed actions. No `types.ts` / storage / sync change.
+
+### Confirmed product decisions
+- End-of-chain `Enter` does **not** link (only "between" links).
+- Keyboard sibling-move **and** bulk moves are chain-aware now (like drag).
+
+### Verification *(done 2026-06-16)*
+1. ✅ `npm run build` + `npm run test:run` — **352 passing** (new: `resolveSiblings`/`prevSiblingId`;
+   R1 create-between/end-of-chain/createBefore/dedent; R2 indent/move clears; R3 bulk whole-vs-partial
+   chain + chain-aware `moveItemSibling` same-band block-move + band-edge re-home).
+2. ✅ Browser-verified live: `Enter` on the elder inserts a **linked** item between (chain A→X→B intact,
+   two glyphs); `Cmd+Shift+↓` on a chain member slides the whole chain past the outside neighbor with
+   links intact; no console errors. Indent/dedent/bulk covered by the store suite.
+
+### Deferred
+- Re-pointing nuance: indenting/deleting the *head* of a chain re-points the follower to its new prev
+  sibling (adjacency), not carrying the chain. Acceptable; revisit only if it surprises.
+
+---
+
+## Phase 15.2 — Sever-on-complete + connector indicator *(shipped)*
+
+Two refinements to the linked-items UX:
+
+- **Completing/cancelling an elder severs the link** to its immediate younger (instead of merely
+  un-greying it). `toggleDone` / `setItemState`, on a transition to a terminal state, clear `linked` on
+  the next sibling (`severLinkToYounger`, using `resolveSiblings`). The younger is freed for good —
+  re-opening the elder does not re-lock; a mid-chain completion makes the freed younger the new head of
+  the remainder. The render lock stays derived; this only adds the mutation.
+- **The linked indicator is now a connector between the two checkboxes** (a vertical line in the bullet
+  column with a small link glyph centered in the gap), replacing the chain icon in the row's icon slot.
+  Drawn in `CalendarItem` at `top: -16, height: 32` (bridges the 48px row pitch); `ItemRow` no longer
+  takes `showLink`.
+
+### Verification *(done 2026-06-16)*
+1. ✅ `npm run build` + `npm run test:run` — **354 passing** (new store tests: `toggleDone` severs the
+   younger; `setItemState cancelled` severs while `doing`/`todo` don't; re-opening doesn't re-link).
+2. ✅ Browser-verified live: a 4-item chain shows connector lines + centered link glyphs between
+   checkboxes; completing the head severs its link (line gone, younger un-greyed and freed) while the
+   rest of the chain stays locked; no console errors.
+
+### Deferred
+- The connector assumes the elder is the directly-adjacent row; if the elder has *expanded children*
+  between it and the younger, the line points up into the subtree rather than the elder's checkbox.
+  Uncommon (chains are usually leaf siblings); revisit with the Phase 13 DND/line work.
+
+---
+
+## Phase 16 — Offline App-Shell & Reconnect Sync *(shipped)*
+
+### Goal
+Two complementary offline improvements: (1) make the **page itself** load with no network after a
+first online visit (until now only the *data* was offline-first — the HTML/JS still had to come from
+Render); (2) make an **unstable connection** degrade gracefully — keep editing offline, auto-sync the
+moment the link returns, and show whether there are unsynced changes. The diverged ("changed on
+another device") alert stays connection-gated — it can only fire on a real `409`.
+
+### Decisions
+- **Hand-rolled service worker** (`frontend/public/sw.js`), not `vite-plugin-pwa`. The prod bundle is
+  served under `/static/` by WhiteNoise, but a SW only controls URLs beneath its own path — so it must
+  live at the **origin root** (`/sw.js`) for `/` scope. Hand-rolling sidesteps the plugin's
+  base/precache-manifest dance and keeps the dependency list tiny (matches the repo's minimal-deps
+  ethos). Strategy: navigations network-first → cached-shell fallback; `/static/*` cache-first
+  (self-populating); `/api/*` untouched (store owns sync). Registered **prod-only** (dev would fight
+  Vite HMR; assets aren't under `/static/` there).
+- **Django serves `sw.js` from root** (`config/urls.py`), with `Service-Worker-Allowed: /` +
+  `Cache-Control: no-cache`. The `manifest.webmanifest` stays under `/static/` (a manifest's own URL
+  doesn't constrain its `scope`/`start_url`, both `/`).
+- **Save through one `flushSave`** shared by every trigger; advance the "in sync" marker
+  (`lastSyncedRef`) **only on a successful ack** so a swallowed failure stays dirty and retries. A
+  `savingRef` serializes PUTs so concurrent triggers can't race into a phantom `409`.
+- **Reconnect trigger:** a `window 'online'` listener calls `refresh()` (flush + fetch). Foreground
+  (`visibilitychange`) already existed; `online` closes the desktop-tab-stays-unsynced gap.
+- **Unsynced indicator** (`store.unsynced`): amber pill (desktop) / dot (overflow menu); the conflict
+  banner supersedes it.
+- **Offline-boot reconcile** (`serverSeenRef`): distinguish a null PUT base meaning "clean server"
+  from one meaning "the mount GET never landed." On reconnect, with no offline edits adopt the server;
+  with offline edits + server data, surface a real conflict instead of a phantom `409` or a clobber.
+
+### Implementation
+- `frontend/public/sw.js`, `frontend/public/manifest.webmanifest`; `index.html` (`<link rel="manifest">`
+  + `theme-color`); `src/main.tsx` (prod-only `navigator.serviceWorker.register('/sw.js')`).
+- `backend/config/urls.py` — `service_worker` view + `path("sw.js", …)` ahead of the SPA catch-all.
+- `src/store.ts` — `flushSave`, `savingRef`, `serverSeenRef`, `unsynced` state; rewritten debounce
+  effect + `refresh` (guarded pre-flush + reconcile); `online` listener; conflict resolvers clear
+  `unsynced`. `src/App.tsx` — `unsynced` pill/dot.
+
+### Verification *(done 2026-06-16)*
+1. ✅ `npm run build` green (SW + manifest land at `dist/` root; `index.html` manifest link rewritten
+   to `/static/…`; `sw.js` registered via the untouched `/sw.js` string). `npm run test:run` — **344
+   passing** (new: unsynced lifecycle, stays-unsynced-on-network-error, `online`-event retry,
+   offline-boot conflict, offline-boot adopt-server). Backend `manage.py test state` — **12 passing**
+   (new: `/sw.js` served from root with JS mime + `Service-Worker-Allowed`; missing file 404s, not the
+   SPA shell).
+2. Manual (prod build behind Django): load online once, go offline (DevTools), reload → app shell + last
+   data render from cache; edit offline → amber "Unsynced" shows; back online → it clears and the PUT lands;
+   edit on a second device meanwhile → first device's reconnect PUT raises the Load latest / Keep mine banner.
+
+---
+
+## Phase 17 — Modal editing (Normal / Edit modes) *(shipped)*
 
 ### Goal
 A vim-like editing model with a **persistent current-item indicator** and an **Esc toggle**
@@ -728,7 +849,7 @@ and drops to Normal mode on that same item.
 - **Blur also drops to Normal mode** keeping the cursor (`onEditingChange(false)` → `onExitEdit`), so
   clicking empty space leaves the indicator on the last item — a truly always-present cursor.
 - **Normal-mode keys are minimal** (Esc/Enter = edit; ↑/↓ and k/j = move cursor). Richer single-key
-  actions are deferred to **Phase 16-B** (Future).
+  actions are deferred to **Phase 17-B** (Future).
 
 ### Implementation
 - `utils.ts` — pure helpers `stepCursor(order, current, dir)` and `cursorAfterDelete(order, id)`.
@@ -751,8 +872,10 @@ and drops to Normal mode on that same item.
    mode **↓** walks the chevron to the next item; click "+ add item" under an empty division then
    **Esc** on the blank input → row removed, chevron falls back to the previous item.
 
-### Deferred → Phase 16-B
+### Deferred → Phase 17-B
 See Future #12.
+
+---
 
 ---
 
@@ -815,7 +938,7 @@ Items in this section are ideas noted during development — not yet planned for
 
 11. **Phase 6c — Theme experiments.** Use the Frontend Design skill to explore Persona-style themes and color systems.
 
-12. **Phase 16-B — Richer Normal-mode actions.** Phase 16 ships the modal Normal/Edit toggle with
+12. **Phase 17-B — Richer Normal-mode actions.** Phase 17 ships the modal Normal/Edit toggle with
     only cursor navigation. Add vim-style single-key actions in Normal mode (no input focused): e.g.
     `space`/`x` = toggle done, `dd`/`Delete` = delete the current item, `o` = new item below (and edit
     it), maybe `>`/`<` = indent/dedent. Reuse the existing store actions; gate the global keydown the

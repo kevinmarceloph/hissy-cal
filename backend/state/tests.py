@@ -1,5 +1,8 @@
 import os
+import tempfile
+from pathlib import Path
 
+from django.test import TestCase, override_settings
 from rest_framework.test import APITestCase
 
 TOKEN = "test-token"
@@ -97,3 +100,27 @@ class StateApiTests(APITestCase):
     def test_x_api_key_header_is_accepted(self):
         self.client.credentials(HTTP_X_API_KEY=TOKEN)
         self.assertEqual(self.client.get("/api/state").status_code, 200)
+
+
+class ServiceWorkerRouteTests(TestCase):
+    """The offline app-shell SW must be served from the origin root (/sw.js), not /static/,
+    so its control scope covers the whole app — and without auth, since the browser fetches
+    it unauthenticated."""
+
+    def test_serves_sw_from_root_with_js_mime_and_scope_header(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "sw.js").write_text("// sw\n")
+            with override_settings(FRONTEND_DIST=Path(d)):
+                res = self.client.get("/sw.js")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res["Content-Type"], "text/javascript")
+        self.assertEqual(res["Service-Worker-Allowed"], "/")
+        self.assertEqual(b"".join(res.streaming_content), b"// sw\n")
+
+    def test_missing_sw_is_404_not_spa_shell(self):
+        # The route must not fall through to the SPA catch-all (which would 200 the HTML shell
+        # under a JS content-type and break SW registration).
+        with tempfile.TemporaryDirectory() as d:
+            with override_settings(FRONTEND_DIST=Path(d)):
+                res = self.client.get("/sw.js")
+        self.assertEqual(res.status_code, 404)

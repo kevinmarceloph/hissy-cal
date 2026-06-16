@@ -428,6 +428,163 @@ describe('placeAfter', () => {
   })
 })
 
+// ── Phase 15.1: chain integrity across mutations ──────────────────────────────
+
+describe('Phase 15.1 — chain integrity', () => {
+  const chainDay = () => initialState({ days: { [TODAY]: { items: [
+    makeItem('a', { division: 'morning' }),
+    makeItem('b', { division: 'morning', linked: true }),
+    makeItem('c', { division: 'morning', linked: true }),
+  ] } } })
+
+  // R1 — splice preserves
+  it('createItem between two chained items links the new item (chain stays connected)', () => {
+    seedLocalStorage(chainDay())
+    const { result } = renderStore()
+    let id = ''
+    act(() => { id = result.current.createItem('a', null, 'x') })
+    const items = result.current.state.days[TODAY].items
+    expect(items.map(i => i.id)).toEqual(['a', id, 'b', 'c'])
+    expect(items[1].linked).toBe(true)   // new item linked
+    expect(items[2].linked).toBe(true)   // b still linked (now to the new item)
+  })
+
+  it('createItem after the last chain member is unlinked (end of chain)', () => {
+    seedLocalStorage(chainDay())
+    const { result } = renderStore()
+    let id = ''
+    act(() => { id = result.current.createItem('c', null, 'x') })
+    const items = result.current.state.days[TODAY].items
+    expect(items.map(i => i.id)).toEqual(['a', 'b', 'c', id])
+    expect(items[3].linked).toBeFalsy()
+  })
+
+  it('createBefore a linked item links the new item', () => {
+    seedLocalStorage(chainDay())
+    const { result } = renderStore()
+    let id = ''
+    act(() => { id = result.current.createBefore('b', null, 'x') })
+    const items = result.current.state.days[TODAY].items
+    expect(items.map(i => i.id)).toEqual(['a', id, 'b', 'c'])
+    expect(items[1].linked).toBe(true)
+  })
+
+  it('dedent into the middle of a chain links the dedented item', () => {
+    seedLocalStorage(initialState({ days: { [TODAY]: { items: [
+      makeItem('p', { division: 'morning', expanded: true, children: [makeItem('c')] }),
+      makeItem('q', { division: 'morning', linked: true }),
+    ] } } }))
+    const { result } = renderStore()
+    act(() => result.current.dedentItem('c'))   // p, c, q  (c lands before linked q)
+    const items = result.current.state.days[TODAY].items
+    expect(items.map(i => i.id)).toEqual(['p', 'c', 'q'])
+    expect(items.find(i => i.id === 'c')!.linked).toBe(true)
+  })
+
+  it('dedent before a non-linked sibling stays unlinked', () => {
+    seedLocalStorage(initialState({ days: { [TODAY]: { items: [
+      makeItem('p', { division: 'morning', expanded: true, children: [makeItem('c')] }),
+      makeItem('q', { division: 'morning' }),   // not linked
+    ] } } }))
+    const { result } = renderStore()
+    act(() => result.current.dedentItem('c'))
+    expect(result.current.state.days[TODAY].items.find(i => i.id === 'c')!.linked).toBeFalsy()
+  })
+
+  // R2 — leaving the group clears
+  it('indent clears linked', () => {
+    seedLocalStorage(chainDay())
+    const { result } = renderStore()
+    act(() => result.current.indentItem('b'))
+    const a = result.current.state.days[TODAY].items[0]
+    expect(a.children.map(c => c.id)).toEqual(['b'])
+    expect(a.children[0].linked).toBeFalsy()
+  })
+
+  it('moveItemToHolding and rescheduleItem clear linked', () => {
+    seedLocalStorage(chainDay())
+    const { result } = renderStore()
+    act(() => result.current.moveItemToHolding('b'))
+    expect(result.current.state.holdingItems[0].linked).toBeFalsy()
+    act(() => result.current.rescheduleItem('c', '2099-01-01'))
+    expect(result.current.state.days['2099-01-01'].items[0].linked).toBeFalsy()
+  })
+
+  // R3 — chain-preserving bulk
+  it('bulk move of a whole chain preserves links (head clears); a partial selection clears the orphan', () => {
+    seedLocalStorage(chainDay())
+    const { result } = renderStore()
+    act(() => result.current.moveItemsToHolding(['a', 'b', 'c']))
+    let held = result.current.state.holdingItems
+    expect(held.map(i => i.id)).toEqual(['a', 'b', 'c'])
+    expect(held[0].linked).toBeFalsy()
+    expect(held[1].linked).toBe(true)
+    expect(held[2].linked).toBe(true)
+
+    seedLocalStorage(chainDay())
+    const { result: r2 } = renderStore()
+    act(() => r2.current.moveItemsToHolding(['b', 'c']))   // a stays
+    held = r2.current.state.holdingItems
+    expect(held.map(i => i.id)).toEqual(['b', 'c'])
+    expect(held[0].linked).toBeFalsy()   // b's elder a didn't move
+    expect(held[1].linked).toBe(true)    // c's elder b moved
+  })
+
+  // R3 — chain-aware keyboard move
+  it('Cmd+Shift+move slides a whole chain past one neighbor, keeping order + links', () => {
+    seedLocalStorage(initialState({ days: { [TODAY]: { items: [
+      makeItem('z', { division: 'morning' }),
+      makeItem('a', { division: 'morning' }),
+      makeItem('b', { division: 'morning', linked: true }),
+      makeItem('y', { division: 'morning' }),
+    ] } } }))
+    const { result } = renderStore()
+    act(() => result.current.moveItemSibling('b', 'down'))   // grab the tail; chain [a,b] hops y
+    const ids = result.current.state.days[TODAY].items.filter(i => i.division === 'morning').map(i => i.id)
+    expect(ids).toEqual(['z', 'y', 'a', 'b'])
+    expect(result.current.state.days[TODAY].items.find(i => i.id === 'b')!.linked).toBe(true)
+  })
+
+  it('Cmd+Shift+up at the band top re-homes the whole chain to the previous band', () => {
+    seedLocalStorage(initialState({ days: { [TODAY]: { items: [
+      makeItem('a', { division: 'noon' }),
+      makeItem('b', { division: 'noon', linked: true }),
+    ] } } }))
+    const { result } = renderStore()
+    act(() => result.current.moveItemSibling('a', 'up'))
+    const items = result.current.state.days[TODAY].items
+    expect(items.filter(i => i.division === 'morning').map(i => i.id)).toEqual(['a', 'b'])
+    expect(items.find(i => i.id === 'b')!.linked).toBe(true)
+  })
+
+  // Completing/cancelling an elder severs (not merely unlocks) the link to its immediate younger.
+  it('toggleDone on an elder unlinks the immediate younger; the rest of the chain is untouched', () => {
+    seedLocalStorage(chainDay())   // a, b(linked), c(linked)
+    const { result } = renderStore()
+    act(() => result.current.toggleDone('a'))
+    const items = result.current.state.days[TODAY].items
+    expect(items.find(i => i.id === 'b')!.linked).toBeFalsy()   // b freed
+    expect(items.find(i => i.id === 'c')!.linked).toBe(true)    // c still linked to b
+  })
+
+  it('setItemState cancelled severs; doing/todo do not', () => {
+    seedLocalStorage(chainDay())
+    const { result } = renderStore()
+    act(() => result.current.setItemState('b', 'doing'))
+    expect(result.current.state.days[TODAY].items.find(i => i.id === 'c')!.linked).toBe(true)
+    act(() => result.current.setItemState('b', 'cancelled'))
+    expect(result.current.state.days[TODAY].items.find(i => i.id === 'c')!.linked).toBeFalsy()
+  })
+
+  it('re-opening a completed elder does not re-link (severance is permanent)', () => {
+    seedLocalStorage(chainDay())
+    const { result } = renderStore()
+    act(() => result.current.toggleDone('a'))   // sever a→b
+    act(() => result.current.toggleDone('a'))   // back to todo
+    expect(result.current.state.days[TODAY].items.find(i => i.id === 'b')!.linked).toBeFalsy()
+  })
+})
+
 // ── nestItemInto ──────────────────────────────────────────────────────────────
 
 describe('nestItemInto', () => {
@@ -919,6 +1076,72 @@ describe('backend sync', () => {
     })
     await flush()
     expect(apiMock.fetchState).toHaveBeenCalled()
+  })
+
+  // ── Unsynced indicator + reconnect retry ─────────────────────────────────────
+
+  it('marks state unsynced after an edit and clears it once the PUT acks', async () => {
+    apiMock.fetchState.mockResolvedValue({ data: null, updated_at: 't0' })
+    const { result } = renderStore()
+    await flush()
+    await act(async () => { result.current.addHoldingItem('x') })
+    expect(result.current.unsynced).toBe(true)
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })
+    expect(result.current.unsynced).toBe(false)
+  })
+
+  it('stays unsynced (no conflict) when a save fails with a network error', async () => {
+    apiMock.fetchState.mockResolvedValue({ data: null, updated_at: 't0' })
+    apiMock.saveState.mockRejectedValue(new Error('offline'))
+    const { result } = renderStore()
+    await flush()
+    await act(async () => { result.current.addHoldingItem('x') })
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })
+    expect(result.current.unsynced).toBe(true)
+    expect(result.current.conflict).toBeNull()
+  })
+
+  it('retries the unsynced save when the connection is restored (online event)', async () => {
+    apiMock.fetchState.mockResolvedValue({ data: null, updated_at: 't0' })
+    apiMock.saveState.mockRejectedValueOnce(new Error('offline'))
+    const { result } = renderStore()
+    await flush()
+    await act(async () => { result.current.addHoldingItem('x') })
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })  // first save fails
+    expect(result.current.unsynced).toBe(true)
+
+    apiMock.saveState.mockResolvedValue({ updated_at: 't1' })
+    await act(async () => { window.dispatchEvent(new Event('online')); await flush() })
+    expect(result.current.unsynced).toBe(false)
+  })
+
+  it('surfaces a conflict (not a silent clobber) when reconnecting after offline edits', async () => {
+    // Mount GET fails (booted offline), and saves fail too while offline.
+    seedLocalStorage(initialState({ holdingItems: [makeItem('local')] }))
+    apiMock.fetchState.mockRejectedValueOnce(new Error('offline'))
+    apiMock.saveState.mockRejectedValue(new Error('offline'))
+    const { result } = renderStore()
+    await flush()
+    await act(async () => { result.current.addHoldingItem('offline-edit') })
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })  // save attempted, fails
+
+    // Reconnect: the GET now succeeds and the server has its own data.
+    const server: AppState = { days: {}, holdingItems: [makeItem('theirs')], selectedDate: TODAY }
+    apiMock.fetchState.mockResolvedValueOnce({ data: server, updated_at: 't1' })
+    await act(async () => { await result.current.refresh() })
+    expect(result.current.conflict).not.toBeNull()
+  })
+
+  it('adopts server data on reconnect when there were no offline edits', async () => {
+    seedLocalStorage(initialState({ holdingItems: [makeItem('cached')] }))
+    apiMock.fetchState.mockRejectedValueOnce(new Error('offline'))  // booted offline
+    const { result } = renderStore()
+    await flush()
+    const server: AppState = { days: {}, holdingItems: [makeItem('theirs')], selectedDate: TODAY }
+    apiMock.fetchState.mockResolvedValueOnce({ data: server, updated_at: 't1' })
+    await act(async () => { await result.current.refresh() })
+    expect(result.current.conflict).toBeNull()
+    expect(result.current.state.holdingItems.map(i => i.id)).toEqual(['theirs'])
   })
 
   it('sends the last-seen server timestamp as the PUT base', async () => {

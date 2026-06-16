@@ -144,7 +144,7 @@ export function useInlineItemEditing({ item, parentId, area, isEditing, onEditin
       return
     }
 
-    // Escape — leave Edit mode (Phase 16). An empty item is removed and the cursor drops to
+    // Escape — leave Edit mode (Phase 17). An empty item is removed and the cursor drops to
     // the previous item in Normal mode; a non-empty item is saved and the cursor stays on it
     // (commitEdit → onEditingChange(false) → onExitEdit keeps the indicator).
     if (e.key === 'Escape') {

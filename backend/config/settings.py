@@ -61,6 +61,9 @@ REST_FRAMEWORK = {
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# WhiteNoise doesn't know the PWA manifest extension; serve it with the spec MIME so browsers
+# honor the install metadata (otherwise it's application/octet-stream → rejected by some).
+WHITENOISE_MIMETYPES = {".webmanifest": "application/manifest+json"}
 # Collect the built SPA (index.html + hashed assets) into STATIC_ROOT for WhiteNoise.
 STATICFILES_DIRS = [FRONTEND_DIST] if FRONTEND_DIST.exists() else []
 STORAGES = {

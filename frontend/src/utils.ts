@@ -244,35 +244,61 @@ export function chainIds(siblings: CalendarItem[], id: string): string[] {
   return siblings.slice(start, end + 1).map(s => s.id)
 }
 
-// Locates `id`'s render-sibling list — top-level day items grouped by division (the visual
-// grouping, matching DayView), nested children, and the holding tree — then returns its chain.
-export function findChain(
+// Resolves `id`'s render-sibling list and its index within it — top-level day items grouped by
+// division (the visual grouping, matching DayView), nested children, and the holding tree. The
+// single source of truth for "who are X's visual siblings"; `findChain` / `prevSiblingId` build on it.
+export function resolveSiblings(
   dayItems: CalendarItem[],
   holdingItems: CalendarItem[],
   divisions: DivisionConfig[],
   id: string,
-): string[] {
+): { siblings: CalendarItem[]; index: number } | null {
   const top = dayItems.find(i => i.id === id)
   if (top) {
     const known = (d?: string) => !!d && divisions.some(div => div.id === d)
     const siblings = known(top.division)
       ? dayItems.filter(i => i.division === top.division)
       : dayItems.filter(i => !known(i.division))   // Anytime band: no division or an unknown one
-    return chainIds(siblings, id)
+    return { siblings, index: siblings.findIndex(i => i.id === id) }
   }
-  return findChainNested(dayItems, id)
-    ?? (holdingItems.some(i => i.id === id) ? chainIds(holdingItems, id) : null)
-    ?? findChainNested(holdingItems, id)
-    ?? [id]
+  return resolveNested(dayItems, id)
+    ?? (holdingItems.some(i => i.id === id)
+      ? { siblings: holdingItems, index: holdingItems.findIndex(i => i.id === id) }
+      : null)
+    ?? resolveNested(holdingItems, id)
 }
 
-function findChainNested(items: CalendarItem[], id: string): string[] | null {
+function resolveNested(items: CalendarItem[], id: string): { siblings: CalendarItem[]; index: number } | null {
   for (const item of items) {
-    if (item.children.some(c => c.id === id)) return chainIds(item.children, id)
-    const deeper = findChainNested(item.children, id)
+    const idx = item.children.findIndex(c => c.id === id)
+    if (idx !== -1) return { siblings: item.children, index: idx }
+    const deeper = resolveNested(item.children, id)
     if (deeper) return deeper
   }
   return null
+}
+
+// The linked chain containing `id`, in its render-sibling group. `[id]` if `id` isn't found.
+export function findChain(
+  dayItems: CalendarItem[],
+  holdingItems: CalendarItem[],
+  divisions: DivisionConfig[],
+  id: string,
+): string[] {
+  const group = resolveSiblings(dayItems, holdingItems, divisions, id)
+  return group ? chainIds(group.siblings, id) : [id]
+}
+
+// `id`'s previous visual sibling (its "elder"), or null if it's first in its group / not found.
+export function prevSiblingId(
+  dayItems: CalendarItem[],
+  holdingItems: CalendarItem[],
+  divisions: DivisionConfig[],
+  id: string,
+): string | null {
+  const group = resolveSiblings(dayItems, holdingItems, divisions, id)
+  if (!group || group.index <= 0) return null
+  return group.siblings[group.index - 1].id
 }
 
 function flattenItem(item: CalendarItem, result: string[]) {
@@ -318,7 +344,7 @@ export function rangeBetween(order: string[], aId: string, bId: string): string[
   return order.slice(lo, hi + 1)
 }
 
-// Phase 16 (modal editing): the next current-item id when the Normal-mode cursor steps
+// Phase 17 (modal editing): the next current-item id when the Normal-mode cursor steps
 // up or down a flat visual order. Returns null (no move) at the ends or when the current
 // id isn't in the order (e.g. its row is collapsed).
 export function stepCursor(order: string[], current: string | null, dir: 'up' | 'down'): string | null {
@@ -329,7 +355,7 @@ export function stepCursor(order: string[], current: string | null, dir: 'up' | 
   return next >= 0 && next < order.length ? order[next] : null
 }
 
-// Phase 16: where the cursor lands after an item is deleted (Esc on an empty item) — the
+// Phase 17: where the cursor lands after an item is deleted (Esc on an empty item) — the
 // previous item in visual order, else null when it was the first.
 export function cursorAfterDelete(order: string[], id: string): string | null {
   const idx = order.indexOf(id)
