@@ -921,6 +921,72 @@ describe('backend sync', () => {
     expect(apiMock.fetchState).toHaveBeenCalled()
   })
 
+  // ── Unsynced indicator + reconnect retry ─────────────────────────────────────
+
+  it('marks state unsynced after an edit and clears it once the PUT acks', async () => {
+    apiMock.fetchState.mockResolvedValue({ data: null, updated_at: 't0' })
+    const { result } = renderStore()
+    await flush()
+    await act(async () => { result.current.addHoldingItem('x') })
+    expect(result.current.unsynced).toBe(true)
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })
+    expect(result.current.unsynced).toBe(false)
+  })
+
+  it('stays unsynced (no conflict) when a save fails with a network error', async () => {
+    apiMock.fetchState.mockResolvedValue({ data: null, updated_at: 't0' })
+    apiMock.saveState.mockRejectedValue(new Error('offline'))
+    const { result } = renderStore()
+    await flush()
+    await act(async () => { result.current.addHoldingItem('x') })
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })
+    expect(result.current.unsynced).toBe(true)
+    expect(result.current.conflict).toBeNull()
+  })
+
+  it('retries the unsynced save when the connection is restored (online event)', async () => {
+    apiMock.fetchState.mockResolvedValue({ data: null, updated_at: 't0' })
+    apiMock.saveState.mockRejectedValueOnce(new Error('offline'))
+    const { result } = renderStore()
+    await flush()
+    await act(async () => { result.current.addHoldingItem('x') })
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })  // first save fails
+    expect(result.current.unsynced).toBe(true)
+
+    apiMock.saveState.mockResolvedValue({ updated_at: 't1' })
+    await act(async () => { window.dispatchEvent(new Event('online')); await flush() })
+    expect(result.current.unsynced).toBe(false)
+  })
+
+  it('surfaces a conflict (not a silent clobber) when reconnecting after offline edits', async () => {
+    // Mount GET fails (booted offline), and saves fail too while offline.
+    seedLocalStorage(initialState({ holdingItems: [makeItem('local')] }))
+    apiMock.fetchState.mockRejectedValueOnce(new Error('offline'))
+    apiMock.saveState.mockRejectedValue(new Error('offline'))
+    const { result } = renderStore()
+    await flush()
+    await act(async () => { result.current.addHoldingItem('offline-edit') })
+    await act(async () => { await new Promise(r => setTimeout(r, 850)) })  // save attempted, fails
+
+    // Reconnect: the GET now succeeds and the server has its own data.
+    const server: AppState = { days: {}, holdingItems: [makeItem('theirs')], selectedDate: TODAY }
+    apiMock.fetchState.mockResolvedValueOnce({ data: server, updated_at: 't1' })
+    await act(async () => { await result.current.refresh() })
+    expect(result.current.conflict).not.toBeNull()
+  })
+
+  it('adopts server data on reconnect when there were no offline edits', async () => {
+    seedLocalStorage(initialState({ holdingItems: [makeItem('cached')] }))
+    apiMock.fetchState.mockRejectedValueOnce(new Error('offline'))  // booted offline
+    const { result } = renderStore()
+    await flush()
+    const server: AppState = { days: {}, holdingItems: [makeItem('theirs')], selectedDate: TODAY }
+    apiMock.fetchState.mockResolvedValueOnce({ data: server, updated_at: 't1' })
+    await act(async () => { await result.current.refresh() })
+    expect(result.current.conflict).toBeNull()
+    expect(result.current.state.holdingItems.map(i => i.id)).toEqual(['theirs'])
+  })
+
   it('sends the last-seen server timestamp as the PUT base', async () => {
     apiMock.fetchState.mockResolvedValue({ data: null, updated_at: 't0' })
     const { result } = renderStore()

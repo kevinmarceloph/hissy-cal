@@ -703,7 +703,55 @@ on its own immediate elder), and a chain drags as a unit.
 
 ---
 
-## Long-term Product Milestones
+## Phase 16 — Offline App-Shell & Reconnect Sync *(shipped)*
+
+### Goal
+Two complementary offline improvements: (1) make the **page itself** load with no network after a
+first online visit (until now only the *data* was offline-first — the HTML/JS still had to come from
+Render); (2) make an **unstable connection** degrade gracefully — keep editing offline, auto-sync the
+moment the link returns, and show whether there are unsynced changes. The diverged ("changed on
+another device") alert stays connection-gated — it can only fire on a real `409`.
+
+### Decisions
+- **Hand-rolled service worker** (`frontend/public/sw.js`), not `vite-plugin-pwa`. The prod bundle is
+  served under `/static/` by WhiteNoise, but a SW only controls URLs beneath its own path — so it must
+  live at the **origin root** (`/sw.js`) for `/` scope. Hand-rolling sidesteps the plugin's
+  base/precache-manifest dance and keeps the dependency list tiny (matches the repo's minimal-deps
+  ethos). Strategy: navigations network-first → cached-shell fallback; `/static/*` cache-first
+  (self-populating); `/api/*` untouched (store owns sync). Registered **prod-only** (dev would fight
+  Vite HMR; assets aren't under `/static/` there).
+- **Django serves `sw.js` from root** (`config/urls.py`), with `Service-Worker-Allowed: /` +
+  `Cache-Control: no-cache`. The `manifest.webmanifest` stays under `/static/` (a manifest's own URL
+  doesn't constrain its `scope`/`start_url`, both `/`).
+- **Save through one `flushSave`** shared by every trigger; advance the "in sync" marker
+  (`lastSyncedRef`) **only on a successful ack** so a swallowed failure stays dirty and retries. A
+  `savingRef` serializes PUTs so concurrent triggers can't race into a phantom `409`.
+- **Reconnect trigger:** a `window 'online'` listener calls `refresh()` (flush + fetch). Foreground
+  (`visibilitychange`) already existed; `online` closes the desktop-tab-stays-unsynced gap.
+- **Unsynced indicator** (`store.unsynced`): amber pill (desktop) / dot (overflow menu); the conflict
+  banner supersedes it.
+- **Offline-boot reconcile** (`serverSeenRef`): distinguish a null PUT base meaning "clean server"
+  from one meaning "the mount GET never landed." On reconnect, with no offline edits adopt the server;
+  with offline edits + server data, surface a real conflict instead of a phantom `409` or a clobber.
+
+### Implementation
+- `frontend/public/sw.js`, `frontend/public/manifest.webmanifest`; `index.html` (`<link rel="manifest">`
+  + `theme-color`); `src/main.tsx` (prod-only `navigator.serviceWorker.register('/sw.js')`).
+- `backend/config/urls.py` — `service_worker` view + `path("sw.js", …)` ahead of the SPA catch-all.
+- `src/store.ts` — `flushSave`, `savingRef`, `serverSeenRef`, `unsynced` state; rewritten debounce
+  effect + `refresh` (guarded pre-flush + reconcile); `online` listener; conflict resolvers clear
+  `unsynced`. `src/App.tsx` — `unsynced` pill/dot.
+
+### Verification *(done 2026-06-16)*
+1. ✅ `npm run build` green (SW + manifest land at `dist/` root; `index.html` manifest link rewritten
+   to `/static/…`; `sw.js` registered via the untouched `/sw.js` string). `npm run test:run` — **344
+   passing** (new: unsynced lifecycle, stays-unsynced-on-network-error, `online`-event retry,
+   offline-boot conflict, offline-boot adopt-server). Backend `manage.py test state` — **12 passing**
+   (new: `/sw.js` served from root with JS mime + `Service-Worker-Allowed`; missing file 404s, not the
+   SPA shell).
+2. Manual (prod build behind Django): load online once, go offline (DevTools), reload → app shell + last
+   data render from cache; edit offline → amber "Unsynced" shows; back online → it clears and the PUT lands;
+   edit on a second device meanwhile → first device's reconnect PUT raises the Load latest / Keep mine banner.
 
 | Milestone | Summary |
 |---|---|

@@ -204,11 +204,23 @@ export function useCalendarStore(settings: Settings) {
   // The server `updated_at` this device last saw — sent as the optimistic-concurrency
   // base on every PUT. null until the first successful GET/PUT (treated as "no base").
   const serverUpdatedAtRef = useRef<string | null>(null)
+  // True once any GET has resolved (even with empty data) — i.e. we've actually seen the
+  // server. Distinguishes a legitimately-null base (clean server, safe to PUT) from a null
+  // base caused by an offline boot (mount GET never landed), where a blind PUT would be
+  // rejected as a phantom conflict. Drives the reconnect reconcile in `refresh`.
+  const serverSeenRef = useRef(false)
   // Set when a PUT is rejected because another device wrote in between. Holds the server's
   // current state; while non-null, auto-save is paused until the user resolves (load/keep).
   const [conflict, setConflict] = useState<{ data: SyncDocument | null; updated_at: string | null } | null>(null)
   const conflictRef = useRef(false)
   conflictRef.current = conflict !== null
+  // True while local content differs from what the server has acked — surfaced in the UI as
+  // an "unsynced" hint. Cleared on a successful save, set on an edit or a failed save.
+  const [unsynced, setUnsynced] = useState(false)
+  // Guards against overlapping PUTs: multiple triggers (debounce timer, reconnect, foreground
+  // refresh, pull-to-refresh) can all call flushSave at once, and two in-flight PUTs sharing a
+  // base would make the second 409 as a phantom conflict.
+  const savingRef = useRef(false)
 
   // Merge server content into local state. Server payloads are content-only (no expanded),
   // so we re-apply this device's expand state and keep the currently-viewed date. Shared by
@@ -242,11 +254,12 @@ export function useCalendarStore(settings: Settings) {
     fetchState()
       .then(({ data, updated_at }) => {
         if (cancelled) return
+        serverSeenRef.current = true  // we've actually seen the server now
         serverUpdatedAtRef.current = updated_at
         if (!data) return  // null = clean server: keep current (empty) state; never seed sampleData.
         applyServerData(data, updated_at)
       })
-      .catch(() => { /* offline: keep the localStorage cache */ })
+      .catch(() => { /* offline: keep the localStorage cache (serverSeenRef stays false) */ })
       .finally(() => { hydratedRef.current = true })
     return () => { cancelled = true }
   }, [applyServerData])
@@ -264,19 +277,50 @@ export function useCalendarStore(settings: Settings) {
   // Cancel a pending debounced PUT on unmount so it can't fire after teardown (the
   // localStorage cache still holds the edit; the next session re-syncs it).
   useEffect(() => () => { if (putTimer.current) clearTimeout(putTimer.current) }, [])
+
+  // Push the current content document to the server. lastSyncedRef advances only on a
+  // successful ack — so a swallowed network failure stays "dirty" (unsynced) and the next
+  // edit / reconnect / foreground refresh retries it, rather than silently giving up. A 409
+  // surfaces the conflict; a plain network error just leaves `unsynced` set. Stable identity
+  // (empty deps) so every trigger shares one definition and reads live state via refs.
+  const flushSave = useCallback(async () => {
+    if (!isBackendEnabled() || conflictRef.current || savingRef.current) return
+    const payload = payloadOf(stateRef.current)
+    const serialized = JSON.stringify(payload)
+    if (serialized === lastSyncedRef.current) { setUnsynced(false); return }
+    if (putTimer.current) { clearTimeout(putTimer.current); putTimer.current = null }
+    savingRef.current = true
+    try {
+      const { updated_at } = await saveState(payload, serverUpdatedAtRef.current)
+      serverUpdatedAtRef.current = updated_at
+      serverSeenRef.current = true
+      lastSyncedRef.current = serialized
+      setUnsynced(false)
+    } catch (err) {
+      if (err instanceof SaveConflictError) setConflict(err.server)
+      else setUnsynced(true)  // offline / transient: keep it dirty so a later trigger retries
+    } finally {
+      savingRef.current = false
+    }
+    // An edit may have landed while the PUT was in flight (and its timer no-oped on the
+    // savingRef guard); reschedule so the newer content isn't stranded.
+    if (!conflictRef.current && JSON.stringify(payloadOf(stateRef.current)) !== lastSyncedRef.current) {
+      if (putTimer.current) clearTimeout(putTimer.current)
+      putTimer.current = setTimeout(() => { void flushSave() }, 800)
+    }
+  }, [])
+
+  // Once hydrated, debounce a PUT of the content-only document (items + synced settings) — but
+  // skip it when only view-state changed, so a collapse/navigation on one device never syncs (or
+  // clobbers) another. Watches settings too, so editing a division/category/day-start syncs.
   useEffect(() => {
     if (!isBackendEnabled() || !hydratedRef.current || conflictRef.current) return
-    const payload = payloadOf(state)
-    const serialized = JSON.stringify(payload)
+    const serialized = JSON.stringify(payloadOf(state))
     if (serialized === lastSyncedRef.current) return
-    lastSyncedRef.current = serialized
+    setUnsynced(true)
     if (putTimer.current) clearTimeout(putTimer.current)
-    putTimer.current = setTimeout(() => {
-      saveState(payload, serverUpdatedAtRef.current)
-        .then(({ updated_at }) => { serverUpdatedAtRef.current = updated_at })
-        .catch(err => { if (err instanceof SaveConflictError) setConflict(err.server) })
-    }, 800)
-  }, [state, divisions, categories, dayStartHour])
+    putTimer.current = setTimeout(() => { void flushSave() }, 800)
+  }, [state, divisions, categories, dayStartHour, flushSave])
 
   // Re-fetch the latest server state. Used by pull-to-refresh and the foreground listener
   // below — iOS standalone PWAs have no browser chrome, so neither the native pull-to-refresh
@@ -286,30 +330,38 @@ export function useCalendarStore(settings: Settings) {
     if (!isBackendEnabled()) return
     setRefreshing(true)
     try {
-      // Flush a pending debounced PUT first so we don't pull stale server data over newer
-      // local edits. lastSyncedRef already holds this payload, so the auto-save won't re-fire.
-      // Skip the flush while a conflict is open — a refresh then behaves as "load latest".
-      if (putTimer.current && !conflictRef.current) {
-        clearTimeout(putTimer.current)
-        putTimer.current = null
-        try {
-          const { updated_at } = await saveState(payloadOf(stateRef.current), serverUpdatedAtRef.current)
-          serverUpdatedAtRef.current = updated_at
-        } catch (err) {
-          if (err instanceof SaveConflictError) { setConflict(err.server); return }
-        }
+      const hadServer = serverSeenRef.current
+      // Push any unsaved local edits first so the fetch below can't pull stale server data
+      // over them — but only when we already have a server base. With no base yet (booted
+      // offline, the mount GET never landed) a PUT would 409 as a phantom conflict, so we
+      // skip straight to the reconcile below. A conflict already open means "load latest".
+      if (!conflictRef.current && hadServer) {
+        await flushSave()
+        if (conflictRef.current) return
       }
       const { data, updated_at } = await fetchState()
+      serverSeenRef.current = true
+      const dirty = JSON.stringify(payloadOf(stateRef.current)) !== lastSyncedRef.current
+      if (!hadServer && data && dirty) {
+        // Booted offline with unsaved edits, now reconnected and the server has its own data —
+        // can't safely auto-merge, so surface a conflict for the user to resolve (load/keep).
+        setConflict({ data, updated_at })
+        return
+      }
       serverUpdatedAtRef.current = updated_at
       if (data) applyServerData(data, updated_at)
       setConflict(null)
+      // Offline edits made against an empty server (no data to adopt) still need pushing.
+      if (dirty && !data) await flushSave()
     } catch { /* offline: keep current state */ }
     finally { setRefreshing(false) }
-  }, [applyServerData])
+  }, [applyServerData, flushSave])
 
   // Resolve an open conflict. "Load latest" discards this device's unsaved edits and adopts
   // the server copy; "keep mine" force-overwrites the server with this device's state.
   const resolveConflictLoadLatest = useCallback(() => {
+    serverSeenRef.current = true
+    setUnsynced(false)
     setConflict(c => {
       if (c?.data) applyServerData(c.data, c.updated_at)
       else serverUpdatedAtRef.current = c?.updated_at ?? null
@@ -322,18 +374,27 @@ export function useCalendarStore(settings: Settings) {
     try {
       const { updated_at } = await saveState(payload, serverUpdatedAtRef.current, true)
       serverUpdatedAtRef.current = updated_at
+      serverSeenRef.current = true
       lastSyncedRef.current = JSON.stringify(payload)
+      setUnsynced(false)
       setConflict(null)
     } catch { /* keep the banner up so the user can retry */ }
   }, [])
 
-  // Re-fetch whenever the app returns to the foreground (PWA reopen, tab switch), so a
-  // re-opened standalone app shows current data without a manual gesture.
+  // Re-fetch (and flush unsynced edits) whenever the app returns to the foreground (PWA reopen,
+  // tab switch) or the connection is restored. A re-opened standalone app then shows current
+  // data without a manual gesture, and edits made during a network blip sync as soon as the
+  // link is back instead of waiting for the next edit.
   useEffect(() => {
     if (!isBackendEnabled()) return
     const onVisible = () => { if (document.visibilityState === 'visible') refresh() }
+    const onOnline = () => { void refresh() }
     document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', onOnline)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', onOnline)
+    }
   }, [refresh])
 
   const selectedDay: DayData = state.days[state.selectedDate] ?? { items: [] }
@@ -1063,6 +1124,7 @@ export function useCalendarStore(settings: Settings) {
     isNestedInHolding,
     refresh,
     refreshing,
+    unsynced,
     conflict,
     resolveConflictLoadLatest,
     resolveConflictKeepMine,

@@ -77,6 +77,7 @@ export default function App() {
     importDayItems,
     refresh,
     refreshing,
+    unsynced,
     conflict,
     resolveConflictLoadLatest,
     resolveConflictKeepMine,
@@ -431,6 +432,15 @@ export default function App() {
 
         {/* Desktop controls */}
         <div className="hidden xl:flex items-center gap-2">
+          {unsynced && !conflict && (
+            <span
+              title="Unsynced changes — they'll sync automatically when the connection returns"
+              className="flex items-center gap-1.5 text-xs text-amber-600 whitespace-nowrap"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+              Unsynced
+            </span>
+          )}
           <ThemePicker theme={theme} onChange={setTheme} />
           <button
             onClick={() => setSettingsOpen(true)}
@@ -462,6 +472,12 @@ export default function App() {
           >
             ⋯
           </button>
+          {unsynced && !conflict && (
+            <span
+              title="Unsynced changes — they'll sync automatically when the connection returns"
+              className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white"
+            />
+          )}
           {headerMenuOpen && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setHeaderMenuOpen(false)} />
