@@ -698,8 +698,77 @@ on its own immediate elder), and a chain drags as a unit.
 ### Deferred
 - **Multi-item drag *preview*** (an overlay showing the whole chain in motion) — the app has no
   `DragOverlay`; only the drop *result* moves the chain today. Pairs with the Phase 13 DND overhaul.
-- Adjacency links are re-derived on arbitrary single-item reorders/deletes (the documented limitation);
-  revisit with Phase 13.
+
+---
+
+## Phase 15.1 — Chain integrity across structural mutations *(shipped)*
+
+### Goal
+Phase 15 made only *drag* chain-aware. Make the whole mutation surface chain-coherent via four rules,
+so create/indent/dedent/keyboard-move/bulk-move never silently split a chain or leave stale links.
+
+### The four rules
+- **R1 — splice preserves.** A newly inserted/dedented sibling links iff the sibling it displaces
+  downward is linked (same-division gated at top level). `createItem` (incl. mid-text split),
+  `createBefore`, `dedentItem`. → "create *between* linked items links them"; "dedent *into* a chain
+  links it"; end-of-chain `Enter` stays unlinked.
+- **R2 — leaving the group clears.** `indentItem`, `nestItemInto`, `moveItemToHolding` /
+  `moveItemToDivision` / `moveItemToSlot`, `rescheduleItem` drop `linked` on the moved item.
+- **R3 — chain-preserving relocations keep links.** `placeAfter`/chain-drag (Phase 15); chain-aware
+  `moveItemSibling` (whole chain slides past one neighbor via `moveChainInList`; band-edge re-homes all
+  members to the adjacent band); bulk `moveItemsToHolding` / `rescheduleItems` (keep `linked` iff the
+  elder is in the moved set — `chainKeptIds`).
+- **R4 — a head is never effectively linked.** First-in-group renders unlocked (`elderState == null`),
+  so delete/reorder that removes an elder or promotes a member to head self-heals — no data fix.
+
+### Implementation
+- `utils.ts` — factored `resolveSiblings` (the single sibling-group resolver) out of `findChain`; added
+  `prevSiblingId`. `store.ts` — `moveChainInList` + `chainKeptIds` helpers; R1 set / R2 clear / R3 keep
+  threaded through the listed actions. No `types.ts` / storage / sync change.
+
+### Confirmed product decisions
+- End-of-chain `Enter` does **not** link (only "between" links).
+- Keyboard sibling-move **and** bulk moves are chain-aware now (like drag).
+
+### Verification *(done 2026-06-16)*
+1. ✅ `npm run build` + `npm run test:run` — **352 passing** (new: `resolveSiblings`/`prevSiblingId`;
+   R1 create-between/end-of-chain/createBefore/dedent; R2 indent/move clears; R3 bulk whole-vs-partial
+   chain + chain-aware `moveItemSibling` same-band block-move + band-edge re-home).
+2. ✅ Browser-verified live: `Enter` on the elder inserts a **linked** item between (chain A→X→B intact,
+   two glyphs); `Cmd+Shift+↓` on a chain member slides the whole chain past the outside neighbor with
+   links intact; no console errors. Indent/dedent/bulk covered by the store suite.
+
+### Deferred
+- Re-pointing nuance: indenting/deleting the *head* of a chain re-points the follower to its new prev
+  sibling (adjacency), not carrying the chain. Acceptable; revisit only if it surprises.
+
+---
+
+## Phase 15.2 — Sever-on-complete + connector indicator *(shipped)*
+
+Two refinements to the linked-items UX:
+
+- **Completing/cancelling an elder severs the link** to its immediate younger (instead of merely
+  un-greying it). `toggleDone` / `setItemState`, on a transition to a terminal state, clear `linked` on
+  the next sibling (`severLinkToYounger`, using `resolveSiblings`). The younger is freed for good —
+  re-opening the elder does not re-lock; a mid-chain completion makes the freed younger the new head of
+  the remainder. The render lock stays derived; this only adds the mutation.
+- **The linked indicator is now a connector between the two checkboxes** (a vertical line in the bullet
+  column with a small link glyph centered in the gap), replacing the chain icon in the row's icon slot.
+  Drawn in `CalendarItem` at `top: -16, height: 32` (bridges the 48px row pitch); `ItemRow` no longer
+  takes `showLink`.
+
+### Verification *(done 2026-06-16)*
+1. ✅ `npm run build` + `npm run test:run` — **354 passing** (new store tests: `toggleDone` severs the
+   younger; `setItemState cancelled` severs while `doing`/`todo` don't; re-opening doesn't re-link).
+2. ✅ Browser-verified live: a 4-item chain shows connector lines + centered link glyphs between
+   checkboxes; completing the head severs its link (line gone, younger un-greyed and freed) while the
+   rest of the chain stays locked; no console errors.
+
+### Deferred
+- The connector assumes the elder is the directly-adjacent row; if the elder has *expanded children*
+  between it and the younger, the line points up into the subtree rather than the elder's checkbox.
+  Uncommon (chains are usually leaf siblings); revisit with the Phase 13 DND/line work.
 
 ---
 

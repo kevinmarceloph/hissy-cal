@@ -107,31 +107,65 @@ A **category** is a user-defined prefix tag: a `shortcode` (e.g. `HC`), a `name`
 ### Linked Items (sibling locks / chains) — Phase 15
 
 A **linked** item (`linked: true`) depends on the sibling directly above it — its **elder**. It stays
-**locked** (greyed, with a small chain glyph left of its bullet) until the elder reaches a terminal
-state (`done` or `cancelled`), at which point it un-greys but **stays linked** (re-completing or
-re-opening the elder re-locks it). This expresses "do B only after A" *without nesting* B under A — B
-remains a sibling.
+**locked** (greyed) until the elder reaches a terminal state (`done` or `cancelled`) — at which point
+completing/cancelling the elder **severs the link**, freeing the younger for good (it is no longer
+linked; re-opening the elder does **not** re-lock it). This expresses "do B only after A" *without
+nesting* B under A — B remains a sibling.
 
+- **Indicator — a connector between checkboxes.** A linked item draws a vertical connector in the
+  bullet column joining its checkbox to the elder's, with a small link glyph centered in the gap
+  (`CalendarItem`, positioned `top: -16, height: 32` to bridge the 48px row pitch). Severing the link
+  removes the connector.
 - **Adjacency model.** `linked` means "linked to my previous *visual* sibling." A **chain** is a
   maximal contiguous run of linked siblings; each link depends only on its **own** immediate elder, so
-  completing/cancelling a mid-chain item unlocks just the item below it. *Visual sibling* = previous
-  item in the same render group: same division for top-level day items, `parent.children` for nested
-  items, and `holdingItems`/`parent.children` in the Inbox. (`chainIds` / `findChain` in `utils.ts`.)
-- **Lock is purely derived.** Each render site passes a child its elder's state (`elderState` prop on
-  `CalendarItem`); `isLocked = linked && elder exists && !isTerminalState(elder)`. No completion state
-  is stored or migrated — there is no store logic in the lock itself, only the `linked` flag.
+  completing/cancelling a mid-chain item severs the link to just the item below it (which becomes the
+  new head of the remainder). *Visual sibling* = previous item in the same render group: same division
+  for top-level day items, `parent.children` for nested items, and `holdingItems`/`parent.children` in
+  the Inbox. (`chainIds` / `findChain` / `resolveSiblings` in `utils.ts`.)
+- **Lock is derived; severance is a mutation.** The *lock* is derived at render — each site passes a
+  child its elder's state (`elderState` prop), `isLocked = linked && elder exists &&
+  !isTerminalState(elder)`. The *unlink-on-completion* is an explicit store mutation: `toggleDone` /
+  `setItemState`, on a transition to a terminal state, clear `linked` on the immediate younger sibling
+  (`severLinkToYounger`). No completion state is otherwise stored or migrated.
 - **Still interactive while locked.** Greying is a `0.5` opacity on the row content, which does **not**
-  block pointer events: the checkbox still takes left- / right- / middle-click. (You can complete a
-  locked item directly, which unlocks its own younger.)
+  block pointer events: the checkbox still takes left- / right- / middle-click. (Completing a locked
+  item directly severs *its own* younger's link.)
 - **Set / clear.** `+ ` at line start links to the elder; `0+ ` unlinks (explicit set/clear, mirroring
   the `! `…/`0! ` priority prefix — not a same-code toggle). Also a **Link to / Unlink from above**
   item-menu row. Store action: `setLinked(id, linked)`. Linking the first item in a group is a no-op
-  (no elder → never locked, no glyph).
+  (no elder → never locked, no connector).
 - **Chains drag as a unit.** Dragging any chain member relocates the whole chain: `App.handleDragEnd`
   moves the chain **head** through the normal drop rules, then re-attaches the tail behind it with
   `placeAfter` (functional `setState` composes the moves within one drop). Dropping a chain onto one of
   its own members is a no-op. *(The drag preview still shows a single row; only the drop result moves
   the chain — fuller multi-item drag visuals are deferred to the Phase 13 DND overhaul.)*
+
+#### Chain integrity across mutations (Phase 15.1)
+
+Because links are adjacency-based, every structural mutation is made chain-coherent by four rules
+(`resolveSiblings` / `prevSiblingId` / `chainIds` resolve "who are X's visual siblings"):
+
+- **R1 — splice preserves.** A newly inserted/dedented sibling links *iff the item it displaces
+  downward is linked* (gated to the same division at the day's top level). So `Enter` **between** two
+  chained items joins the chain; `Enter` after the last member (nothing linked below) starts a fresh
+  unlinked item; `createBefore`/dedent follow the same rule (dedenting *into* a chain links the item).
+- **R2 — leaving the group clears.** Indent (becomes a child), nest-into, move-to-Inbox/division/slot,
+  and single reschedule clear `linked` on the moved item; survivors heal via R4.
+- **R3 — chain-preserving relocations keep links.** `placeAfter`/chain-drag, chain-aware
+  `moveItemSibling` (the whole chain slides past one neighbor; at a band edge it re-homes to the
+  adjacent band), and bulk multi-select moves (keep `linked` on a member iff its elder is in the moved
+  set) are the only paths that carry links across a move.
+- **R4 — a head is never effectively linked.** The first item in a group renders unlocked (`elderState
+  == null`), so delete / reorder that promotes a linked item to head — or removes an elder — self-heals
+  with no data fix.
+
+| Mutation | Behavior |
+|---|---|
+| `createItem` / `createBefore` / `dedentItem` | link iff the displaced-below sibling is linked (R1) |
+| `indentItem` / `nestItemInto` / `moveItemTo*` / `rescheduleItem` | clear (R2) |
+| `moveItemSibling` (`Cmd+Shift+↑/↓`) | whole chain moves as a block; band-edge re-homes the chain (R3) |
+| bulk `moveItemsToHolding` / `rescheduleItems` | keep `linked` iff the elder is also moving (R3) |
+| `deleteItem` / merge / state / type / time | no change — survivors self-heal (R4) |
 
 ### Loose Placement
 

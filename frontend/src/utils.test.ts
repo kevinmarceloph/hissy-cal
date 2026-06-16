@@ -16,6 +16,8 @@ import {
   isTerminalState,
   chainIds,
   findChain,
+  resolveSiblings,
+  prevSiblingId,
   stripPrefix,
   flatDayOrder,
   flatHoldingOrder,
@@ -116,6 +118,27 @@ describe('findChain', () => {
   it('chains top-level Inbox items', () => {
     const hold = [makeItem({ id: 'h1' }), makeItem({ id: 'h2', linked: true })]
     expect(findChain([], hold, divs, 'h2')).toEqual(['h1', 'h2'])
+  })
+})
+
+describe('resolveSiblings / prevSiblingId', () => {
+  const divs = DEFAULT_DIVISIONS
+  it('resolves a top-level division group and index', () => {
+    const day = [makeItem({ id: 'a', division: 'morning' }), makeItem({ id: 'b', division: 'morning' }), makeItem({ id: 'x', division: 'noon' })]
+    const g = resolveSiblings(day, [], divs, 'b')!
+    expect(g.siblings.map(s => s.id)).toEqual(['a', 'b'])
+    expect(g.index).toBe(1)
+    expect(prevSiblingId(day, [], divs, 'b')).toBe('a')
+  })
+  it('first-in-group / not-found → null elder', () => {
+    const day = [makeItem({ id: 'a', division: 'morning' })]
+    expect(prevSiblingId(day, [], divs, 'a')).toBeNull()
+    expect(prevSiblingId(day, [], divs, 'zzz')).toBeNull()
+  })
+  it('resolves nested children and holding', () => {
+    const parent = makeItem({ id: 'p', children: [makeItem({ id: 'c1' }), makeItem({ id: 'c2' })] })
+    expect(prevSiblingId([parent], [], divs, 'c2')).toBe('c1')
+    expect(prevSiblingId([], [makeItem({ id: 'h1' }), makeItem({ id: 'h2' })], divs, 'h2')).toBe('h1')
   })
 })
 
