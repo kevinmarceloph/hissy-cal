@@ -35,9 +35,11 @@ export default function CalendarItemComponent({
   const itemArea: 'day' | 'holding' = area ?? (containerId === 'holding' ? 'holding' : 'day')
   const {
     activeDragId, overItemId, focusedItemId, onFocusItem, onCreateAfter,
+    cursorItemId, onExitEdit,
     onToggleDone, onSetItemState, selectedItemIds, onToggleSelected,
   } = useItemCallbacks()
   const isEditing = focusedItemId === item.id
+  const isCursor = cursorItemId === item.id
   const isBlock = item.type === 'block'
 
   const isSortable = !!parentId || !!containerId
@@ -201,12 +203,13 @@ export default function CalendarItemComponent({
           listeners={listeners}
           attributes={attributes}
           isEditing={isEditing}
-          onEditingChange={(editing) => onFocusItem(editing ? item.id : null)}
+          onEditingChange={(editing) => editing ? onFocusItem(item.id) : onExitEdit(item.id)}
           parentId={parentId}
           area={itemArea}
           depth={depth}
           showTimeGutter={effectiveShowTimeGutter}
           isCurrent={isCurrentItem}
+          isCursor={isCursor}
           isLocked={isLocked}
           showLink={showLink}
         />

@@ -29,6 +29,7 @@ interface Props {
   depth?: number
   showTimeGutter?: boolean
   isCurrent?: boolean
+  isCursor?: boolean         // Phase 16: the modal-editor current item → left-edge chevron indicator
   isLocked?: boolean         // Phase 15: linked & elder not yet done/cancelled → greyed (still clickable)
   showLink?: boolean         // Phase 15: linked to an existing elder → show the chain glyph
 }
@@ -47,6 +48,7 @@ export default function ItemRow({
   depth = 0,
   showTimeGutter = true,
   isCurrent = false,
+  isCursor = false,
   isLocked = false,
   showLink = false,
 }: Props) {
@@ -138,11 +140,24 @@ export default function ItemRow({
 
   return (
     <div
-      className="group/row flex items-center min-w-0 py-1.5"
+      className="group/row relative flex items-center min-w-0 py-1.5"
       style={isSelected && !isBlock
         ? { backgroundColor: 'rgba(99,102,241,0.10)', boxShadow: 'inset 0 0 0 1.5px rgba(99,102,241,0.35)', borderRadius: 4 }
         : isCurrent ? { backgroundColor: `${lineColor}22` } : undefined}
     >
+      {/* Phase 16: modal-editor current-item indicator — a left-edge chevron, always shown
+          (Normal and Edit mode) so there's a persistent pointer at the current item. */}
+      {isCursor && (
+        <span
+          className="absolute left-0 top-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-none text-indigo-500"
+          style={{ width: 12 }}
+          aria-hidden
+        >
+          <svg width="7" height="11" viewBox="0 0 7 11" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M1.5 1.5L5.5 5.5L1.5 9.5" />
+          </svg>
+        </span>
+      )}
       {/* Narrow left column — holds only the ⋯ menu (time moved to the right edge) */}
       {showTimeGutter && (
         <div

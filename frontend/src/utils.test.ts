@@ -21,6 +21,8 @@ import {
   flatHoldingOrder,
   findItemById,
   rangeBetween,
+  stepCursor,
+  cursorAfterDelete,
   cloneItemsWithNewIds,
   parseDayTemplate,
   newId,
@@ -578,6 +580,39 @@ describe('rangeBetween', () => {
 
   it('falls back to just the anchors when one is not in the order', () => {
     expect(rangeBetween(order, 'a', 'zz')).toEqual(['a', 'zz'])
+  })
+})
+
+describe('stepCursor', () => {
+  const order = ['a', 'b', 'c']
+
+  it('steps down and up one item', () => {
+    expect(stepCursor(order, 'a', 'down')).toBe('b')
+    expect(stepCursor(order, 'b', 'up')).toBe('a')
+  })
+
+  it('returns null at the ends', () => {
+    expect(stepCursor(order, 'c', 'down')).toBeNull()
+    expect(stepCursor(order, 'a', 'up')).toBeNull()
+  })
+
+  it('returns null when the current id is null or not in the order', () => {
+    expect(stepCursor(order, null, 'down')).toBeNull()
+    expect(stepCursor(order, 'zz', 'down')).toBeNull()
+  })
+})
+
+describe('cursorAfterDelete', () => {
+  const order = ['a', 'b', 'c']
+
+  it('returns the previous item', () => {
+    expect(cursorAfterDelete(order, 'b')).toBe('a')
+    expect(cursorAfterDelete(order, 'c')).toBe('b')
+  })
+
+  it('returns null when the deleted item was first or missing', () => {
+    expect(cursorAfterDelete(order, 'a')).toBeNull()
+    expect(cursorAfterDelete(order, 'zz')).toBeNull()
   })
 })
 

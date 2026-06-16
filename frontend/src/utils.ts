@@ -318,6 +318,24 @@ export function rangeBetween(order: string[], aId: string, bId: string): string[
   return order.slice(lo, hi + 1)
 }
 
+// Phase 16 (modal editing): the next current-item id when the Normal-mode cursor steps
+// up or down a flat visual order. Returns null (no move) at the ends or when the current
+// id isn't in the order (e.g. its row is collapsed).
+export function stepCursor(order: string[], current: string | null, dir: 'up' | 'down'): string | null {
+  if (current === null) return null
+  const idx = order.indexOf(current)
+  if (idx === -1) return null
+  const next = dir === 'up' ? idx - 1 : idx + 1
+  return next >= 0 && next < order.length ? order[next] : null
+}
+
+// Phase 16: where the cursor lands after an item is deleted (Esc on an empty item) — the
+// previous item in visual order, else null when it was the first.
+export function cursorAfterDelete(order: string[], id: string): string | null {
+  const idx = order.indexOf(id)
+  return idx > 0 ? order[idx - 1] : null
+}
+
 // Parses a user-typed time string into minutes since midnight.
 // Requires explicit AM/PM for hours 1-12. Accepts unambiguous 24-hr (13-23).
 // Returns null for anything ambiguous or unparseable (e.g. bare "3:00").

@@ -13,7 +13,7 @@ import {
 import type { Division } from './types'
 import { useCalendarStore } from './store'
 import { ItemCallbacksContext } from './context/ItemCallbacks'
-import { findChain, flatDayOrder, flatHoldingOrder, parseDayTemplate, todayISO } from './utils'
+import { findChain, flatDayOrder, flatHoldingOrder, parseDayTemplate, stepCursor, todayISO } from './utils'
 import DayView from './components/DayView'
 import HoldingArea from './components/HoldingArea'
 import ThemePicker from './components/ThemePicker'
@@ -130,14 +130,67 @@ export default function App() {
   const [focusedItemId, setFocusedItemId] = useState<string | null>(null)
   const focusedItemIdRef = useRef<string | null>(null)
   const focusCursorAtRef = useRef<number | null>(null)
+  // Phase 16 (modal editing): the Normal-mode cursor — the always-visible current item.
+  // While editing it tracks focusedItemId; it persists after Esc/blur drop to Normal mode.
+  const [cursorItemId, setCursorItemId] = useState<string | null>(null)
+  const cursorItemIdRef = useRef<string | null>(null)
+  const setCursor = useCallback((id: string | null) => {
+    cursorItemIdRef.current = id
+    setCursorItemId(id)
+  }, [])
+  // Enter Edit mode on `id` (and set the cursor there). onFocusItem(null) exits to nothing.
   const onFocusItem = useCallback((id: string | null, cursorPos?: number) => {
     focusCursorAtRef.current = cursorPos ?? null
     focusedItemIdRef.current = id  // sync update so blur handlers can guard against stomping navigation
     setFocusedItemId(id)
-  }, [])
+    setCursor(id)
+  }, [setCursor])
+  // Exit Edit→Normal mode, keeping the cursor (indicator) on the item.
+  const onExitEdit = useCallback((id: string) => {
+    focusedItemIdRef.current = null
+    setFocusedItemId(null)
+    setCursor(id)
+  }, [setCursor])
+  // Move the cursor in Normal mode without entering Edit (also used to land on a neighbor
+  // after an empty item is removed). Clears any edit focus.
+  const onSetCursor = useCallback((id: string | null) => {
+    focusedItemIdRef.current = null
+    setFocusedItemId(null)
+    setCursor(id)
+  }, [setCursor])
 
   const dayFlatOrder = useMemo(() => flatDayOrder(selectedDayItems, dayDivisions), [selectedDayItems, dayDivisions])
   const holdingFlatOrder = useMemo(() => flatHoldingOrder(state.holdingItems), [state.holdingItems])
+
+  // Phase 16: Normal-mode keyboard. Active only when a cursor exists but no item is being
+  // edited (focusedItemId === null). Esc/Enter re-enter Edit on the cursor item; ↑/↓ (and
+  // k/j) walk it through the combined day+inbox visual order. Bails when focus is in any
+  // other text field (e.g. a TimeField) or while a modal is open, so it never hijacks typing.
+  useEffect(() => {
+    if (focusedItemId !== null || cursorItemId === null) return
+    function onKeyDown(e: KeyboardEvent) {
+      const el = document.activeElement as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
+      if (settingsOpen || conflict) return
+      if (e.key === 'Escape' || e.key === 'Enter') {
+        e.preventDefault()
+        onFocusItem(cursorItemId)
+        return
+      }
+      const order = [...dayFlatOrder, ...holdingFlatOrder]
+      if (e.key === 'ArrowDown' || e.key === 'j') {
+        e.preventDefault()
+        const next = stepCursor(order, cursorItemId, 'down')
+        if (next) onSetCursor(next)
+      } else if (e.key === 'ArrowUp' || e.key === 'k') {
+        e.preventDefault()
+        const prev = stepCursor(order, cursorItemId, 'up')
+        if (prev) onSetCursor(prev)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [focusedItemId, cursorItemId, dayFlatOrder, holdingFlatOrder, settingsOpen, conflict, onFocusItem, onSetCursor])
 
   // Up-arrow from the day's first item reveals the (otherwise hidden) Anytime band by
   // adding an item there and focusing it. No-op when Anytime already holds items — the
@@ -531,6 +584,9 @@ export default function App() {
           focusedItemIdRef,
           focusCursorAtRef,
           onFocusItem,
+          cursorItemId,
+          onExitEdit,
+          onSetCursor,
           onMergeWithPrev,
           onCreateAfter: createItem,
           onCreateBefore: createBefore,

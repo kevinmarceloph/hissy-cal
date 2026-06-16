@@ -175,6 +175,21 @@ Nesting depth is **infinite** (Workflowy model). A note sub-item inside a task p
 
 The keyboard is the primary editing surface (the app is a bullet-list editor first). All actions below are handled in `ItemRow.tsx` (tasks/notes) unless noted; block headers differ (see below). Focus order follows visual order (`flatDayOrder` / `flatHoldingOrder`).
 
+### Modal editing — Normal / Edit modes (Phase 16)
+
+Editing is modal, like vim. Two pieces of state in `App.tsx` (threaded through `ItemCallbacks`):
+- **`focusedItemId`** — the item whose `<input>` is mounted & focused. Non-null ⟺ **Edit mode**.
+- **`cursorItemId`** — the **current item**: an always-visible cursor, drawn as a small indigo chevron (`›`) at the row's left edge (`ItemRow`'s `isCursor` prop — distinct from `isCurrent`, the time-of-day "now" band). It *persists* into Normal mode. While editing, `cursorItemId === focusedItemId`.
+
+Mode is derived: `editing = focusedItemId !== null`; `normal = focusedItemId === null && cursorItemId !== null`.
+
+- **`Escape` in Edit mode** — leave Edit mode. An **empty** item is *removed* and the cursor drops to the previous item (covers a blank new item or a mistaken "+ add item"); a **non-empty** item is *saved* and the cursor stays on it (now in Normal mode).
+- **`Escape` (or `Enter`) in Normal mode** — re-enter Edit mode on the cursor item. So Esc toggles Edit ↔ Normal on the same item.
+- **`↑`/`↓` (and `k`/`j`) in Normal mode** — move the cursor through the combined day + Inbox visual order (`stepCursor`). A `window` keydown listener handles Normal mode; it bails when focus is in another text field (e.g. a `TimeField`) or while Settings / the conflict banner is open.
+- **Blur** (clicking empty space) also drops Edit → Normal keeping the cursor (`onExitEdit`), so the indicator is always present.
+
+Transitions: `onFocusItem(id)` (enter Edit, sets both), `onExitEdit(id)` (Edit→Normal, keep cursor), `onSetCursor(id)` (move cursor / land after a delete, clears focus). *Richer Normal-mode single-key actions are deferred to Phase 16-B (PLAN Future #12).*
+
 **Navigation & focus**
 - `↑` / `↓` — move focus to the previous / next item in visual order (commits the current edit first).
 - `→` at the end of the text — jump into the (right-aligned) time field (enters edit mode if a time exists, else opens an empty time input).
@@ -195,7 +210,7 @@ The keyboard is the primary editing surface (the app is a bullet-list editor fir
 - `Cmd+Enter` — toggle done.
 - Right-click the checkbox — toggle the in-progress (`doing`) state.
 - Middle-click the checkbox — toggle the `cancelled` state.
-- `Escape` — commit and blur the text editor (inside the time field, cancels the edit instead).
+- `Escape` — leave Edit mode for **Normal mode** (modal editing, above): saves a non-empty item and keeps the cursor on it, or removes an empty one. Inside the time field, cancels the time edit instead.
 
 **Inline prefix shorthands** — transformed live in `onChange` as you type, then stripped from the text:
 - *Type:* `# ` → block, `- ` → note, `* ` → task, `[ ] ` → task (marks todo), `[.] ` → task (marks in-progress), `[x] ` → task (marks done). (`stripPrefix`)

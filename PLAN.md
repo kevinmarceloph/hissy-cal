@@ -703,6 +703,59 @@ on its own immediate elder), and a chain drags as a unit.
 
 ---
 
+## Phase 16 — Modal editing (Normal / Edit modes) *(shipped)*
+
+### Goal
+A vim-like editing model with a **persistent current-item indicator** and an **Esc toggle**
+between two modes:
+- **Edit mode** — an item's `<input>` is focused (the existing `focusedItemId !== item.id`).
+- **Normal mode** — no input focused, but a lightweight **chevron** points at the *current item*.
+
+Plus the request-1 cleanup: **Esc on an empty item removes it** (covers a blank new item and a
+mistaken "+ add item" under a division); **Esc on an item with text saves it** (was already true)
+and drops to Normal mode on that same item.
+
+### Decisions
+- **Add `cursorItemId` alongside `focusedItemId`** (don't rename). `focusedItemId` stays the edit
+  target so every existing `isEditing = focusedItemId === item.id` check is untouched; `cursorItemId`
+  is the always-visible current item that *persists* into Normal mode. `editing = focusedItemId !==
+  null`; `normal = focusedItemId === null && cursorItemId !== null`.
+- **Indicator is a chevron, not a row highlight** — a left-edge `›` (indigo), absolutely positioned
+  so there's no layout shift, shown in both modes. Named `isCursor` to avoid colliding with the
+  existing `isCurrent` (the time-of-day "now" band).
+- **Esc on empty deletes**, dropping the cursor to the previous item (reuses the Backspace-on-empty
+  neighbor logic, routed through `onSetCursor` → Normal mode, not re-edit).
+- **Blur also drops to Normal mode** keeping the cursor (`onEditingChange(false)` → `onExitEdit`), so
+  clicking empty space leaves the indicator on the last item — a truly always-present cursor.
+- **Normal-mode keys are minimal** (Esc/Enter = edit; ↑/↓ and k/j = move cursor). Richer single-key
+  actions are deferred to **Phase 16-B** (Future).
+
+### Implementation
+- `utils.ts` — pure helpers `stepCursor(order, current, dir)` and `cursorAfterDelete(order, id)`.
+- `App.tsx` — `cursorItemId` state + `cursorItemIdRef`; `onFocusItem` now sets both focus + cursor;
+  new `onExitEdit(id)` (Edit→Normal, keep cursor) and `onSetCursor(id)` (move cursor, clear focus);
+  a `window` `keydown` effect active only in Normal mode (bails when `activeElement` is an
+  input/textarea/contenteditable or while Settings/conflict is open).
+- `context/ItemCallbacks.tsx` — `cursorItemId`, `onExitEdit`, `onSetCursor`.
+- `hooks/useInlineItemEditing.ts` — Esc branch split: empty → `onDeleteItem` + `onSetCursor(prev)`;
+  non-empty → `commitEdit` (saves, exits to Normal via `onEditingChange(false)`).
+- `components/CalendarItem.tsx` — `isCursor = cursorItemId === item.id`; re-wire
+  `onEditingChange` to `onFocusItem`/`onExitEdit`; pass `isCursor`.
+- `components/ItemRow.tsx` — `isCursor` prop + the chevron (row made `relative`).
+
+### Verification *(done 2026-06-16)*
+1. ✅ `npm run build` + `npm run test:run` green — **344 passing** (new: `stepCursor` ×3,
+   `cursorAfterDelete` ×2).
+2. ✅ Browser-verified (preview MCP, no console errors): click an item's text → Edit; **Esc** with
+   text → saved, chevron on that item, Normal mode; **Esc** again → re-edits the same item; in Normal
+   mode **↓** walks the chevron to the next item; click "+ add item" under an empty division then
+   **Esc** on the blank input → row removed, chevron falls back to the previous item.
+
+### Deferred → Phase 16-B
+See Future #12.
+
+---
+
 ## Long-term Product Milestones
 
 | Milestone | Summary |
@@ -761,6 +814,12 @@ Items in this section are ideas noted during development — not yet planned for
 10. **Phase 6b — Left column cleanup.** Menu on hover (also change item type) and/or expand/collapse icon; merge start/end into original start time (audit `TimeField`, `ItemRow`, `DurationLine` for specific component names); combine nested times to the left; vertical lines. *(Partly done 2026-06-10: start/end now render as a combined range pinned to the row's right edge; the left column shrank to a narrow `⋯`-menu gutter — `MENU_COL_WIDTH`; keyboard nav flipped to match — `→`-at-text-end enters the time field, `←`-at-time-start returns to text (`TimeField.onNavigateBack`). Remaining: menu-changes-type, "combine nested times".)*
 
 11. **Phase 6c — Theme experiments.** Use the Frontend Design skill to explore Persona-style themes and color systems.
+
+12. **Phase 16-B — Richer Normal-mode actions.** Phase 16 ships the modal Normal/Edit toggle with
+    only cursor navigation. Add vim-style single-key actions in Normal mode (no input focused): e.g.
+    `space`/`x` = toggle done, `dd`/`Delete` = delete the current item, `o` = new item below (and edit
+    it), maybe `>`/`<` = indent/dedent. Reuse the existing store actions; gate the global keydown the
+    same way (bail when a text field/modal is active). Consider a help/cheatsheet affordance.
 
 12. **Keyboard guide + Windows / Linux keyboard shortcuts.**
 

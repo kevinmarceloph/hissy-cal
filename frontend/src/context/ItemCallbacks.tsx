@@ -18,6 +18,12 @@ export interface ItemCallbacksContextValue {
   focusedItemIdRef: React.MutableRefObject<string | null>  // sync ref — safe to read in blur handlers
   focusCursorAtRef: React.MutableRefObject<number | null>  // cursor pos to apply on next focus; null = end
   onFocusItem: (id: string | null, cursorPos?: number) => void
+  // Phase 16 (modal editing): cursorItemId is the always-visible current item; it persists
+  // into Normal mode (no input focused). onExitEdit drops Edit→Normal keeping the cursor on
+  // the item; onSetCursor moves the cursor without editing.
+  cursorItemId: string | null
+  onExitEdit: (id: string) => void
+  onSetCursor: (id: string | null) => void
   onMergeWithPrev: (itemId: string, currentText: string) => { prevId: string; cursorPos: number } | null
   onCreateAfter: (afterId: string, parentId: string | null, text?: string, type?: ItemType, inheritChildren?: boolean) => string
   onCreateBefore: (beforeId: string, parentId: string | null, text?: string, type?: ItemType) => string

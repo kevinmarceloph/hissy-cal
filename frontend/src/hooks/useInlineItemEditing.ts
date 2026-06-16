@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import type { CalendarItem } from '../types'
-import { stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix, extractLinkPrefix } from '../utils'
+import { stripPrefix, extractTimePrefixFromInput, extractPriorityPrefix, extractLinkPrefix, cursorAfterDelete } from '../utils'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 import type { TimeFieldHandle } from '../components/TimeField'
 
@@ -19,7 +19,7 @@ interface Options {
 export function useInlineItemEditing({ item, parentId, area, isEditing, onEditingChange }: Options) {
   const {
     onToggleDone, onSetItemState, onEdit, onConvertType, onSetPriority,
-    onFocusItem, focusedItemIdRef, focusCursorAtRef, onCreateAfter, onCreateBefore, onDeleteItem,
+    onFocusItem, onSetCursor, focusedItemIdRef, focusCursorAtRef, onCreateAfter, onCreateBefore, onDeleteItem,
     onIndentItem, onDedentItem, onMoveItemSibling, onSetItemTime, onMergeWithPrev,
     flatDayOrder, flatHoldingOrder, onModifierSelect, onSetLinked, onRevealAnytime,
   } = useItemCallbacks()
@@ -144,10 +144,18 @@ export function useInlineItemEditing({ item, parentId, area, isEditing, onEditin
       return
     }
 
-    // Escape — commit and blur
+    // Escape — leave Edit mode (Phase 16). An empty item is removed and the cursor drops to
+    // the previous item in Normal mode; a non-empty item is saved and the cursor stays on it
+    // (commitEdit → onEditingChange(false) → onExitEdit keeps the indicator).
     if (e.key === 'Escape') {
       e.preventDefault()
-      commitEdit()
+      if ((inputRef.current?.value.trim() ?? '') === '') {
+        const prevId = cursorAfterDelete(order, item.id)
+        onDeleteItem(item.id)
+        onSetCursor(prevId)
+      } else {
+        commitEdit()
+      }
       return
     }
 
