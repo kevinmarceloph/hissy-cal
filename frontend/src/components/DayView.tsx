@@ -132,6 +132,33 @@ export default function DayView({ dayItems, divisions, dayStartHour, isToday, is
           )}
         </div>
       )}
+      {/* Anytime leads the timeline, but stays hidden until it holds an item or a drag is
+          in flight (a drop target is needed then). Up-from-the-first-item reveals it by
+          creating an Anytime item (see App.onRevealAnytime). */}
+      {(unplacedItems.length > 0 || activeDragId) && (
+        <div ref={anytimeRef} className={`border-b border-slate-200/60 transition-colors ${anytimeIsOver ? 'bg-indigo-50/30' : ''}`}>
+          <div className="flex items-center gap-2 px-3 pt-1 pb-0.5 select-none">
+            <span className="text-xs font-bold tracking-widest uppercase text-slate-400 opacity-50">
+              Anytime
+            </span>
+            <div className="flex-1 h-px opacity-20 bg-slate-400" />
+          </div>
+          {unplacedItems.length > 0 && (
+            <SortableContext items={unplacedItems.map(i => i.id)} strategy={verticalListSortingStrategy}>
+              {unplacedItems.map(item => (
+                <CalendarItemComponent key={item.id} item={item} containerId="anytime" />
+              ))}
+            </SortableContext>
+          )}
+          {unplacedItems.length === 0 && activeDragId && (
+            <div className={`mx-4 my-1 h-5 rounded border border-dashed transition-colors ${anytimeIsOver ? 'border-indigo-400 bg-indigo-50' : 'border-slate-200 opacity-50'}`} />
+          )}
+          {!activeDragId && (
+            <AddItemRow onAdd={() => { const id = onAddItemToDivision(null); onFocusItem(id) }} />
+          )}
+        </div>
+      )}
+
       {divisions.map((div: DivisionConfig) => (
         <DivisionComp
           key={div.id}
@@ -140,28 +167,6 @@ export default function DayView({ dayItems, divisions, dayStartHour, isToday, is
           todayMinutes={todayMinutes}
         />
       ))}
-
-      <div ref={anytimeRef} className={`border-t border-slate-200/60 transition-colors ${anytimeIsOver ? 'bg-indigo-50/30' : ''}`}>
-        <div className="flex items-center gap-2 px-3 pt-1 pb-0.5 select-none">
-          <span className="text-xs font-bold tracking-widest uppercase text-slate-400 opacity-50">
-            Anytime
-          </span>
-          <div className="flex-1 h-px opacity-20 bg-slate-400" />
-        </div>
-        {unplacedItems.length > 0 && (
-          <SortableContext items={unplacedItems.map(i => i.id)} strategy={verticalListSortingStrategy}>
-            {unplacedItems.map(item => (
-              <CalendarItemComponent key={item.id} item={item} containerId="anytime" />
-            ))}
-          </SortableContext>
-        )}
-        {unplacedItems.length === 0 && activeDragId && (
-          <div className={`mx-4 my-1 h-5 rounded border border-dashed transition-colors ${anytimeIsOver ? 'border-indigo-400 bg-indigo-50' : 'border-slate-200 opacity-50'}`} />
-        )}
-        {!activeDragId && (
-          <AddItemRow onAdd={() => { const id = onAddItemToDivision(null); onFocusItem(id) }} />
-        )}
-      </div>
 
       {/* Bottom spacer so the last item can be scrolled to the top of the viewport */}
       <div className="h-screen" />

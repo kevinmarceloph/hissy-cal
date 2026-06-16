@@ -21,7 +21,7 @@ export function useInlineItemEditing({ item, parentId, area, isEditing, onEditin
     onToggleDone, onSetItemState, onEdit, onConvertType, onSetPriority,
     onFocusItem, focusedItemIdRef, focusCursorAtRef, onCreateAfter, onCreateBefore, onDeleteItem,
     onIndentItem, onDedentItem, onMoveItemSibling, onSetItemTime, onMergeWithPrev,
-    flatDayOrder, flatHoldingOrder, onModifierSelect,
+    flatDayOrder, flatHoldingOrder, onModifierSelect, onRevealAnytime,
   } = useItemCallbacks()
 
   const isBlock = item.type === 'block'
@@ -228,6 +228,7 @@ export function useInlineItemEditing({ item, parentId, area, isEditing, onEditin
       if (idx === -1) return
       const next = e.key === 'ArrowUp' ? idx - 1 : idx + 1
       if (next >= 0 && next < order.length) onFocusItem(order[next])
+      else if (e.key === 'ArrowUp' && area === 'day' && idx === 0) onRevealAnytime()
       return
     }
   }

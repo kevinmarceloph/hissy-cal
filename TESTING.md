@@ -202,9 +202,9 @@ The item menu's "Re-schedule…" row — or the calendar quick-action button at 
 
 **Acceptance criteria:**
 - The hover-revealed calendar button (`RowQuickActions`, beside the time cluster) opens the same modal, on both surfaces (`ItemRow`, all types) and in both areas (day and Inbox)
-- Top section lists today's configured divisions in order; clicking one moves the item to **today** in that band and closes the modal
+- Top section leads with an **Anytime** button (moves the item to **today** with no division), then lists today's configured divisions in order; clicking one moves the item to **today** in that band and closes the modal
 - Past divisions (window ended) show the diagonal stripe overlay; the current division is ringed
-- Bottom section: a month-grid calendar and a free-text date field stay in sync (calendar click fills the field; typing `YYYY-MM-DD` or any `Date`-parseable string moves the calendar); an optional division `<select>` defaults to "No division (Anytime)"; the confirm button re-schedules to the chosen date + division
+- Bottom section: a month-grid calendar and a free-text date field stay in sync (calendar click fills the field; typing `YYYY-MM-DD` or any `Date`-parseable string moves the calendar); an optional division `<select>` defaults to "Anytime"; the confirm button re-schedules to the chosen date + division
 - `rescheduleItem` extracts the item from wherever it lives and appends it to `days[date]`, setting `division` (or clearing it when none chosen) and **preserving `startTime`**
 - Modal is portaled to `<body>`; its open state lives on the parent row so it survives the menu closing
 - **Test type:** Store — `rescheduleItem` (cross-day + division, division-cleared, from-holding) in `store.test`; Component — `ItemRow.test.tsx` asserts the quick-action button opens the modal; manual/E2E for the modal UI (verified: past-band striping, calendar/text sync, both confirm paths)
@@ -315,6 +315,18 @@ The day-start hour (⚙ settings, default 6 AM) defines when "today" rolls over:
 - Every "today" target agrees: initial `selectedDate`, Today nav, `isToday`/`isPastDay`, Move to Today (menu row, quick action, bulk), and the Re-schedule modal's Today bands (which also stripe by logical minutes).
 - Zero-arg `todayISO()` reads the day-start hour from the prefs blob (`readDayStartHour`), falling back to 6 when absent/malformed.
 - **Test type:** Utils unit tests (`todayISO`, `logicalNowMinutes`, `readDayStartHour` in `utils.test.ts`); store/component tests pinned to the logical today (`store.test.ts`, `ItemMenu.test.tsx`); browser-verified at a real past-midnight clock (00:13) incl. flipping the setting to 0 and back.
+
+### UC-28: Anytime band placement & reveal
+The "Anytime" band (items with no division, or a division id unknown to the day) leads the timeline — rendered **before** the first division — and stays hidden until it's needed.
+
+**Acceptance criteria:**
+- On an empty day, no Anytime band is shown; the first division (e.g. Morning) leads the timeline.
+- An item with no/unknown division shows the Anytime band **above** the first division, containing that item.
+- During a drag, the Anytime band appears (it's a drop target) even when empty, with the dashed drop placeholder.
+- Pressing `↑` while editing the day's **first** item, when Anytime is empty, reveals the band and focuses a new empty Anytime item (`onRevealAnytime`); it's a no-op when Anytime already has items (the first item is then itself in Anytime).
+- `flatDayOrder` lists Anytime items first, then divisions in order; an unknown division id is bucketed into Anytime.
+- The Re-schedule modal's Today section leads with an **Anytime** button (re-schedules to today with no division); the date-picker division `<select>` defaults to "Anytime".
+- **Test type:** Utils unit tests (`flatDayOrder` Anytime-first + unknown-division bucketing in `utils.test.ts`); browser-verified end-to-end (hidden-when-empty, band above Morning when populated, `↑`-from-first-item reveal + focus, modal Anytime button + renamed select option).
 
 ### UC-14: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.
