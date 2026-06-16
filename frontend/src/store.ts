@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import type { AppState, CalendarItem, Division, DivisionConfig, DayData, ItemType, ItemState, DayTemplate } from './types'
-import { cloneItemsWithNewIds, effectiveDivisions, newId, stripViewState, collectExpanded, applyExpanded, todayISO } from './utils'
+import { cloneItemsWithNewIds, effectiveDivisions, newId, stripViewState, collectExpanded, applyExpanded, todayISO, chainIds, prevSiblingId } from './utils'
 import { sampleData } from './sampleData'
 import type { useSettings } from './hooks/useSettings'
 import { isBackendEnabled, fetchState, saveState, SaveConflictError, type SyncDocument } from './api/state'
@@ -165,6 +165,41 @@ function insertAfterInTree(
     }
   }
   return null
+}
+
+// R3 (keyboard move): shift a contiguous chain one slot within its flat sibling list by hopping
+// the single outside neighbor across the whole block (keeps order + links). Returns null at the
+// group edge (no neighbor on that side). `chain` must be contiguous in `items` and in order.
+function moveChainInList(items: CalendarItem[], chain: string[], direction: 'up' | 'down'): CalendarItem[] | null {
+  const startIdx = items.findIndex(i => i.id === chain[0])
+  if (startIdx === -1) return null
+  const endIdx = startIdx + chain.length - 1
+  const next = [...items]
+  if (direction === 'up') {
+    if (startIdx === 0) return null
+    const [neighbor] = next.splice(startIdx - 1, 1)  // lift the item above the head…
+    next.splice(endIdx, 0, neighbor)                 // …and drop it just after the (shifted) tail
+  } else {
+    if (endIdx === items.length - 1) return null
+    const [neighbor] = next.splice(endIdx + 1, 1)    // lift the item below the tail…
+    next.splice(startIdx, 0, neighbor)               // …and drop it just before the head
+  }
+  return next
+}
+
+// R3 (bulk): of a moved selection, which ids should keep their `linked` flag — i.e. their elder
+// (previous visual sibling) is also being moved, so the chain travels intact. Computed from the
+// pre-move state. Members whose elder isn't moving become unlinked heads at the destination.
+function chainKeptIds(state: AppState, settingsDivisions: DivisionConfig[], itemIds: string[]): Set<string> {
+  const set = new Set(itemIds)
+  const dayItems = state.days[state.selectedDate]?.items ?? []
+  const divs = effectiveDivisions(state.days[state.selectedDate], settingsDivisions)
+  const kept = new Set<string>()
+  for (const id of itemIds) {
+    const prev = prevSiblingId(dayItems, state.holdingItems, divs, id)
+    if (prev && set.has(prev)) kept.add(id)
+  }
+  return kept
 }
 
 // ── Store hook ────────────────────────────────────────────────────────────────
@@ -351,7 +386,7 @@ export function useCalendarStore(settings: Settings) {
       const [s2, extracted] = extractFromAnywhere(s, itemId)
       if (!extracted) return s
 
-      const updated: CalendarItem = { ...extracted, startTime, division: undefined }
+      const updated: CalendarItem = { ...extracted, startTime, division: undefined, linked: undefined }
       const dayData = s2.days[s2.selectedDate] ?? { items: [] }
       return {
         ...s2,
@@ -364,7 +399,7 @@ export function useCalendarStore(settings: Settings) {
     setState(s => {
       const [s2, extracted] = extractFromAnywhere(s, itemId)
       if (!extracted) return s
-      const updated: CalendarItem = { ...extracted, division }
+      const updated: CalendarItem = { ...extracted, division, linked: undefined }
       const dayData = s2.days[s2.selectedDate] ?? { items: [] }
       return {
         ...s2,
@@ -380,7 +415,7 @@ export function useCalendarStore(settings: Settings) {
     setState(s => {
       const [s2, extracted] = extractFromAnywhere(s, itemId)
       if (!extracted) return s
-      const updated: CalendarItem = { ...extracted, division }
+      const updated: CalendarItem = { ...extracted, division, linked: undefined }
       const dayData = s2.days[date] ?? { items: [] }
       return {
         ...s2,
@@ -393,7 +428,7 @@ export function useCalendarStore(settings: Settings) {
     setState(s => {
       const [s2, extracted] = extractFromAnywhere(s, itemId)
       if (!extracted) return s
-      const updated = { ...extracted, startTime: undefined, division: undefined }
+      const updated = { ...extracted, startTime: undefined, division: undefined, linked: undefined }
       return { ...s2, holdingItems: [...s2.holdingItems, updated] }
     })
   }, [])
@@ -403,13 +438,14 @@ export function useCalendarStore(settings: Settings) {
   // children then travel with it and their own extraction is a no-op).
   const moveItemsToHolding = useCallback((itemIds: string[]) => {
     setState(s => {
+      const kept = chainKeptIds(s, divisionsRef.current, itemIds)  // R3: links survive when the elder moves too
       let next = s
       const moved: CalendarItem[] = []
       for (const id of itemIds) {
         const [s2, extracted] = extractFromAnywhere(next, id)
         if (!extracted) continue
         next = s2
-        moved.push({ ...extracted, startTime: undefined, division: undefined })
+        moved.push({ ...extracted, startTime: undefined, division: undefined, linked: kept.has(id) ? extracted.linked : undefined })
       }
       if (moved.length === 0) return s
       return { ...next, holdingItems: [...next.holdingItems, ...moved] }
@@ -418,13 +454,14 @@ export function useCalendarStore(settings: Settings) {
 
   const rescheduleItems = useCallback((itemIds: string[], date: string, division?: Division) => {
     setState(s => {
+      const kept = chainKeptIds(s, divisionsRef.current, itemIds)  // R3: links survive when the elder moves too
       let next = s
       const moved: CalendarItem[] = []
       for (const id of itemIds) {
         const [s2, extracted] = extractFromAnywhere(next, id)
         if (!extracted) continue
         next = s2
-        moved.push({ ...extracted, division })
+        moved.push({ ...extracted, division, linked: kept.has(id) ? extracted.linked : undefined })
       }
       if (moved.length === 0) return s
       const dayData = next.days[date] ?? { items: [] }
@@ -527,9 +564,11 @@ export function useCalendarStore(settings: Settings) {
     setState(s => {
       const [s2, extracted] = extractFromAnywhere(s, draggedId)
       if (!extracted) return s
+      // R2: nesting pulls the item out of its sibling group — clear its link. (Chain-drag's head
+      // is already unlinked; the tail rides placeAfter, which preserves links.)
       return updateAnywhere(s2, parentId, parent => ({
         ...parent,
-        children: [...parent.children, extracted],
+        children: [...parent.children, { ...extracted, linked: undefined }],
         expanded: true,
       }))
     })
@@ -583,10 +622,16 @@ export function useCalendarStore(settings: Settings) {
       if (idx === -1) return null
       const source = items[idx]
       const adopt = inheritChildren && source.children.length > 0
+      // R1: splice into a chain — the new item inherits `linked` from the sibling it displaces
+      // downward, so inserting between two chained items keeps the chain connected. Gated to the
+      // same division at the day's top level (the array can interleave bands).
+      const below = items[idx + 1]
+      const linked = !!(below?.linked && (division === undefined || below.division === division))
       const newItem = makeNewItem(id, {
         text,
         ...(type ? { type } : {}),
         ...(division ? { division } : {}),
+        ...(linked ? { linked: true } : {}),
         ...(adopt ? { children: source.children, expanded: source.expanded } : {}),
       })
       const next = [...items]
@@ -626,8 +671,10 @@ export function useCalendarStore(settings: Settings) {
     function insertBeforeInList(items: CalendarItem[]): CalendarItem[] | null {
       const idx = items.findIndex(i => i.id === beforeId)
       if (idx === -1) return null
+      // R1: the displaced item below the new one is `beforeId` itself — link to preserve a chain.
+      const linked = !!items[idx].linked
       const next = [...items]
-      next.splice(idx, 0, newItem)
+      next.splice(idx, 0, { ...newItem, ...(linked ? { linked: true } : {}) })
       return next
     }
     setState(s => {
@@ -642,9 +689,11 @@ export function useCalendarStore(settings: Settings) {
       const dayData = s.days[s.selectedDate] ?? { items: [] }
       const idx = dayData.items.findIndex(i => i.id === beforeId)
       if (idx !== -1) {
-        // Inherit division so the new item renders in the same band as the item it precedes
+        // Inherit division so the new item renders in the same band as the item it precedes;
+        // link to it if it's linked (R1 — same group, so no extra division gate needed).
+        const before = dayData.items[idx]
         const next = [...dayData.items]
-        next.splice(idx, 0, { ...newItem, division: dayData.items[idx].division })
+        next.splice(idx, 0, { ...newItem, division: before.division, ...(before.linked ? { linked: true } : {}) })
         return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: next } } }
       }
       return s
@@ -680,7 +729,8 @@ export function useCalendarStore(settings: Settings) {
         const item = items[idx]
         const prev = items[idx - 1]
         const next = [...items]
-        next.splice(idx - 1, 2, { ...prev, children: [...prev.children, item], expanded: true })
+        // R2: the item leaves its sibling group to become a child — its `linked` no longer applies.
+        next.splice(idx - 1, 2, { ...prev, children: [...prev.children, { ...item, linked: undefined }], expanded: true })
         return next
       }
       for (let i = 0; i < items.length; i++) {
@@ -716,6 +766,12 @@ export function useCalendarStore(settings: Settings) {
           if (inheritDivision && !item.division && parent.division) {
             movedItem = { ...item, division: parent.division }
           }
+          // R1: the dedented item lands right after `parent`, displacing parent's old next sibling
+          // (items[i+1]) downward — link to it if it's linked (so dedenting into a chain joins it);
+          // otherwise drop any stale child-chain link. Gated to the same division at top level.
+          const below = items[i + 1]
+          const linked = !!(below?.linked && (movedItem.division === undefined || below.division === movedItem.division))
+          movedItem = { ...movedItem, linked: linked ? true : undefined }
           const newParent = { ...parent, children: parent.children.filter((_, j) => j !== childIdx) }
           const next = [...items]
           next.splice(i, 1, newParent, movedItem)
@@ -744,16 +800,15 @@ export function useCalendarStore(settings: Settings) {
     setState(s => {
       // Returns [newItems, found] — found=true if itemId was located anywhere in the subtree.
       // If found but at boundary (no-op), returns original items (same ref).
+      // R3: a chain moves as a unit. In a flat list the whole contiguous chain block hops one
+      // neighbor (moveChainInList); a length-1 chain is the plain single-item move.
       function trySwapInChildren(items: CalendarItem[]): [CalendarItem[], boolean] {
         for (let i = 0; i < items.length; i++) {
-          const childIdx = items[i].children.findIndex(c => c.id === itemId)
-          if (childIdx !== -1) {
-            const swapIdx = direction === 'up' ? childIdx - 1 : childIdx + 1
-            if (swapIdx < 0 || swapIdx >= items[i].children.length) return [items, true]
-            const newChildren = [...items[i].children]
-            ;[newChildren[childIdx], newChildren[swapIdx]] = [newChildren[swapIdx], newChildren[childIdx]]
+          if (items[i].children.some(c => c.id === itemId)) {
+            const moved = moveChainInList(items[i].children, chainIds(items[i].children, itemId), direction)
+            if (!moved) return [items, true]   // at a boundary — found, no-op
             const next = [...items]
-            next[i] = { ...items[i], children: newChildren }
+            next[i] = { ...items[i], children: moved }
             return [next, true]
           }
           const [newChildren, found] = trySwapInChildren(items[i].children)
@@ -769,11 +824,8 @@ export function useCalendarStore(settings: Settings) {
 
       const hIdx = s.holdingItems.findIndex(i => i.id === itemId)
       if (hIdx !== -1) {
-        const swapIdx = direction === 'up' ? hIdx - 1 : hIdx + 1
-        if (swapIdx < 0 || swapIdx >= s.holdingItems.length) return s
-        const next = [...s.holdingItems]
-        ;[next[hIdx], next[swapIdx]] = [next[swapIdx], next[hIdx]]
-        return { ...s, holdingItems: next }
+        const moved = moveChainInList(s.holdingItems, chainIds(s.holdingItems, itemId), direction)
+        return moved ? { ...s, holdingItems: moved } : s
       }
 
       const [newHolding, foundInHolding] = trySwapInChildren(s.holdingItems)
@@ -790,44 +842,45 @@ export function useCalendarStore(settings: Settings) {
       const item = dayData.items.find(i => i.id === itemId)
       if (!item) return s
 
+      // The chain is contiguous within its band view (top-level groups by division). Within the
+      // band, move the single outside neighbor across the whole block — applied to the full
+      // (possibly interleaved) array by relocating that one item, so it's interleave-safe.
       const itemBand = item.division
       const bandItems = dayData.items.filter(i => i.division === itemBand)
-      const bandIdx = bandItems.findIndex(i => i.id === itemId)
-
-      const swapBandIdx = direction === 'up' ? bandIdx - 1 : bandIdx + 1
-      if (swapBandIdx >= 0 && swapBandIdx < bandItems.length) {
-        const swapItem = bandItems[swapBandIdx]
+      const chain = chainIds(bandItems, itemId)
+      const bandHeadIdx = bandItems.findIndex(i => i.id === chain[0])
+      const bandTailIdx = bandHeadIdx + chain.length - 1
+      const neighborBandIdx = direction === 'up' ? bandHeadIdx - 1 : bandTailIdx + 1
+      if (neighborBandIdx >= 0 && neighborBandIdx < bandItems.length) {
+        const neighborId = bandItems[neighborBandIdx].id
         const next = [...dayData.items]
-        const aIdx = next.findIndex(i => i.id === itemId)
-        const bIdx = next.findIndex(i => i.id === swapItem.id)
-        ;[next[aIdx], next[bIdx]] = [next[bIdx], next[aIdx]]
+        const [neighbor] = next.splice(next.findIndex(i => i.id === neighborId), 1)
+        const anchorIdx = next.findIndex(i => i.id === (direction === 'up' ? chain[chain.length - 1] : chain[0]))
+        next.splice(direction === 'up' ? anchorIdx + 1 : anchorIdx, 0, neighbor)
         return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: next } } }
       }
 
-      // At band edge — move to adjacent band (following this day's effective division order)
+      // At a band edge — move the whole chain to the adjacent band (this day's effective order),
+      // re-homing every member's division and keeping their order + internal links.
       const BAND_ORDER: (Division | undefined)[] = [...effectiveDivisions(dayData, divisionsRef.current).map(d => d.id), undefined]
       const bandOrderIdx = BAND_ORDER.indexOf(itemBand)
       const targetBandIdx = direction === 'up' ? bandOrderIdx - 1 : bandOrderIdx + 1
       if (targetBandIdx < 0 || targetBandIdx >= BAND_ORDER.length) return s
       const targetBand = BAND_ORDER[targetBandIdx]
 
-      const remaining = dayData.items.filter(i => i.id !== itemId)
-      const updatedItem: CalendarItem = { ...item, division: targetBand }
-
+      const chainSet = new Set(chain)
+      const movedChain = chain.map(cid => ({ ...dayData.items.find(i => i.id === cid)!, division: targetBand }))
+      const remaining = dayData.items.filter(i => !chainSet.has(i.id))
+      const next = [...remaining]
       if (direction === 'down') {
         const firstIdx = remaining.findIndex(i => i.division === targetBand)
-        const next = [...remaining]
-        next.splice(firstIdx === -1 ? next.length : firstIdx, 0, updatedItem)
-        return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: next } } }
+        next.splice(firstIdx === -1 ? next.length : firstIdx, 0, ...movedChain)
       } else {
         let lastIdx = -1
-        for (let i = 0; i < remaining.length; i++) {
-          if (remaining[i].division === targetBand) lastIdx = i
-        }
-        const next = [...remaining]
-        next.splice(lastIdx + 1, 0, updatedItem)
-        return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: next } } }
+        for (let i = 0; i < remaining.length; i++) if (remaining[i].division === targetBand) lastIdx = i
+        next.splice(lastIdx + 1, 0, ...movedChain)
       }
+      return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: next } } }
     })
   }, [])
 

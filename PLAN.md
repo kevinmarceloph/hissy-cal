@@ -698,8 +698,49 @@ on its own immediate elder), and a chain drags as a unit.
 ### Deferred
 - **Multi-item drag *preview*** (an overlay showing the whole chain in motion) — the app has no
   `DragOverlay`; only the drop *result* moves the chain today. Pairs with the Phase 13 DND overhaul.
-- Adjacency links are re-derived on arbitrary single-item reorders/deletes (the documented limitation);
-  revisit with Phase 13.
+
+---
+
+## Phase 15.1 — Chain integrity across structural mutations *(shipped)*
+
+### Goal
+Phase 15 made only *drag* chain-aware. Make the whole mutation surface chain-coherent via four rules,
+so create/indent/dedent/keyboard-move/bulk-move never silently split a chain or leave stale links.
+
+### The four rules
+- **R1 — splice preserves.** A newly inserted/dedented sibling links iff the sibling it displaces
+  downward is linked (same-division gated at top level). `createItem` (incl. mid-text split),
+  `createBefore`, `dedentItem`. → "create *between* linked items links them"; "dedent *into* a chain
+  links it"; end-of-chain `Enter` stays unlinked.
+- **R2 — leaving the group clears.** `indentItem`, `nestItemInto`, `moveItemToHolding` /
+  `moveItemToDivision` / `moveItemToSlot`, `rescheduleItem` drop `linked` on the moved item.
+- **R3 — chain-preserving relocations keep links.** `placeAfter`/chain-drag (Phase 15); chain-aware
+  `moveItemSibling` (whole chain slides past one neighbor via `moveChainInList`; band-edge re-homes all
+  members to the adjacent band); bulk `moveItemsToHolding` / `rescheduleItems` (keep `linked` iff the
+  elder is in the moved set — `chainKeptIds`).
+- **R4 — a head is never effectively linked.** First-in-group renders unlocked (`elderState == null`),
+  so delete/reorder that removes an elder or promotes a member to head self-heals — no data fix.
+
+### Implementation
+- `utils.ts` — factored `resolveSiblings` (the single sibling-group resolver) out of `findChain`; added
+  `prevSiblingId`. `store.ts` — `moveChainInList` + `chainKeptIds` helpers; R1 set / R2 clear / R3 keep
+  threaded through the listed actions. No `types.ts` / storage / sync change.
+
+### Confirmed product decisions
+- End-of-chain `Enter` does **not** link (only "between" links).
+- Keyboard sibling-move **and** bulk moves are chain-aware now (like drag).
+
+### Verification *(done 2026-06-16)*
+1. ✅ `npm run build` + `npm run test:run` — **352 passing** (new: `resolveSiblings`/`prevSiblingId`;
+   R1 create-between/end-of-chain/createBefore/dedent; R2 indent/move clears; R3 bulk whole-vs-partial
+   chain + chain-aware `moveItemSibling` same-band block-move + band-edge re-home).
+2. ✅ Browser-verified live: `Enter` on the elder inserts a **linked** item between (chain A→X→B intact,
+   two glyphs); `Cmd+Shift+↓` on a chain member slides the whole chain past the outside neighbor with
+   links intact; no console errors. Indent/dedent/bulk covered by the store suite.
+
+### Deferred
+- Re-pointing nuance: indenting/deleting the *head* of a chain re-points the follower to its new prev
+  sibling (adjacency), not carrying the chain. Acceptable; revisit only if it surprises.
 
 ---
 

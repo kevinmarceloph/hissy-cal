@@ -133,6 +133,33 @@ remains a sibling.
   its own members is a no-op. *(The drag preview still shows a single row; only the drop result moves
   the chain — fuller multi-item drag visuals are deferred to the Phase 13 DND overhaul.)*
 
+#### Chain integrity across mutations (Phase 15.1)
+
+Because links are adjacency-based, every structural mutation is made chain-coherent by four rules
+(`resolveSiblings` / `prevSiblingId` / `chainIds` resolve "who are X's visual siblings"):
+
+- **R1 — splice preserves.** A newly inserted/dedented sibling links *iff the item it displaces
+  downward is linked* (gated to the same division at the day's top level). So `Enter` **between** two
+  chained items joins the chain; `Enter` after the last member (nothing linked below) starts a fresh
+  unlinked item; `createBefore`/dedent follow the same rule (dedenting *into* a chain links the item).
+- **R2 — leaving the group clears.** Indent (becomes a child), nest-into, move-to-Inbox/division/slot,
+  and single reschedule clear `linked` on the moved item; survivors heal via R4.
+- **R3 — chain-preserving relocations keep links.** `placeAfter`/chain-drag, chain-aware
+  `moveItemSibling` (the whole chain slides past one neighbor; at a band edge it re-homes to the
+  adjacent band), and bulk multi-select moves (keep `linked` on a member iff its elder is in the moved
+  set) are the only paths that carry links across a move.
+- **R4 — a head is never effectively linked.** The first item in a group renders unlocked (`elderState
+  == null`), so delete / reorder that promotes a linked item to head — or removes an elder — self-heals
+  with no data fix.
+
+| Mutation | Behavior |
+|---|---|
+| `createItem` / `createBefore` / `dedentItem` | link iff the displaced-below sibling is linked (R1) |
+| `indentItem` / `nestItemInto` / `moveItemTo*` / `rescheduleItem` | clear (R2) |
+| `moveItemSibling` (`Cmd+Shift+↑/↓`) | whole chain moves as a block; band-edge re-homes the chain (R3) |
+| bulk `moveItemsToHolding` / `rescheduleItems` | keep `linked` iff the elder is also moving (R3) |
+| `deleteItem` / merge / state / type / time | no change — survivors self-heal (R4) |
+
 ### Loose Placement
 
 All items are "loose" — there is no pinned or scheduled mode. An item's `startTime` and `division` are both optional annotations that influence where it appears visually, but neither locks it to that position. An item in the Morning division with `startTime: "09:00"` is displayed at the top of the Morning band with a time label; nothing prevents another item from also having `startTime: "09:00"`. The user resolves conflicts manually.
