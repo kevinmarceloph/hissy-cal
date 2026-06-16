@@ -115,6 +115,12 @@ export default function RescheduleModal({ item, onClose }: Props) {
         <div className="px-5 pt-4 pb-3">
           <div className="text-[11px] font-semibold tracking-widest uppercase text-slate-400 mb-2">Today</div>
           <div className="space-y-1">
+            <button
+              onClick={() => commit(today)}
+              className="w-full flex items-center gap-2 px-3 py-1.5 rounded-md border border-slate-200 hover:border-slate-400 text-left transition-colors"
+            >
+              <span className="text-xs font-bold tracking-wider uppercase text-slate-400">Anytime</span>
+            </button>
             {divisionsForDate(today).map(d => {
               const isPast = d.endMinutes <= nowMinutes
               const isCurrent = nowMinutes >= d.startMinutes && nowMinutes < d.endMinutes
@@ -184,7 +190,7 @@ export default function RescheduleModal({ item, onClose }: Props) {
             aria-label="Division"
             className="mt-2 w-full text-sm px-2 py-1.5 rounded border border-slate-200 text-slate-700"
           >
-            <option value="">No division (Anytime)</option>
+            <option value="">Anytime</option>
             {divisionsForDate(date).map(d => (
               <option key={d.id} value={d.id}>{d.name}</option>
             ))}

@@ -321,6 +321,18 @@ describe('flatDayOrder', () => {
     expect(flatDayOrder(items)).toEqual(['m1', 'a2', 'a1'])
   })
 
+  it('puts items with no division in Anytime first (before all divisions)', () => {
+    const divItem = makeItem({ id: 'div', division: 'morning' })
+    const anyItem = makeItem({ id: 'any' })
+    expect(flatDayOrder([divItem, anyItem])).toEqual(['any', 'div'])
+  })
+
+  it('treats an unknown division id as Anytime (leads the order)', () => {
+    const stale = makeItem({ id: 'stale', division: 'deleted-division' })
+    const divItem = makeItem({ id: 'div', division: 'morning' })
+    expect(flatDayOrder([divItem, stale])).toEqual(['stale', 'div'])
+  })
+
   it('includes expanded children inline', () => {
     const child = makeItem({ id: 'child' })
     const parent = makeItem({ id: 'parent', division: 'morning', expanded: true, children: [child] })
@@ -331,12 +343,6 @@ describe('flatDayOrder', () => {
     const child = makeItem({ id: 'child' })
     const parent = makeItem({ id: 'parent', division: 'morning', expanded: false, children: [child] })
     expect(flatDayOrder([parent])).toEqual(['parent'])
-  })
-
-  it('puts items with no division in anytime (after all divisions)', () => {
-    const divItem = makeItem({ id: 'div', division: 'morning' })
-    const anyItem = makeItem({ id: 'any' })
-    expect(flatDayOrder([anyItem, divItem])).toEqual(['div', 'any'])
   })
 
   it('follows DEFAULT_DIVISIONS order', () => {

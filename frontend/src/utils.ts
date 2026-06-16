@@ -283,17 +283,21 @@ function flattenItem(item: CalendarItem, result: string[]) {
 }
 
 // Ordered list of navigable item IDs as they appear top-to-bottom in DayView.
+// The Anytime band renders before all divisions, so it leads the order. Items whose
+// division id no longer exists fall into Anytime too (matching DayView's unplacedItems).
 export function flatDayOrder(dayItems: CalendarItem[], divisions: DivisionConfig[] = DEFAULT_DIVISIONS): string[] {
   const result: string[] = []
+  const known = new Set(divisions.map(d => d.id))
   const byDiv: Record<string, CalendarItem[]> = {}
+  const anytime: CalendarItem[] = []
   for (const item of dayItems) {
-    const key = item.division ?? 'anytime'
-    ;(byDiv[key] ??= []).push(item)
+    if (item.division && known.has(item.division)) (byDiv[item.division] ??= []).push(item)
+    else anytime.push(item)
   }
+  for (const item of anytime) flattenItem(item, result)
   for (const div of divisions) {
     for (const item of byDiv[div.id] ?? []) flattenItem(item, result)
   }
-  for (const item of byDiv.anytime ?? []) flattenItem(item, result)
   return result
 }
 

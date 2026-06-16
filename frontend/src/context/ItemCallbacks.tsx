@@ -22,6 +22,9 @@ export interface ItemCallbacksContextValue {
   onCreateAfter: (afterId: string, parentId: string | null, text?: string, type?: ItemType, inheritChildren?: boolean) => string
   onCreateBefore: (beforeId: string, parentId: string | null, text?: string, type?: ItemType) => string
   onAddItemToDivision: (divisionId: string | null) => string
+  // Up-arrow from the day's first item: surface the Anytime band by adding (and focusing)
+  // an Anytime item when none exists yet. No-op once the band already has items.
+  onRevealAnytime: () => void
   onSetItemTime: (itemId: string, opts: { start?: string; end?: string }) => void
   onDeleteItem: (id: string) => void
   onIndentItem: (id: string) => void

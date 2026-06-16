@@ -139,6 +139,16 @@ export default function App() {
   const dayFlatOrder = useMemo(() => flatDayOrder(selectedDayItems, dayDivisions), [selectedDayItems, dayDivisions])
   const holdingFlatOrder = useMemo(() => flatHoldingOrder(state.holdingItems), [state.holdingItems])
 
+  // Up-arrow from the day's first item reveals the (otherwise hidden) Anytime band by
+  // adding an item there and focusing it. No-op when Anytime already holds items — the
+  // first item is then itself an Anytime item, so there's nowhere further up to go.
+  const onRevealAnytime = useCallback(() => {
+    const known = new Set(dayDivisions.map(d => d.id))
+    const hasAnytime = selectedDayItems.some(i => !i.division || !known.has(i.division))
+    if (hasAnytime) return
+    onFocusItem(addItemToDivision(null))
+  }, [dayDivisions, selectedDayItems, addItemToDivision, onFocusItem])
+
   // Multi-select (Phase 10) — mode is active iff the set is non-empty; it exits on its
   // own when the last item is unselected or a bulk action consumes the selection.
   const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set())
@@ -525,6 +535,7 @@ export default function App() {
           onCreateAfter: createItem,
           onCreateBefore: createBefore,
           onAddItemToDivision: addItemToDivision,
+          onRevealAnytime,
           onSetItemTime: setItemTime,
           onDeleteItem: deleteItem,
           onIndentItem: indentItem,
