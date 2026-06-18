@@ -57,7 +57,6 @@ export default function RescheduleModal({ item, onClose }: Props) {
 
   const [date, setDate] = useState(today)
   const [dateText, setDateText] = useState(today)
-  const [division, setDivision] = useState('')
   const [view, setView] = useState(() => {
     const [y, m] = today.split('-').map(Number)
     return { year: y, month: m - 1 }
@@ -111,40 +110,8 @@ export default function RescheduleModal({ item, onClose }: Props) {
           <button onClick={onClose} className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-100 text-slate-400 text-lg leading-none">×</button>
         </div>
 
-        {/* Today's divisions — quick re-schedule into a band on today */}
+        {/* Pick a date (calendar + text entry) */}
         <div className="px-5 pt-4 pb-3">
-          <div className="text-[11px] font-semibold tracking-widest uppercase text-slate-400 mb-2">Today</div>
-          <div className="space-y-1">
-            <button
-              onClick={() => commit(today)}
-              className="w-full flex items-center gap-2 px-3 py-1.5 rounded-md border border-slate-200 hover:border-slate-400 text-left transition-colors"
-            >
-              <span className="text-xs font-bold tracking-wider uppercase text-slate-400">Anytime</span>
-            </button>
-            {divisionsForDate(today).map(d => {
-              const isPast = d.endMinutes <= nowMinutes
-              const isCurrent = nowMinutes >= d.startMinutes && nowMinutes < d.endMinutes
-              return (
-                <button
-                  key={d.id}
-                  onClick={() => commit(today, d.id)}
-                  className={`relative overflow-hidden w-full flex items-center gap-2 px-3 py-1.5 rounded-md border text-left transition-colors
-                    ${isCurrent ? 'border-red-300' : 'border-slate-200'} hover:border-slate-400`}
-                  style={{ backgroundColor: divisionBg(d.color) }}
-                >
-                  {isPast && <span className="absolute inset-0 pointer-events-none" style={PAST_STRIPES} />}
-                  <span className="text-xs font-bold tracking-wider uppercase" style={{ color: d.color }}>{d.name}</span>
-                  <span className="flex-1 text-right text-[11px] tabular-nums text-slate-400">
-                    {formatTime(minutesToTime(d.startMinutes % 1440))}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
-        {/* Pick a date (calendar + text entry) + optional division */}
-        <div className="px-5 py-3 border-t border-slate-200">
           <div className="flex items-center justify-between mb-2">
             <button onClick={() => stepMonth(-1)} aria-label="Previous month" className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-100 text-slate-400 text-lg leading-none">‹</button>
             <span className="text-sm font-medium text-slate-700">{monthLabel}</span>
@@ -183,25 +150,39 @@ export default function RescheduleModal({ item, onClose }: Props) {
             placeholder="YYYY-MM-DD"
             className="mt-3 w-full text-sm px-2 py-1.5 rounded border border-slate-200 text-slate-700 tabular-nums"
           />
+        </div>
 
-          <select
-            value={division}
-            onChange={e => setDivision(e.target.value)}
-            aria-label="Division"
-            className="mt-2 w-full text-sm px-2 py-1.5 rounded border border-slate-200 text-slate-700"
-          >
-            <option value="">Anytime</option>
-            {divisionsForDate(date).map(d => (
-              <option key={d.id} value={d.id}>{d.name}</option>
-            ))}
-          </select>
-
-          <button
-            onClick={() => commit(date, division)}
-            className="mt-3 w-full text-sm font-medium px-3 py-2 rounded-md bg-indigo-500 text-white hover:bg-indigo-600 transition-colors"
-          >
-            Re-schedule
-          </button>
+        {/* Divisions for the selected date — clicking applies that date + division.
+            Now-based past/current striping only applies when the selected date is today. */}
+        <div className="px-5 py-3 border-t border-slate-200">
+          <div className="space-y-1">
+            <button
+              onClick={() => commit(date)}
+              className="w-full flex items-center gap-2 px-3 py-1.5 rounded-md border border-slate-200 hover:border-slate-400 text-left transition-colors"
+            >
+              <span className="text-xs font-bold tracking-wider uppercase text-slate-400">Anytime</span>
+            </button>
+            {divisionsForDate(date).map(d => {
+              const isToday = date === today
+              const isPast = isToday && d.endMinutes <= nowMinutes
+              const isCurrent = isToday && nowMinutes >= d.startMinutes && nowMinutes < d.endMinutes
+              return (
+                <button
+                  key={d.id}
+                  onClick={() => commit(date, d.id)}
+                  className={`relative overflow-hidden w-full flex items-center gap-2 px-3 py-1.5 rounded-md border text-left transition-colors
+                    ${isCurrent ? 'border-red-300' : 'border-slate-200'} hover:border-slate-400`}
+                  style={{ backgroundColor: divisionBg(d.color) }}
+                >
+                  {isPast && <span className="absolute inset-0 pointer-events-none" style={PAST_STRIPES} />}
+                  <span className="text-xs font-bold tracking-wider uppercase" style={{ color: d.color }}>{d.name}</span>
+                  <span className="flex-1 text-right text-[11px] tabular-nums text-slate-400">
+                    {formatTime(minutesToTime(d.startMinutes % 1440))}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
         </div>
       </div>
     </div>,

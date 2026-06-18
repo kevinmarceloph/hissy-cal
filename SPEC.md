@@ -89,9 +89,9 @@ The division list is ordered. `Cmd+Shift+↑/↓` moves items across division bo
 
 **Logical day boundary (shipped).** The day-start hour also defines when "today" rolls over: between midnight and the day-start hour, the app still treats **yesterday** as today — opening it at 1 AM (day start 6 AM) lands on yesterday's page, where the extended Midnight/Graveyard bands are still live. Two helpers in `utils.ts` carry this everywhere:
 - `todayISO(dayStartHour?, now?)` — the logical today as a local ISO date; before the day-start hour it returns yesterday. `dayStartHour` defaults to the prefs value (`readDayStartHour()` reads the `hissycal-prefs-v1` blob directly), so zero-arg call sites (store init, `goToToday`, quick actions, item menu) honor the setting without prop threading.
-- `logicalNowMinutes(dayStartHour, now?)` — the current clock as minutes of the *logical* day: past midnight but before day start it lands in the extended 1440–1800 range (24:00–30:00), so the current-division highlight, current-block detection, and past-striping (DayView and the Re-schedule modal's Today bands) all line up on yesterday's page.
+- `logicalNowMinutes(dayStartHour, now?)` — the current clock as minutes of the *logical* day: past midnight but before day start it lands in the extended 1440–1800 range (24:00–30:00), so the current-division highlight, current-block detection, and past-striping (DayView and the Re-schedule modal's division bands when the selected date is today) all line up on yesterday's page.
 
-Everything that means "today" goes through the logical today: the initial `selectedDate`, the header Today button (label + disabled state + navigation), `isToday`/`isPastDay`, Move to Today (menu, quick action, and bulk), and the Re-schedule modal's Today section.
+Everything that means "today" goes through the logical today: the initial `selectedDate`, the header Today button (label + disabled state + navigation), `isToday`/`isPastDay`, Move to Today (menu, quick action, and bulk), and the Re-schedule modal's division striping (when its selected date is today).
 
 ### Categories (Prefix Tags) — Phase 11
 
@@ -284,9 +284,9 @@ The menu is **portaled to `<body>`** and positioned `fixed` against its trigger'
 | Delete | `Cmd+Delete`, or `Backspace` on empty | Delete ✓ (no confirmation) |
 | Multi-select | `Shift`/`Ctrl`(`Cmd`)-click another item's text while editing (tasks, notes, **and blocks**) | Select multiple ✓ (then bullets / block accent lines toggle selection) |
 
-**Re-schedule modal** (`RescheduleModal`) — opened from the item menu's "Re-schedule…" row or the calendar quick-action button at the row's right edge. Two paths to move an item (from any day or holding) onto a target date and band:
-- **Today's divisions** — an **Anytime** button leads the list (moves the item to today with no division), followed by the configured divisions in order; clicking one moves the item to **today** in that band. Past divisions (whose window has ended) render with the same diagonal stripe overlay as the day view; the current division is ringed.
-- **Pick a date** — a month-grid calendar plus a free-text date field (`YYYY-MM-DD` or any `Date`-parseable string; they stay in sync), an optional division `<select>` (default "Anytime"), and a confirm button.
+**Re-schedule modal** (`RescheduleModal`) — opened from the item menu's "Re-schedule…" row or the calendar quick-action button at the row's right edge. A single unified flow moves an item (from any day or holding) onto a target date and band:
+- **Pick a date** (top) — a month-grid calendar plus a free-text date field (`YYYY-MM-DD` or any `Date`-parseable string; they stay in sync). Defaults to the logical today.
+- **Divisions for the selected date** (below) — an **Anytime** button leads the list (re-schedules to the selected date with no division), followed by that date's effective divisions in order; clicking one re-schedules the item to the **selected date** in that band, committing immediately. There is no separate division dropdown or confirm button — the division button *is* the confirm. When the selected date is the logical today, past divisions (whose window has ended) render with the same diagonal stripe overlay as the day view and the current division is ringed; on any other date no now-based striping applies.
 
 The action (`rescheduleItem`) preserves `startTime` — `division` is display-only and coexists with it, exactly like `moveItemToDivision`. A missing division lands the item in the day's "Anytime" band. The modal is portaled to `<body>` so its fixed overlay escapes the dragged item's CSS transform; its open state lives on the parent row (`ItemRow`), so it survives the menu closing.
 

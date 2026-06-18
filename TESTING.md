@@ -202,12 +202,12 @@ The item menu's "Re-schedule…" row — or the calendar quick-action button at 
 
 **Acceptance criteria:**
 - The hover-revealed calendar button (`RowQuickActions`, beside the time cluster) opens the same modal, on both surfaces (`ItemRow`, all types) and in both areas (day and Inbox)
-- Top section leads with an **Anytime** button (moves the item to **today** with no division), then lists today's configured divisions in order; clicking one moves the item to **today** in that band and closes the modal
-- Past divisions (window ended) show the diagonal stripe overlay; the current division is ringed
-- Bottom section: a month-grid calendar and a free-text date field stay in sync (calendar click fills the field; typing `YYYY-MM-DD` or any `Date`-parseable string moves the calendar); an optional division `<select>` defaults to "Anytime"; the confirm button re-schedules to the chosen date + division
-- `rescheduleItem` extracts the item from wherever it lives and appends it to `days[date]`, setting `division` (or clearing it when none chosen) and **preserving `startTime`**
+- **Unified flow:** the month-grid calendar and free-text date field are at the **top** (default the logical today) and stay in sync — a calendar click fills the field; typing `YYYY-MM-DD` or any `Date`-parseable string moves the calendar
+- Below the date picker, an **Anytime** button leads the **selected date's** effective divisions in order; clicking Anytime re-schedules to the selected date with no division, and clicking a division re-schedules to the selected date in that band — each commits immediately and closes the modal. There is no division `<select>` and no separate confirm button
+- When the selected date is today, past divisions (window ended) show the diagonal stripe overlay and the current division is ringed; on any other date no now-based striping applies
+- `rescheduleItem` extracts the item from wherever it lives and appends it to `days[date]`, setting `division` (or clearing it for Anytime) and **preserving `startTime`**
 - Modal is portaled to `<body>`; its open state lives on the parent row so it survives the menu closing
-- **Test type:** Store — `rescheduleItem` (cross-day + division, division-cleared, from-holding) in `store.test`; Component — `ItemRow.test.tsx` asserts the quick-action button opens the modal; manual/E2E for the modal UI (verified: past-band striping, calendar/text sync, both confirm paths)
+- **Test type:** Store — `rescheduleItem` (cross-day + division, division-cleared, from-holding) in `store.test`; Component — `RescheduleModal.test.tsx` asserts a division click commits selected-date + division, Anytime commits date-only, division buttons follow the picked calendar date, and there is no dropdown/confirm button; `ItemRow.test.tsx` asserts the quick-action button opens the modal; E2E verified (calendar-on-top layout, pick day 20 → EVENING moves the item to that date + band)
 
 ### UC-19: Move to Inbox / Move to Today (item menu + row quick action)
 A single, area-dependent menu row (above "Re-schedule…") — mirrored by a hover-revealed tray button at the row's right edge (`RowQuickActions`) — is the one-click counterpart to dragging an item between the day and the Inbox.
@@ -312,7 +312,7 @@ The day-start hour (⚙ settings, default 6 AM) defines when "today" rolls over:
 - Opening the app at e.g. 1 AM with a 6 AM day start lands on **yesterday's** page; the header Today button is disabled there and enabled on every other date, and clicking it returns to the logical today.
 - On that page, the now-clock/current-division highlight sits in the extended bands (1 AM → 25:00 in Midnight/Graveyard); divisions ending earlier are past-striped; current-block detection works for blocks with extended times.
 - At/after the day-start hour, "today" is the plain calendar date and minutes are un-extended; a day start of 0 makes midnight roll over immediately.
-- Every "today" target agrees: initial `selectedDate`, Today nav, `isToday`/`isPastDay`, Move to Today (menu row, quick action, bulk), and the Re-schedule modal's Today bands (which also stripe by logical minutes).
+- Every "today" target agrees: initial `selectedDate`, Today nav, `isToday`/`isPastDay`, Move to Today (menu row, quick action, bulk), and the Re-schedule modal's division striping (when its selected date is today, it stripes by logical minutes).
 - Zero-arg `todayISO()` reads the day-start hour from the prefs blob (`readDayStartHour`), falling back to 6 when absent/malformed.
 - **Test type:** Utils unit tests (`todayISO`, `logicalNowMinutes`, `readDayStartHour` in `utils.test.ts`); store/component tests pinned to the logical today (`store.test.ts`, `ItemMenu.test.tsx`); browser-verified at a real past-midnight clock (00:13) incl. flipping the setting to 0 and back.
 
@@ -344,8 +344,8 @@ The "Anytime" band (items with no division, or a division id unknown to the day)
 - During a drag, the Anytime band appears (it's a drop target) even when empty, with the dashed drop placeholder.
 - Pressing `↑` while editing the day's **first** item, when Anytime is empty, reveals the band and focuses a new empty Anytime item (`onRevealAnytime`); it's a no-op when Anytime already has items (the first item is then itself in Anytime).
 - `flatDayOrder` lists Anytime items first, then divisions in order; an unknown division id is bucketed into Anytime.
-- The Re-schedule modal's Today section leads with an **Anytime** button (re-schedules to today with no division); the date-picker division `<select>` defaults to "Anytime".
-- **Test type:** Utils unit tests (`flatDayOrder` Anytime-first + unknown-division bucketing in `utils.test.ts`); browser-verified end-to-end (hidden-when-empty, band above Morning when populated, `↑`-from-first-item reveal + focus, modal Anytime button + renamed select option).
+- The Re-schedule modal's division list leads with an **Anytime** button (re-schedules to the selected date with no division), followed by that date's effective divisions.
+- **Test type:** Utils unit tests (`flatDayOrder` Anytime-first + unknown-division bucketing in `utils.test.ts`); browser-verified end-to-end (hidden-when-empty, band above Morning when populated, `↑`-from-first-item reveal + focus, modal Anytime button).
 
 ### UC-14: Backfill / akrasic bankruptcy (future)
 Mark a period as "lost" — collapses to a greyed-out bullet.
