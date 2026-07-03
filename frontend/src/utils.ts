@@ -41,6 +41,19 @@ export function todayISO(dayStartHour: number = readDayStartHour(), now: Date = 
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+// Add n days to a YYYY-MM-DD date (UTC math, so it never crosses DST seams).
+export function addDaysISO(date: string, n: number): string {
+  const [y, mo, d] = date.split('-').map(Number)
+  return new Date(Date.UTC(y, mo - 1, d + n)).toISOString().slice(0, 10)
+}
+
+// Flow view (Phase 18) namespaces division container/droppable ids per day as
+// "<id>@<date>" so the same band on different days stays a distinct drop target.
+export function splitDateSuffix(id: string): { base: string; date?: string } {
+  const at = id.indexOf('@')
+  return at === -1 ? { base: id } : { base: id.slice(0, at), date: id.slice(at + 1) }
+}
+
 // Minutes since the logical day's midnight: past real midnight but before the day-start
 // hour this lands in the extended 1440–1800 range, matching divisions like 24:00–30:00.
 export function logicalNowMinutes(dayStartHour: number, now: Date = new Date()): number {

@@ -885,6 +885,47 @@ describe('reorderHolding', () => {
   })
 })
 
+// ── reorderDivisionItems (Phase 18: date-targeted from Flow view) ─────────────
+
+describe('reorderDivisionItems', () => {
+  it('reorders within the selected day by default', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { division: 'morning' }), makeItem('b', { division: 'morning' })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.reorderDivisionItems('b', 'a'))
+    expect(result.current.state.days[TODAY].items.map(i => i.id)).toEqual(['b', 'a'])
+  })
+
+  it('reorders a future day when given an explicit date, leaving the selected day alone', () => {
+    const FUTURE = '2099-01-05'
+    seedLocalStorage(initialState({
+      days: {
+        [TODAY]: { items: [makeItem('t1'), makeItem('t2')] },
+        [FUTURE]: { items: [makeItem('a', { division: 'morning' }), makeItem('b', { division: 'morning' })] },
+      },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.reorderDivisionItems('b', 'a', FUTURE))
+    expect(result.current.state.days[FUTURE].items.map(i => i.id)).toEqual(['b', 'a'])
+    expect(result.current.state.days[TODAY].items.map(i => i.id)).toEqual(['t1', 't2'])
+  })
+})
+
+// ── navigateToDate ────────────────────────────────────────────────────────────
+
+describe('navigateToDate', () => {
+  it('selects the given date, and is a state no-op when already selected', () => {
+    seedLocalStorage(initialState())
+    const { result } = renderStore()
+    act(() => result.current.navigateToDate('2099-01-05'))
+    expect(result.current.state.selectedDate).toBe('2099-01-05')
+    const before = result.current.state
+    act(() => result.current.navigateToDate('2099-01-05'))
+    expect(result.current.state).toBe(before)
+  })
+})
+
 // ── clearDivisionEverywhere ───────────────────────────────────────────────────
 
 describe('clearDivisionEverywhere', () => {

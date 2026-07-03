@@ -1,6 +1,8 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import {
   todayISO,
+  addDaysISO,
+  splitDateSuffix,
   logicalNowMinutes,
   readDayStartHour,
   DEFAULT_DAY_START_HOUR,
@@ -141,6 +143,32 @@ describe('resolveSiblings / prevSiblingId', () => {
     const parent = makeItem({ id: 'p', children: [makeItem({ id: 'c1' }), makeItem({ id: 'c2' })] })
     expect(prevSiblingId([parent], [], divs, 'c2')).toBe('c1')
     expect(prevSiblingId([], [makeItem({ id: 'h1' }), makeItem({ id: 'h2' })], divs, 'h2')).toBe('h1')
+  })
+})
+
+// ── Flow view (Phase 18) date helpers ─────────────────────────────────────────
+
+describe('addDaysISO', () => {
+  it('adds days within a month', () => {
+    expect(addDaysISO('2026-07-03', 1)).toBe('2026-07-04')
+  })
+  it('rolls over month and year boundaries', () => {
+    expect(addDaysISO('2026-07-31', 1)).toBe('2026-08-01')
+    expect(addDaysISO('2026-12-31', 1)).toBe('2027-01-01')
+  })
+  it('handles larger offsets', () => {
+    expect(addDaysISO('2026-07-03', 30)).toBe('2026-08-02')
+  })
+})
+
+describe('splitDateSuffix', () => {
+  it('splits a dated container id', () => {
+    expect(splitDateSuffix('morning@2026-07-04')).toEqual({ base: 'morning', date: '2026-07-04' })
+    expect(splitDateSuffix('anytime@2026-07-04')).toEqual({ base: 'anytime', date: '2026-07-04' })
+  })
+  it('returns just the base when there is no suffix', () => {
+    expect(splitDateSuffix('morning')).toEqual({ base: 'morning' })
+    expect(splitDateSuffix('holding')).toEqual({ base: 'holding' })
   })
 })
 

@@ -11,14 +11,18 @@ interface Props {
   config: DivisionConfig
   items: CalendarItem[]
   todayMinutes: number | null
+  // Flow view (Phase 18): the band's day. Namespaces the droppable/container ids per day
+  // ("<id>@<date>") so the same division on stacked days stays a distinct drop target.
+  date?: string
 }
 
-export default function Division({ config, items, todayMinutes }: Props) {
+export default function Division({ config, items, todayMinutes, date }: Props) {
   const { activeDragId, onAddItemToDivision, onFocusItem, onSetDivisionWindow } = useItemCallbacks()
   const isDragActive = activeDragId !== null
+  const containerId = date ? `${config.id}@${date}` : config.id
 
   const { isOver, setNodeRef } = useDroppable({
-    id: `division-${config.id}`,
+    id: `division-${containerId}`,
     data: { type: 'division', division: config.id },
   })
 
@@ -68,7 +72,7 @@ export default function Division({ config, items, todayMinutes }: Props) {
             <div key={item.id}>
               <CalendarItemComponent
                 item={item}
-                containerId={config.id}
+                containerId={containerId}
                 todayMinutes={todayMinutes}
                 elderState={i > 0 ? items[i - 1].state : null}
               />

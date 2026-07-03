@@ -93,6 +93,18 @@ The division list is ordered. `Cmd+Shift+↑/↓` moves items across division bo
 
 Everything that means "today" goes through the logical today: the initial `selectedDate`, the header Today button (label + disabled state + navigation), `isToday`/`isPastDay`, Move to Today (menu, quick action, and bulk), and the Re-schedule modal's division striping (when its selected date is today).
 
+### Views — Day & Flow (Phase 18)
+
+The timeline has two view modes, toggled by a **Day | Flow** control beside the header's Today button (remembered per device in `localStorage['hissycal-viewmode']`; not synced):
+
+- **Day** — the classic single-day view: one date at a time, ‹ › arrows + Today navigation.
+- **Flow** — a continuous vertical scroll of days from **logical today onwards** (no past days). Each day renders a sticky date header ("Today" / "Tomorrow" / weekday) followed by exactly the same content as the day view — its Anytime band and its effective division bands — so items stay fully interactive (edit, complete, menus, keyboard, drag-and-drop). The window starts at 14 days and extends as the user scrolls; the Today button jumps back to the top. The ‹ › arrows and date label are hidden (they're day-view navigation).
+
+Two mechanisms make the shared components day-aware in Flow:
+
+- **Interaction retargets the selected date.** Each day section captures pointer-down/focus and calls `navigateToDate(date)` (a state no-op when unchanged), so every selected-date store action — add item, Enter-create, indent/dedent, keyboard moves, same-band reorder, division window edits — lands on the day being touched. The selected date is invisible in Flow; it's purely the action target.
+- **Dated drop targets.** Division droppable/container ids are namespaced per day (`<divisionId>@<date>`, incl. `anytime@<date>`; split by `splitDateSuffix`). A drop on a dated band or its items on **another** day is a cross-day move — `rescheduleItem(id, date, division)` — making drag-to-another-day work directly in Flow; same-day drops behave exactly as in the day view.
+
 ### Categories (Prefix Tags) — Phase 11
 
 A **category** is a user-defined prefix tag: a `shortcode` (e.g. `HC`), a `name` (`HissyCal`), and a `color`. When an item's `text` **starts** with `shortcode + space`, that shortcode renders as a colored pill — extending the app's prefix magic (`# `, `! `, `[x] `, time prefixes) to user content.

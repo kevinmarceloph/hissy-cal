@@ -678,11 +678,13 @@ export function useCalendarStore(settings: Settings) {
     })
   }, [])
 
-  const reorderDivisionItems = useCallback((activeId: string, overId: string) => {
+  // `date` targets a specific day (Flow view passes the band's day); default is the selected day.
+  const reorderDivisionItems = useCallback((activeId: string, overId: string, date?: string) => {
     setState(s => {
-      const dayData = s.days[s.selectedDate] ?? { items: [] }
+      const day = date ?? s.selectedDate
+      const dayData = s.days[day] ?? { items: [] }
       const next = reorderById(dayData.items, activeId, overId)
-      return next === dayData.items ? s : { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: next } } }
+      return next === dayData.items ? s : { ...s, days: { ...s.days, [day]: { ...dayData, items: next } } }
     })
   }, [])
 
@@ -1096,8 +1098,10 @@ export function useCalendarStore(settings: Settings) {
     setState(s => ({ ...s, selectedDate: todayISO() }))
   }, [])
 
+  // Same-date guard: Flow view retargets the selection on every interaction (pointer/focus),
+  // so this must be a no-op re-render when the date hasn't changed.
   const navigateToDate = useCallback((date: string) => {
-    setState(s => ({ ...s, selectedDate: date }))
+    setState(s => s.selectedDate === date ? s : { ...s, selectedDate: date })
   }, [])
 
   // ── Persistence ─────────────────────────────────────────────────────────────

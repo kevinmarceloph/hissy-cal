@@ -45,12 +45,14 @@ src/
   hooks/
     useTheme.ts         ← theme pref (default/dark/soft); shared hissycal-prefs-v1 blob
     useSettings.ts      ← user division config + day-start hour; same prefs blob
+    usePullToRefresh.ts ← touch pull-to-refresh on a scroll container (DayView + FlowView)
   context/
     ItemCallbacks.tsx   ← React context: callbacks + drag state (avoids prop drilling)
   App.tsx               ← DndContext, drag handlers, ItemCallbacks provider, layout shell, sidebar resize
   components/
     DayView.tsx         ← division grouping, scroll-to-now / day-start scroll, now-zone detection
-    Division.tsx        ← band wrapper (user-configured), color-derived bg, always visible, drop target
+    FlowView.tsx        ← Phase 18 "Flow": continuous scroll of days from today onwards; sticky day headers, growing window, interaction retargets selectedDate
+    Division.tsx        ← band wrapper (user-configured), color-derived bg, always visible, drop target; optional per-day id suffix (Flow)
     SettingsPanel.tsx   ← ⚙ modal: edit divisions (add/remove/reorder/rename/recolor/times) + day-start hour
     RescheduleModal.tsx ← ⋯-menu "Re-schedule": today's divisions (past = striped) + calendar/text date + optional division; portaled to body
     CalendarItem.tsx    ← drag shell for ALL types: block accent line/droppable/data-blockid, duration lines, children loop

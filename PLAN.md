@@ -877,6 +877,59 @@ See Future #12.
 
 ---
 
+## Phase 18 — Flow view (continuous scroll from today) *(shipped)*
+
+### Goal
+A second view mode beside the classic per-day view: a **continuous vertical scroll of days from
+(logical) today onwards** — no past days — toggled by a **Day | Flow** segmented control next to
+the header's Today button. Days stack: sticky date header ("Today" / "Tomorrow" / weekday), then
+the day's Anytime + division bands rendered by the *same components* as the day view, so items
+stay fully interactive (edit, complete, menus, keyboard, DnD).
+
+### Decisions
+- **Reuse, don't rebuild.** `FlowView` maps dates → the existing `Division`/`CalendarItem` stack;
+  a small per-day `FlowDay` carries the sticky header + the Anytime band (same reveal rules as
+  DayView). Empty future days render their full band scaffolding — consistent with the day view
+  and instantly targetable for adds/drops.
+- **Interaction retargets `selectedDate`.** Each day section captures pointer-down/focus →
+  `navigateToDate(date)` (now a state no-op when unchanged). All selected-date store actions
+  (add, Enter-create, indent, keyboard moves, same-band reorder, window edits) then hit the
+  touched day with **zero action-signature churn**. In Flow the selected date is invisible —
+  purely the action target; entering Flow resets it to today.
+- **Dated drop targets.** Division droppable/container ids gain a per-day suffix
+  (`<divId>@<date>`, incl. `anytime@<date>`; `splitDateSuffix` in utils). This both keeps
+  dnd-kit ids unique across stacked days and gives cross-day drops for free: a dated target on
+  another day routes to `rescheduleItem(id, date, division)`; same-day drops keep day-view
+  semantics (`reorderDivisionItems` grew an optional `date` param).
+- **Forward-only, growing window.** Starts at 14 days, +14 whenever scroll nears the bottom
+  (one extension per render pass). No past days by design.
+- **View mode is device-local** (`localStorage['hissycal-viewmode']`), like the theme — not synced.
+- **Pull-to-refresh extracted** to `hooks/usePullToRefresh.ts` (was inline in DayView) and reused
+  by both scroll containers.
+
+### Implementation
+- `utils.ts` — `addDaysISO`, `splitDateSuffix`.
+- `store.ts` — `reorderDivisionItems(active, over, date?)`; `navigateToDate` same-date no-op guard.
+- `components/FlowView.tsx` — new: day sections, sticky headers, per-day Anytime, growing window,
+  scroll-to-top signal, pull-to-refresh.
+- `components/Division.tsx` — optional `date` prop → namespaced droppable/container ids.
+- `components/DayView.tsx` — pull-to-refresh moved to the shared hook (behavior unchanged).
+- `App.tsx` — `viewMode` state + Day|Flow toggle; arrows/date label hidden in Flow; Today button
+  also scrolls Flow to top; drag-end parses `@date` suffixes (band drops, item drops, reorders).
+
+### Verification *(done 2026-07-03)*
+1. ✅ `npm run build` + `npm run test:run` green — **380 passing** (new: `addDaysISO` ×3,
+   `splitDateSuffix` ×2, `reorderDivisionItems` ×2, `navigateToDate` ×1, `FlowView` ×4).
+2. ✅ Browser-verified (preview MCP, no console errors): toggle to Flow → days stack from today
+   ("Today · Friday, Jul 3", "Tomorrow · …", weekday headers), arrows/label hidden, mode persists
+   across reload; today shows past-stripes + live clock, future days don't; items render under
+   their own day/band, loose items in that day's Anytime; "+ add item" on tomorrow's Morning
+   creates the item **on tomorrow** in `morning` (pointer capture retargeted `selectedDate`);
+   scrolling near the bottom extends 14 → 28 days; Today button scrolls back to the top; dark
+   theme headers adapt; toggling back to Day restores arrows/label + single-day view.
+
+---
+
 ---
 
 ## Long-term Product Milestones

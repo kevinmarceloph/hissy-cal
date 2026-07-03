@@ -13,8 +13,9 @@ import {
 import type { Division } from './types'
 import { useCalendarStore } from './store'
 import { ItemCallbacksContext } from './context/ItemCallbacks'
-import { findChain, flatDayOrder, flatHoldingOrder, parseDayTemplate, stepCursor, todayISO } from './utils'
+import { findChain, flatDayOrder, flatHoldingOrder, parseDayTemplate, splitDateSuffix, stepCursor, todayISO } from './utils'
 import DayView from './components/DayView'
+import FlowView from './components/FlowView'
 import HoldingArea from './components/HoldingArea'
 import ThemePicker from './components/ThemePicker'
 import SettingsPanel from './components/SettingsPanel'
@@ -67,6 +68,7 @@ export default function App() {
     navigatePrev,
     navigateNext,
     navigateToToday,
+    navigateToDate,
     addHoldingItem,
     addItemToDivision,
     resetToSample,
@@ -98,6 +100,15 @@ export default function App() {
   const DIVISION_IDS = useMemo(() => new Set([...dayDivisions.map(d => d.id), 'anytime']), [dayDivisions])
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false)
+
+  // Phase 18: view mode — the classic single-day view, or Flow (continuous scroll of days
+  // from today onwards). Remembered per device.
+  const [viewMode, setViewMode] = useState<'day' | 'flow'>(
+    () => localStorage.getItem('hissycal-viewmode') === 'flow' ? 'flow' : 'day',
+  )
+  useEffect(() => { localStorage.setItem('hissycal-viewmode', viewMode) }, [viewMode])
+  // Bumped by the Today button in Flow mode; tells the FlowView to scroll back to the top.
+  const [flowTopSignal, setFlowTopSignal] = useState(0)
 
   // Settings division edits apply prospectively: freeze the outgoing config into
   // today + materialized past days first, so the change only reaches future /
@@ -365,16 +376,21 @@ export default function App() {
         nestItemInto(id, targetId.replace('nest-', ''))
         return
       }
-      // Reorder within the same container (division or block children)
+      // Reorder within the same container (division or block children). Flow view namespaces
+      // division containers as "<divId>@<date>" — a date suffix always means a division band.
       if (activeParentId && activeParentId === overParentId) {
-        if (DIVISION_IDS.has(activeParentId)) reorderDivisionItems(id, targetId)
+        const { base, date } = splitDateSuffix(activeParentId)
+        if (date || DIVISION_IDS.has(base)) reorderDivisionItems(id, targetId, date)
         else if (activeParentId === 'holding') reorderHolding(id, targetId)
         else reorderChildren(activeParentId, id, targetId)
         return
       }
-      // Dropped onto an item in a different container
+      // Dropped onto an item in a different container. A dated division container on another
+      // day is a cross-day move (re-schedule); "anytime" clears the band.
       if (overParentId && overParentId !== activeParentId) {
-        if (DIVISION_IDS.has(overParentId)) moveItemToDivision(id, overParentId)
+        const { base, date } = splitDateSuffix(overParentId)
+        if (date) rescheduleItem(id, date, base === 'anytime' ? undefined : base)
+        else if (DIVISION_IDS.has(base)) moveItemToDivision(id, base)
         else if (overParentId === 'holding') moveItemToHolding(id)
         else nestItemInto(id, overParentId)
         return
@@ -399,9 +415,11 @@ export default function App() {
         else nestItemInto(id, blockId)
         return
       }
-      // Drop into a division band
+      // Drop into a division band (dated ⇒ Flow view band on a specific day)
       if (targetId.startsWith('division-')) {
-        moveItemToDivision(id, targetId.replace('division-', '') as Division)
+        const { base, date } = splitDateSuffix(targetId.replace('division-', ''))
+        if (date) rescheduleItem(id, date, base === 'anytime' ? undefined : base)
+        else moveItemToDivision(id, base as Division)
         return
       }
     }
@@ -453,26 +471,44 @@ export default function App() {
             <span className="hidden sm:inline text-base font-semibold text-slate-800 tracking-tight">HissyCal</span>
           </span>
           <div className="flex items-center gap-1">
+            {viewMode === 'day' && (
+              <>
+                <button
+                  onClick={navigatePrev}
+                  className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-100 text-slate-400 text-lg leading-none"
+                >
+                  ‹
+                </button>
+                <span className="text-sm font-medium text-slate-600 min-w-[100px] text-center whitespace-nowrap">{label}</span>
+                <button
+                  onClick={navigateNext}
+                  className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-100 text-slate-400 text-lg leading-none"
+                >
+                  ›
+                </button>
+              </>
+            )}
             <button
-              onClick={navigatePrev}
-              className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-100 text-slate-400 text-lg leading-none"
-            >
-              ‹
-            </button>
-            <span className="text-sm font-medium text-slate-600 min-w-[100px] text-center whitespace-nowrap">{label}</span>
-            <button
-              onClick={navigateNext}
-              className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-100 text-slate-400 text-lg leading-none"
-            >
-              ›
-            </button>
-            <button
-              onClick={navigateToToday}
-              disabled={isToday}
+              onClick={() => { navigateToToday(); if (viewMode === 'flow') setFlowTopSignal(s => s + 1) }}
+              disabled={viewMode === 'day' && isToday}
               className="ml-1 text-xs px-2 py-0.5 rounded border border-slate-200 text-slate-400 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-default"
             >
               Today
             </button>
+            {/* Phase 18: view toggle — single day vs the continuous Flow scroll */}
+            <div className="ml-1 flex rounded border border-slate-200 overflow-hidden text-xs">
+              {(['day', 'flow'] as const).map(mode => (
+                <button
+                  key={mode}
+                  // Entering Flow resets the (now-invisible) selected date to today so
+                  // selected-date actions can't target a stale day before any interaction.
+                  onClick={() => { setViewMode(mode); if (mode === 'flow') navigateToToday() }}
+                  className={`px-2 py-0.5 ${viewMode === mode ? 'bg-indigo-50 text-indigo-600 font-medium' : 'text-slate-400 hover:bg-slate-50'}`}
+                >
+                  {mode === 'day' ? 'Day' : 'Flow'}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
         <input
@@ -632,15 +668,26 @@ export default function App() {
           <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd}>
             {/* Timeline */}
             <main className="flex-1 overflow-hidden flex flex-col min-w-0">
-              <DayView
-                dayItems={selectedDayItems}
-                divisions={dayDivisions}
-                dayStartHour={dayStartHour}
-                isToday={isToday}
-                isPastDay={isPastDay}
-                onRefresh={refresh}
-                refreshing={refreshing}
-              />
+              {viewMode === 'day' ? (
+                <DayView
+                  dayItems={selectedDayItems}
+                  divisions={dayDivisions}
+                  dayStartHour={dayStartHour}
+                  isToday={isToday}
+                  isPastDay={isPastDay}
+                  onRefresh={refresh}
+                  refreshing={refreshing}
+                />
+              ) : (
+                <FlowView
+                  days={state.days}
+                  dayStartHour={dayStartHour}
+                  onNavigateToDate={navigateToDate}
+                  onRefresh={refresh}
+                  refreshing={refreshing}
+                  scrollTopSignal={flowTopSignal}
+                />
+              )}
             </main>
 
             {/* Resizable Holding Area sidebar */}
