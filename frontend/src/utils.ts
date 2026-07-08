@@ -1,5 +1,5 @@
 import type React from 'react'
-import type { AppState, CalendarItem, DayData, DivisionConfig, ItemState, ItemType, Priority } from './types'
+import type { AppState, CalendarItem, DayData, DivisionConfig, InboxData, ItemState, ItemType, Priority } from './types'
 
 const VALID_ITEM_TYPES: ItemType[] = ['task', 'note', 'block']
 
@@ -190,31 +190,50 @@ export function cloneItemsWithNewIds(items: CalendarItem[]): CalendarItem[] {
 // toggling a bullet on one device never appears as — or clobbers — content on another.
 
 // Returns the content-only payload for the server: every item's `expanded` removed and
-// `selectedDate` dropped. (Deep, immutable.)
-export function stripViewState(state: AppState): Omit<AppState, 'selectedDate'> {
+// `selectedDate`/`activeInboxId` dropped. (Deep, immutable.)
+export function stripViewState(state: AppState): Omit<AppState, 'selectedDate' | 'activeInboxId'> {
   const strip = (items: CalendarItem[]): CalendarItem[] =>
     items.map(({ expanded: _drop, ...rest }) => ({ ...rest, children: strip(rest.children) }) as CalendarItem)
   const days: Record<string, DayData> = {}
   for (const [date, d] of Object.entries(state.days)) days[date] = { ...d, items: strip(d.items) }
-  return { days, holdingItems: strip(state.holdingItems) }
+  const inboxes = state.inboxes.map(ib => ({ ...ib, items: strip(ib.items) }))
+  return { days, inboxes }
 }
 
-// Collects an id→expanded map across all days + holding (the device-local view state).
+// Collects an id→expanded map across all days + every inbox (the device-local view state).
 export function collectExpanded(state: AppState): Record<string, boolean> {
   const map: Record<string, boolean> = {}
   const walk = (items: CalendarItem[]) => {
     for (const i of items) { map[i.id] = i.expanded; walk(i.children) }
   }
   for (const d of Object.values(state.days)) walk(d.items)
-  walk(state.holdingItems)
+  for (const ib of state.inboxes) walk(ib.items)
   return map
 }
 
 // Re-applies a device-local expanded map onto a (server-hydrated) item tree. Items with
 // no local state (e.g. a fresh session/device) default to EXPANDED — better to show
 // hydrated content than hide it; the user can collapse, which then persists locally.
+// Operates on a single flat item list — callers pass one inbox's items at a time.
 export function applyExpanded(items: CalendarItem[], map: Record<string, boolean>): CalendarItem[] {
   return items.map(i => ({ ...i, expanded: map[i.id] ?? i.expanded ?? true, children: applyExpanded(i.children, map) }))
+}
+
+// Accepts either the legacy single-inbox shape (`holdingItems`, no `inboxes`) or the
+// current multi-inbox shape, and always returns the current shape. Read-time
+// normalization (not a stored migration flag) — mirrors the `effectiveDivisions()` /
+// `applyExpanded()` precedent: every reader of persisted/server data calls this once, and
+// nothing is ever written back in the old shape (see `stripViewState` above).
+// `id: 'inbox-default'` is a FIXED id, not a fresh UUID: if two devices independently
+// normalize the same not-yet-migrated legacy blob, a fixed id makes both land on the same
+// inbox id instead of diverging into two different "Inbox"es. Also guards against a
+// corrupt/empty `inboxes: []` (falls back to the safe default), since the rest of the app
+// assumes >=1 inbox always exists.
+export function normalizeInboxes(
+  raw: { holdingItems?: CalendarItem[]; inboxes?: InboxData[] },
+): InboxData[] {
+  if (Array.isArray(raw.inboxes) && raw.inboxes.length > 0) return raw.inboxes
+  return [{ id: 'inbox-default', name: 'Inbox', items: raw.holdingItems ?? [] }]
 }
 
 // Validates a parsed JSON value as a DayTemplate and returns its items, or null if the

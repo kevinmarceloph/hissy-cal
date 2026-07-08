@@ -10,10 +10,10 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core'
-import type { Division } from './types'
+import type { CalendarItem, Division } from './types'
 import { useCalendarStore } from './store'
 import { ItemCallbacksContext } from './context/ItemCallbacks'
-import { findChain, flatDayOrder, flatHoldingOrder, parseDayTemplate, splitDateSuffix, stepCursor, todayISO } from './utils'
+import { findChain, flatDayOrder, flatHoldingOrder, splitDateSuffix, stepCursor, todayISO } from './utils'
 import DayView from './components/DayView'
 import FlowView from './components/FlowView'
 import HoldingArea from './components/HoldingArea'
@@ -71,12 +71,13 @@ export default function App() {
     navigateToDate,
     addHoldingItem,
     addItemToDivision,
-    resetToSample,
-    saveAsDemo,
     isNestedInHolding,
     clearDivisionEverywhere,
-    exportDay,
-    importDayItems,
+    addInbox,
+    renameInbox,
+    deleteInbox,
+    setActiveInbox,
+    vacuumUnfinishedItems,
     refresh,
     refreshing,
     unsynced,
@@ -125,20 +126,6 @@ export default function App() {
     clearDivisionEverywhere(id)
   }, [divisions, setDivisions, clearDivisionEverywhere, snapshotDivisionsThroughToday])
 
-  const importInputRef = useRef<HTMLInputElement>(null)
-  const handleImportFile = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = '' // allow re-importing the same file
-    if (!file) return
-    try {
-      const items = parseDayTemplate(JSON.parse(await file.text()))
-      if (!items) { window.alert('Not a valid HissyCal day file.'); return }
-      importDayItems(items)
-    } catch {
-      window.alert('Could not read that file.')
-    }
-  }, [importDayItems])
-
   const [focusedItemId, setFocusedItemId] = useState<string | null>(null)
   const focusedItemIdRef = useRef<string | null>(null)
   const focusCursorAtRef = useRef<number | null>(null)
@@ -171,8 +158,15 @@ export default function App() {
     setCursor(id)
   }, [setCursor])
 
+  // The active inbox's items — the only inbox ever rendered/interactive (a switcher, not
+  // simultaneous panels). Replaces every former `state.holdingItems` read.
+  const activeInboxItems = useMemo(
+    () => state.inboxes.find(ib => ib.id === state.activeInboxId)?.items ?? [],
+    [state.inboxes, state.activeInboxId],
+  )
+
   const dayFlatOrder = useMemo(() => flatDayOrder(selectedDayItems, dayDivisions), [selectedDayItems, dayDivisions])
-  const holdingFlatOrder = useMemo(() => flatHoldingOrder(state.holdingItems), [state.holdingItems])
+  const holdingFlatOrder = useMemo(() => flatHoldingOrder(activeInboxItems), [activeInboxItems])
 
   // Phase 17: Normal-mode keyboard. Active only when a cursor exists but no item is being
   // edited (focusedItemId === null). Esc/Enter re-enter Edit on the cursor item; ↑/↓ (and
@@ -218,8 +212,8 @@ export default function App() {
   // own when the last item is unselected or a bulk action consumes the selection.
   const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set())
   const findAnywhere = useCallback(
-    (id: string) => findItemById(selectedDayItems, id) ?? findItemById(state.holdingItems, id),
-    [selectedDayItems, state.holdingItems],
+    (id: string) => findItemById(selectedDayItems, id) ?? state.inboxes.reduce<CalendarItem | null>((found, ib) => found ?? findItemById(ib.items, id), null),
+    [selectedDayItems, state.inboxes],
   )
 
   const onToggleSelected = useCallback((id: string) => {
@@ -282,14 +276,14 @@ export default function App() {
     const holdingIdx = holdingFlatOrder.indexOf(itemId)
     if (holdingIdx > 0) {
       const prevId = holdingFlatOrder[holdingIdx - 1]
-      const prevItem = findItemById(state.holdingItems, prevId)
+      const prevItem = findItemById(activeInboxItems, prevId)
       if (!prevItem) return null
       const joinPos = prevItem.text.length
       mergeIntoPrev(prevId, itemId, prevItem.text + currentText)
       return { prevId, cursorPos: joinPos }
     }
     return null
-  }, [dayFlatOrder, holdingFlatOrder, selectedDayItems, state.holdingItems, mergeIntoPrev])
+  }, [dayFlatOrder, holdingFlatOrder, selectedDayItems, activeInboxItems, mergeIntoPrev])
 
   const [activeDragId, setActiveDragId] = useState<string | null>(null)
   const [overContainerId, setOverContainerId] = useState<string | null>(null)
@@ -365,7 +359,7 @@ export default function App() {
     // Phase 15: a linked chain drags as a unit. Move the head through the normal rules, then
     // re-attach the tail behind it (placeAfter). Dropping a chain onto one of its own members
     // is a no-op. Unlinked items have a length-1 chain → identical to the old single-item path.
-    const chain = findChain(selectedDayItems, state.holdingItems, dayDivisions, draggedId)
+    const chain = findChain(selectedDayItems, activeInboxItems, dayDivisions, draggedId)
     if (chain.length > 1 && chain.includes(targetId)) return
 
     // The single-item move, parameterized by subject id so the chain head can stand in for
@@ -455,10 +449,11 @@ export default function App() {
   const label = formatDate(state.selectedDate)
 
   const dayActions = [
-    { label: 'Export day', onClick: exportDay, title: "Download this day's items as a reusable file" },
-    { label: 'Import day', onClick: () => importInputRef.current?.click(), title: 'Import a day file into the current day' },
-    { label: 'Save', onClick: saveAsDemo, title: 'Save current day as the demo' },
-    { label: 'Reset', onClick: resetToSample, title: 'Reset to the demo day' },
+    {
+      label: 'Vacuum',
+      onClick: () => { vacuumUnfinishedItems(); setSidebarCollapsed(false) },
+      title: 'Collect unfinished items from previous days into a new inbox',
+    },
   ]
 
   return (
@@ -511,14 +506,6 @@ export default function App() {
             </div>
           </div>
         </div>
-        <input
-          ref={importInputRef}
-          type="file"
-          accept="application/json,.json"
-          onChange={handleImportFile}
-          className="hidden"
-        />
-
         {/* Desktop controls */}
         <div className="hidden xl:flex items-center gap-2">
           {unsynced && !conflict && (
@@ -711,9 +698,15 @@ export default function App() {
                     onMouseDown={handleSidebarResizeStart}
                   />
                   <HoldingArea
-                    items={state.holdingItems}
+                    items={activeInboxItems}
                     onAddItem={addHoldingItem}
                     onCollapse={() => setSidebarCollapsed(true)}
+                    inboxes={state.inboxes}
+                    activeInboxId={state.activeInboxId}
+                    onSelectInbox={setActiveInbox}
+                    onRenameInbox={renameInbox}
+                    onAddInbox={addInbox}
+                    onDeleteInbox={deleteInbox}
                   />
                 </>
               )}

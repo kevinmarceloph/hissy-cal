@@ -4,18 +4,29 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { useState, useRef, useEffect } from 'react'
-import type { CalendarItem } from '../types'
+import type { CalendarItem, InboxData } from '../types'
 import { BULLET_SIZE } from './DurationLine'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 import CalendarItemComponent from './CalendarItem'
+import InboxSwitcher from './InboxSwitcher'
 
 interface Props {
   items: CalendarItem[]
   onAddItem: (text: string) => void
   onCollapse?: () => void
+  // Phase 19 — multiple inboxes: the full list + which is active, and the switcher's CRUD.
+  inboxes: InboxData[]
+  activeInboxId: string
+  onSelectInbox: (id: string) => void
+  onRenameInbox: (id: string, name: string) => void
+  onAddInbox: () => void
+  onDeleteInbox: (id: string) => void
 }
 
-export default function HoldingArea({ items, onAddItem, onCollapse }: Props) {
+export default function HoldingArea({
+  items, onAddItem, onCollapse,
+  inboxes, activeInboxId, onSelectInbox, onRenameInbox, onAddInbox, onDeleteInbox,
+}: Props) {
   const { activeDragId } = useItemCallbacks()
   const { isOver, setNodeRef } = useDroppable({
     id: 'holding',
@@ -25,6 +36,9 @@ export default function HoldingArea({ items, onAddItem, onCollapse }: Props) {
   const [isAdding, setIsAdding] = useState(false)
   const [newText, setNewText] = useState('')
   const newInputRef = useRef<HTMLInputElement>(null)
+  const [switcherOpen, setSwitcherOpen] = useState(false)
+  const switcherAnchorRef = useRef<HTMLButtonElement>(null)
+  const activeInboxName = inboxes.find(ib => ib.id === activeInboxId)?.name ?? 'Inbox'
 
   useEffect(() => {
     if (isAdding) newInputRef.current?.focus()
@@ -45,7 +59,27 @@ export default function HoldingArea({ items, onAddItem, onCollapse }: Props) {
   return (
     <div className="flex flex-col h-full">
       <div className="px-3 py-2 border-b border-slate-200 bg-slate-50 flex-shrink-0 flex items-center justify-between">
-        <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Inbox</h2>
+        <button
+          ref={switcherAnchorRef}
+          onClick={() => setSwitcherOpen(o => !o)}
+          className="flex items-center gap-1 min-w-0 text-xs font-semibold text-slate-500 uppercase tracking-wider hover:text-slate-700"
+          title="Switch inbox"
+        >
+          <span className="truncate">{activeInboxName}</span>
+          <span className="text-slate-400 flex-shrink-0">▾</span>
+        </button>
+        {switcherOpen && (
+          <InboxSwitcher
+            inboxes={inboxes}
+            activeInboxId={activeInboxId}
+            anchorRef={switcherAnchorRef}
+            onSelect={onSelectInbox}
+            onRename={onRenameInbox}
+            onAdd={onAddInbox}
+            onDelete={onDeleteInbox}
+            onClose={() => setSwitcherOpen(false)}
+          />
+        )}
         <div className="flex items-center gap-2">
           <button
             onClick={() => setIsAdding(true)}

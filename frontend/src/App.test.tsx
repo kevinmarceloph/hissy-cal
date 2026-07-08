@@ -22,7 +22,7 @@ describe('App header overflow menu', () => {
     fireEvent.click(menuBtn)
     expect(menuBtn).toHaveAttribute('aria-expanded', 'true')
     const popover = screen.getByText('Settings').parentElement as HTMLElement
-    for (const label of ['Settings', 'Export day', 'Import day', 'Save', 'Reset']) {
+    for (const label of ['Settings', 'Vacuum']) {
       expect(within(popover).getByText(label)).toBeInTheDocument()
     }
 

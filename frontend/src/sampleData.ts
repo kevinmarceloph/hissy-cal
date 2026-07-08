@@ -2,16 +2,23 @@ import type { AppState } from './types'
 
 export const sampleData: AppState = {
   selectedDate: '2026-04-23',
+  activeInboxId: 'inbox-default',
 
-  holdingItems: [
+  inboxes: [
     {
-      id: 'hold-faucet',
-      type: 'task',
-      text: 'HW replace HP faucet',
-      children: [],
-      state: 'todo',
-      priority: 0,
-      expanded: false,
+      id: 'inbox-default',
+      name: 'Inbox',
+      items: [
+        {
+          id: 'hold-faucet',
+          type: 'task',
+          text: 'HW replace HP faucet',
+          children: [],
+          state: 'todo',
+          priority: 0,
+          expanded: false,
+        },
+      ],
     },
   ],
 

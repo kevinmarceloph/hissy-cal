@@ -33,6 +33,7 @@ import {
   stripViewState,
   collectExpanded,
   applyExpanded,
+  normalizeInboxes,
   DEFAULT_DIVISIONS,
   effectiveDivisions,
   formatDivisionMinutes,
@@ -480,7 +481,8 @@ describe('view-state eviction', () => {
       days: { '2026-05-30': { items: [
         makeItem({ id: 'a', expanded: true, children: [makeItem({ id: 'b', expanded: false })] }),
       ] } },
-      holdingItems: [makeItem({ id: 'h', expanded: true })],
+      inboxes: [{ id: 'inbox-default', name: 'Inbox', items: [makeItem({ id: 'h', expanded: true })] }],
+      activeInboxId: 'inbox-default',
       selectedDate: '2026-05-30',
     }
   }
@@ -491,7 +493,7 @@ describe('view-state eviction', () => {
     const a = stripped.days['2026-05-30'].items[0]
     expect('expanded' in a).toBe(false)
     expect('expanded' in a.children[0]).toBe(false)
-    expect('expanded' in stripped.holdingItems[0]).toBe(false)
+    expect('expanded' in stripped.inboxes[0].items[0]).toBe(false)
   })
 
   it('stripViewState does not mutate the input', () => {
@@ -512,7 +514,7 @@ describe('view-state eviction', () => {
 
   it('defaults unknown ids to expanded on a fresh session (strip → apply, empty map)', () => {
     // Server items have expanded stripped; a fresh device has no local map.
-    const stripped = stripViewState({ days: { d: { items: [makeItem({ id: 'new' })] } }, holdingItems: [], selectedDate: '' })
+    const stripped = stripViewState({ days: { d: { items: [makeItem({ id: 'new' })] } }, inboxes: [{ id: 'inbox-default', name: 'Inbox', items: [] }], activeInboxId: 'inbox-default', selectedDate: '' })
     const restored = applyExpanded(stripped.days.d.items, {})
     expect(restored[0].expanded).toBe(true)
   })
@@ -520,6 +522,34 @@ describe('view-state eviction', () => {
   it('applyExpanded still honors an explicit local collapse over the default', () => {
     const restored = applyExpanded([makeItem({ id: 'a' })], { a: false })
     expect(restored[0].expanded).toBe(false)
+  })
+})
+
+// ── normalizeInboxes (Phase 19 migration) ───────────────────────────────────────
+
+describe('normalizeInboxes', () => {
+  it('wraps a legacy holdingItems array into a single default inbox', () => {
+    const inboxes = normalizeInboxes({ holdingItems: [makeItem({ id: 'h' })] })
+    expect(inboxes).toEqual([{ id: 'inbox-default', name: 'Inbox', items: [makeItem({ id: 'h' })] }])
+  })
+
+  it('wraps an absent holdingItems into an empty default inbox', () => {
+    expect(normalizeInboxes({})).toEqual([{ id: 'inbox-default', name: 'Inbox', items: [] }])
+  })
+
+  it('passes through an existing non-empty inboxes array unchanged', () => {
+    const inboxes = [{ id: 'custom', name: 'Custom', items: [] }]
+    expect(normalizeInboxes({ inboxes })).toBe(inboxes)
+  })
+
+  it('falls back to the default inbox for a corrupt empty inboxes array', () => {
+    expect(normalizeInboxes({ inboxes: [] })).toEqual([{ id: 'inbox-default', name: 'Inbox', items: [] }])
+  })
+
+  it('is deterministic — two independent normalizations of the same legacy data land on the same id', () => {
+    const a = normalizeInboxes({ holdingItems: [] })
+    const b = normalizeInboxes({ holdingItems: [] })
+    expect(a[0].id).toBe(b[0].id)
   })
 })
 

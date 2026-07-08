@@ -1,4 +1,4 @@
-import type { AppState } from '../types'
+import type { AppState, CalendarItem } from '../types'
 import type { DivisionConfig, CategoryConfig } from '../utils'
 
 // User settings that sync across devices (theme is intentionally excluded — kept device-local).
@@ -10,10 +10,13 @@ export interface SyncedSettings {
 
 // The content-only document exchanged with the backend: item content (view-state stripped)
 // plus the synced settings block. `settings` is optional for back-compat with blobs written
-// before settings sync existed.
+// before settings sync existed. `inboxes` is the current shape (Phase 19); `holdingItems` is
+// accepted for one release as the legacy shape a not-yet-migrated server blob may still carry
+// — never written (see `stripViewState`), only read (via `normalizeInboxes` at the call site).
 export interface SyncDocument {
   days: AppState['days']
-  holdingItems: AppState['holdingItems']
+  inboxes?: AppState['inboxes']
+  holdingItems?: CalendarItem[]
   settings?: SyncedSettings
 }
 

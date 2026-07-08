@@ -1,6 +1,6 @@
 # HissyCal — Implementation Plan
 
-> Last updated: 2026-06-11
+> Last updated: 2026-07-08
 
 ## Completed Phases
 
@@ -930,6 +930,129 @@ stay fully interactive (edit, complete, menus, keyboard, DnD).
 
 ---
 
+## Phase 19 — Multiple Inboxes *(shipped)*
+
+### Goal
+Graduate Future #6 ("The Holding Phase") from a single flat `holdingItems` array to multiple
+named, switchable, CRUD-able inboxes — a prerequisite for Phase 20's Vacuum action, which needs
+somewhere fresh to put swept-up items.
+
+### Decisions
+- **A switcher, not simultaneous panels.** Exactly one inbox is ever rendered/interactive at a
+  time (unlike Flow view's multiple simultaneous days). This meant drag-and-drop container ids
+  and keyboard-nav order needed **zero** per-inbox namespacing — `'holding'` and
+  `flatHoldingOrder` keep meaning "whichever inbox is currently active," resolved inside the
+  store. The blast radius stayed at the data layer + a small switcher UI, not a DnD rewrite.
+- **`activeInboxId` is device-local view-state**, following the exact `selectedDate` precedent:
+  stripped from the synced document, carried forward from the previous local value on every
+  server hydrate, falling back to the first inbox if that id no longer exists.
+- **Two categories of store operation.** Generic "find this item wherever it lives" mutations
+  (`updateAnywhere`/`extractFromAnywhere` and everything built on them) now search across **every**
+  inbox, generalizing "try holding, else try each day" into "try each inbox, else try each day."
+  Holding-panel-UI-scoped operations (add/reorder/keyboard create-indent-dedent inside the panel,
+  sibling/chain resolution) scope to **only** the active inbox, since that's the only one rendered.
+- **"Move to Inbox" targets whichever inbox is active** (not a fixed default) — asked and
+  confirmed with the user, since the alternative (always a fixed inbox) would be surprising when
+  the sidebar is pointed elsewhere.
+- **Delete is blocked while an inbox is non-empty, or the last remaining one** — asked and
+  confirmed; no bulk item-transfer-on-delete. The user empties an inbox before removing it.
+- **Migration is read-time normalization, not a stored flag.** `normalizeInboxes()` accepts either
+  the legacy `{ holdingItems }` shape or the current `{ inboxes }` shape and always returns the
+  latter, applied at all three JSON read boundaries (`loadState`, `loadDemo`, `applyServerData`).
+  The **fixed** fallback inbox id `inbox-default` (not a fresh UUID) matters for correctness: two
+  devices independently normalizing the same not-yet-migrated legacy server blob converge on the
+  same inbox instead of diverging into two different "Inbox"es. This app syncs real production
+  data through a Django backend with **no server-side schema versioning** — a `localStorage` key
+  bump alone (the usual "breaking schema change" convention) would do nothing for that data, so
+  the migration function is the actual safety net, not the key. The `localStorage` key was
+  deliberately **not** bumped, since the migration already makes the existing cache compatible in
+  place and a bump would only force a pointless full re-fetch.
+
+### Implementation
+- `types.ts` — new `InboxData` (`{ id, name, items }`); `AppState.holdingItems` → `inboxes:
+  InboxData[]` + `activeInboxId: string`.
+- `utils.ts` — `normalizeInboxes()`; `stripViewState`/`collectExpanded` updated to map over
+  `inboxes` and drop `activeInboxId` too.
+- `store.ts` — `updateInboxes`/`extractFromInboxes`/`activeInbox`/`replaceInbox` helpers;
+  `updateAnywhere`/`extractFromAnywhere`/`clearDivisionEverywhere`/`placeAfter` generalized to
+  loop over `inboxes[]`; every holding-scoped action (`addHoldingItem`, `reorderHolding`,
+  `nestItem`, `unnestItem`, `isNestedInHolding`, the holding branches of `createItem`/
+  `createBefore`/`indentItem`/`dedentItem`/`moveItemSibling`) rewritten against `activeInbox(s)`;
+  `moveItemToHolding`/`moveItemsToHolding` target the active inbox; `chainKeptIds` flattens across
+  all inboxes (a bulk selection can span more than one); new `addInbox`/`renameInbox`/
+  `deleteInbox`/`setActiveInbox` actions.
+- `api/state.ts` — `SyncDocument.inboxes` (optional `holdingItems` retained read-only, one release,
+  for a not-yet-migrated server blob).
+- `sampleData.ts` — updated directly to the new shape (fixture data, no migration needed).
+- `components/InboxSwitcher.tsx` — new: portaled popover (mirrors `ItemMenu`'s anchor/positioning/
+  close-on-outside-click plumbing), click-to-switch (mirrors `RescheduleModal`'s division-picker,
+  commits immediately), inline rename (mirrors `SettingsPanel`'s divisions-array pattern), `×`
+  delete disabled + tooltipped when blocked, trailing "+ New inbox" row.
+- `components/HoldingArea.tsx` — static "Inbox" label → clickable switcher trigger showing the
+  active inbox's name.
+- `App.tsx` — `activeInboxItems` memo replaces every `state.holdingItems` read; new inbox
+  props/callbacks threaded to `HoldingArea`.
+
+### Verification *(done 2026-07-08)*
+1. ✅ `npm run build` + `npm run test:run` green — **410 passing** (new: `normalizeInboxes` ×5
+   direct + migration/CRUD/active-scoping/cross-inbox coverage in `store.test.ts`, `InboxSwitcher`
+   component tests ×7).
+2. ✅ Browser-verified (preview MCP, no console errors): sample data's single `holdingItems` item
+   migrated cleanly into one "Inbox" on load; switcher popover lists inboxes with live item
+   counts; "+ New inbox" creates and switches immediately; renaming updates the panel header live;
+   delete is disabled (greyed, tooltipped) on a non-empty or last-remaining inbox and works once
+   emptied, falling back the active inbox correctly; reload round-trips through `localStorage`
+   with no data loss.
+
+---
+
+## Phase 20 — Vacuum Action *(shipped, depends on Phase 19)*
+
+### Goal
+One click to collect every unfinished item from previous days into a freshly named inbox
+("Vacuumed 2026-07-08"), so a missed day doesn't mean permanently losing track of what didn't
+get done. Bundled with retiring the unused Export day / Import day / Save / Reset header actions.
+
+### Decisions
+- **Recursive split, not whole-day sweep** — asked and confirmed with the user. Walking each past
+  day's tree top-down: an item whose own state is `todo`/`doing` is extracted **whole** (its
+  subtree moves as one unit, no further recursion); an item whose own state is `done`/`cancelled`
+  **stays**, but its children are recursed into individually — so a finished block sheds its
+  still-unfinished children while keeping the finished ones in place.
+- **Field clearing matches `moveItemToHolding`** — only the extracted top-level item's own
+  `startTime`/`division`/`linked` are cleared, not its children's.
+- **Scope: every day `< todayISO()`, no cutoff.** Today and future days are never touched.
+- **No-op guard** — nothing created when no past day has anything unfinished; naturally idempotent
+  on a second run.
+- **No confirmation dialog** — matches the app's existing no-confirmation convention on one-click
+  actions (Delete, the now-deprecated Reset).
+- **Deprecate, don't delete** — Export/Import/Save/Reset's store actions (`exportDay`,
+  `importDayItems`, `saveAsDemo`, `resetToSample`) stay defined in `store.ts`; only their `App.tsx`
+  UI wiring (buttons, destructuring, the hidden file input, `handleImportFile`) was removed.
+
+### Implementation
+- `store.ts` — `splitUnfinished()` (recursive kept/vacuumed split per day, reuses `isTerminalState`)
+  + `vacuumUnfinishedItems()` (sweeps all past days in one `setState` pass, creates the inbox
+  directly via `newId('inbox')`, switches `activeInboxId` to it).
+- `App.tsx` — `dayActions` array shrunk to a single "Vacuum" entry (`vacuumUnfinishedItems()` +
+  un-collapsing the sidebar so the result is visible); `importInputRef`/`handleImportFile`/hidden
+  `<input type="file">`/`parseDayTemplate` import removed (unused now); the four deprecated store
+  actions removed from `App.tsx`'s destructuring (kept in `store.ts`'s return object, so no
+  `noUnusedLocals` violation — that flag only trips on unused *local bindings*, not unused object
+  properties on a hook's return value).
+
+### Verification *(done 2026-07-08)*
+1. ✅ `npm run build` + `npm run test:run` green — covered by the same **410 passing** run as
+   Phase 19 (new: `vacuumUnfinishedItems` ×4 — basic sweep, recursive block split, no-op guard,
+   idempotency — plus the `App.test.tsx` header-menu assertion updated from the four deprecated
+   labels to `Vacuum`).
+2. ✅ Browser-verified (preview MCP, no console errors): added an unfinished item to a past day,
+   clicked Vacuum from today — a new "Vacuumed `<date>`" inbox appeared, switched-to automatically,
+   containing the sample data's unfinished blocks (Workout, Lunch, Focus Block, etc.) plus the
+   manually-added item, each with its internal structure/times intact; the swept day's `items`
+   confirmed empty via `localStorage`; header now shows only "Vacuum" (desktop toolbar and mobile
+   overflow menu), no Export/Import/Save/Reset.
+
 ---
 
 ## Long-term Product Milestones
@@ -977,7 +1100,7 @@ Items in this section are ideas noted during development — not yet planned for
 
 5. **The Undo (and Redo) Phase.** Full undo/redo support for all state mutations.
 
-6. **The Holding Phase.** Multiple holding areas, all draggable to and from the day. Button to fully collapse a holding area.
+6. **The Holding Phase.** ~~Multiple holding areas, all draggable to and from the day. Button to fully collapse a holding area.~~ *Resolved — Phase 19 ships multiple, switchable, CRUD-able inboxes (`AppState.inboxes`/`activeInboxId`); the collapse-to-rail button already existed pre-Phase-19 and carries over unchanged.*
 
 7. **Rethink SplitDropZone.** Another dedicated drag-and-drop phase to replace/unify `SplitDropZone` with our own coherent design language around drop targets.
 
@@ -1031,6 +1154,8 @@ Items in this section are ideas noted during development — not yet planned for
 26. **Mark-end button for detail-less blocks.** For blocks like Sleep or Driving that don't need typed times, a one-tap "end now" button that stamps the actual end (ties into actual-end tracking #22). Natural fit for OS integration — Apple Focus modes could trigger it automatically (see [Vision](#vision)). *(From the original NOTES vision.)*
 
 27. **Merging two items that both have children.** Backspace-merge (`mergeIntoPrev`) carries the merged item's children up to the previous item by **naive concatenation** — they're appended after the previous item's existing children at the same level. This is exactly right for the common case (undoing a split, where the previous item is childless), but when *both* items already have children the flattened result may not be what the user wants. Design Qs: should the merged item's children instead **nest under** the previous item's last child, become a labelled group, interleave by `startTime`, or prompt the user to choose? How does it interact with `expanded` state and with block headers (which have no merge today)? Decide a coherent rule and replace the concatenation. *(Carved out when the split/merge child-handling shipped — 2026-06-10.)*
+
+28. **Per-item history / provenance.** A lightweight, append-only log on each item answering "where did this come from" — e.g. an item vacuumed on 2026-07-08 should be able to show it was originally on 2026-07-05 in the Morning band. Raised alongside Phase 20's Vacuum action as the concrete motivating use case. Feasibility sketch (analysis only, not scoped for implementation): add `history?: HistoryEntry[]` to `CalendarItem` (`{ type: 'created' | 'movedToInbox' | 'vacuumed' | 'rescheduled' | 'stateChanged', at, from?, to? }`); the real cost isn't the field but the write sites — a *provenance-only* log (creation + cross-day/cross-inbox moves, not every text/priority edit) can piggyback on the small number of chokepoints this codebase already funnels moves through (`extractFromAnywhere`/`updateAnywhere`/`replaceInbox`, `vacuumUnfinishedItems`) rather than instrumenting every mutation individually. A *full* audit trail (every field edit) would need many more call sites and grow the synced JSON blob unboundedly without a pruning/cap strategy — not recommended without one. Rough estimate: about half a day including a minimal "i" affordance in the item menu or a hover tooltip to surface it, well short of a full history-log UI.
 
 ---
 

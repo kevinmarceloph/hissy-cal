@@ -40,9 +40,19 @@ export interface DayData {
   divisions?: DivisionConfig[]
 }
 
+// A named, switchable holding area (Phase 19). `id`/`name` mirror DivisionConfig's
+// array-of-id'd-objects convention. Exactly one inbox is ever rendered/interactive at a
+// time (AppState.activeInboxId) — the others are inert data at rest.
+export interface InboxData {
+  id: string
+  name: string
+  items: CalendarItem[]
+}
+
 export interface AppState {
   days: Record<string, DayData>
-  holdingItems: CalendarItem[]
+  inboxes: InboxData[]          // ordered, always >=1 entry
+  activeInboxId: string         // device-local view state — same treatment as selectedDate
   selectedDate: string
 }
 

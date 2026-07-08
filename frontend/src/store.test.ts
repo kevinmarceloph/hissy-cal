@@ -42,12 +42,18 @@ function makeItem(id: string, overrides: Partial<CalendarItem> = {}): CalendarIt
   }
 }
 
-function initialState(overrides: Partial<AppState> = {}): AppState {
+// `holdingItems` is a convenience shorthand accepted by the (many) existing single-inbox
+// tests — it's wrapped into one default inbox (id 'inbox-default', matching the migration
+// fallback id). Tests exercising multiple inboxes pass `inboxes`/`activeInboxId` directly,
+// which override the default below via the `...rest` spread.
+function initialState(overrides: Partial<AppState> & { holdingItems?: CalendarItem[] } = {}): AppState {
+  const { holdingItems, ...rest } = overrides
   return {
     selectedDate: TODAY,
     days: { [TODAY]: { items: [] } },
-    holdingItems: [],
-    ...overrides,
+    inboxes: [{ id: 'inbox-default', name: 'Inbox', items: holdingItems ?? [] }],
+    activeInboxId: 'inbox-default',
+    ...rest,
   }
 }
 
@@ -80,10 +86,10 @@ describe('moveItemToHolding', () => {
     }))
     const { result } = renderStore()
     act(() => result.current.moveItemToHolding('a'))
-    expect(result.current.state.holdingItems).toHaveLength(1)
-    expect(result.current.state.holdingItems[0].id).toBe('a')
-    expect(result.current.state.holdingItems[0].startTime).toBeUndefined()
-    expect(result.current.state.holdingItems[0].division).toBeUndefined()
+    expect(result.current.state.inboxes[0].items).toHaveLength(1)
+    expect(result.current.state.inboxes[0].items[0].id).toBe('a')
+    expect(result.current.state.inboxes[0].items[0].startTime).toBeUndefined()
+    expect(result.current.state.inboxes[0].items[0].division).toBeUndefined()
     expect(result.current.state.days[TODAY].items).toHaveLength(0)
   })
 
@@ -93,7 +99,7 @@ describe('moveItemToHolding', () => {
     }))
     const { result } = renderStore()
     act(() => result.current.moveItemToHolding('h'))
-    expect(result.current.state.holdingItems).toHaveLength(1)
+    expect(result.current.state.inboxes[0].items).toHaveLength(1)
   })
 })
 
@@ -106,7 +112,7 @@ describe('moveItemToSlot', () => {
     }))
     const { result } = renderStore()
     act(() => result.current.moveItemToSlot('h', '09:00'))
-    expect(result.current.state.holdingItems).toHaveLength(0)
+    expect(result.current.state.inboxes[0].items).toHaveLength(0)
     const dayItems = result.current.state.days[TODAY].items
     expect(dayItems).toHaveLength(1)
     expect(dayItems[0].startTime).toBe('09:00')
@@ -136,7 +142,7 @@ describe('moveItemToDivision', () => {
     const dayItems = result.current.state.days[TODAY].items
     expect(dayItems[0].division).toBe('morning')
     expect(dayItems[0].startTime).toBe('10:00')
-    expect(result.current.state.holdingItems).toHaveLength(0)
+    expect(result.current.state.inboxes[0].items).toHaveLength(0)
   })
 })
 
@@ -172,7 +178,7 @@ describe('rescheduleItem', () => {
     seedLocalStorage(initialState({ holdingItems: [makeItem('h')] }))
     const { result } = renderStore()
     act(() => result.current.rescheduleItem('h', OTHER, 'noon'))
-    expect(result.current.state.holdingItems).toHaveLength(0)
+    expect(result.current.state.inboxes[0].items).toHaveLength(0)
     expect(result.current.state.days[OTHER].items[0].id).toBe('h')
     expect(result.current.state.days[OTHER].items[0].division).toBe('noon')
   })
@@ -192,8 +198,8 @@ describe('moveItemsToHolding', () => {
     const { result } = renderStore()
     act(() => result.current.moveItemsToHolding(['c', 'a']))
     expect(result.current.state.days[TODAY].items.map(i => i.id)).toEqual(['b'])
-    expect(result.current.state.holdingItems.map(i => i.id)).toEqual(['c', 'a'])
-    for (const moved of result.current.state.holdingItems) {
+    expect(result.current.state.inboxes[0].items.map(i => i.id)).toEqual(['c', 'a'])
+    for (const moved of result.current.state.inboxes[0].items) {
       expect(moved.startTime).toBeUndefined()
       expect(moved.division).toBeUndefined()
     }
@@ -207,9 +213,9 @@ describe('moveItemsToHolding', () => {
     }))
     const { result } = renderStore()
     act(() => result.current.moveItemsToHolding(['parent', 'child']))
-    expect(result.current.state.holdingItems).toHaveLength(1)
-    expect(result.current.state.holdingItems[0].id).toBe('parent')
-    expect(result.current.state.holdingItems[0].children.map(c => c.id)).toEqual(['child'])
+    expect(result.current.state.inboxes[0].items).toHaveLength(1)
+    expect(result.current.state.inboxes[0].items[0].id).toBe('parent')
+    expect(result.current.state.inboxes[0].items[0].children.map(c => c.id)).toEqual(['child'])
   })
 
   it('skips unknown ids and is a no-op state-wise when nothing matches', () => {
@@ -234,7 +240,7 @@ describe('rescheduleItems', () => {
     const { result } = renderStore()
     act(() => result.current.rescheduleItems(['a', 'h'], OTHER))
     expect(result.current.state.days[TODAY].items).toHaveLength(0)
-    expect(result.current.state.holdingItems).toHaveLength(0)
+    expect(result.current.state.inboxes[0].items).toHaveLength(0)
     const moved = result.current.state.days[OTHER].items
     expect(moved.map(i => i.id)).toEqual(['a', 'h'])
     expect(moved[0].startTime).toBe('09:00')
@@ -306,7 +312,7 @@ describe('toggleDone', () => {
     seedLocalStorage(initialState({ holdingItems: [makeItem('h')] }))
     const { result } = renderStore()
     act(() => result.current.toggleDone('h'))
-    expect(result.current.state.holdingItems[0].state).toBe('done')
+    expect(result.current.state.inboxes[0].items[0].state).toBe('done')
   })
 
   it('works on nested children', () => {
@@ -315,7 +321,7 @@ describe('toggleDone', () => {
     seedLocalStorage(initialState({ holdingItems: [parent] }))
     const { result } = renderStore()
     act(() => result.current.toggleDone('child'))
-    expect(result.current.state.holdingItems[0].children[0].state).toBe('done')
+    expect(result.current.state.inboxes[0].items[0].children[0].state).toBe('done')
   })
 })
 
@@ -344,7 +350,7 @@ describe('setItemState', () => {
     seedLocalStorage(initialState({ holdingItems: [makeItem('h')] }))
     const { result } = renderStore()
     act(() => result.current.setItemState('h', 'doing'))
-    expect(result.current.state.holdingItems[0].state).toBe('doing')
+    expect(result.current.state.inboxes[0].items[0].state).toBe('doing')
   })
 })
 
@@ -385,7 +391,7 @@ describe('placeAfter', () => {
     const { result } = renderStore()
     act(() => result.current.placeAfter('a', 'h'))
     expect(result.current.state.days[TODAY].items).toHaveLength(0)
-    const held = result.current.state.holdingItems
+    const held = result.current.state.inboxes[0].items
     expect(held.map(i => i.id)).toEqual(['h', 'a'])
     expect(held[1].division).toBeUndefined()
     expect(held[1].startTime).toBeUndefined()
@@ -505,7 +511,7 @@ describe('Phase 15.1 — chain integrity', () => {
     seedLocalStorage(chainDay())
     const { result } = renderStore()
     act(() => result.current.moveItemToHolding('b'))
-    expect(result.current.state.holdingItems[0].linked).toBeFalsy()
+    expect(result.current.state.inboxes[0].items[0].linked).toBeFalsy()
     act(() => result.current.rescheduleItem('c', '2099-01-01'))
     expect(result.current.state.days['2099-01-01'].items[0].linked).toBeFalsy()
   })
@@ -515,7 +521,7 @@ describe('Phase 15.1 — chain integrity', () => {
     seedLocalStorage(chainDay())
     const { result } = renderStore()
     act(() => result.current.moveItemsToHolding(['a', 'b', 'c']))
-    let held = result.current.state.holdingItems
+    let held = result.current.state.inboxes[0].items
     expect(held.map(i => i.id)).toEqual(['a', 'b', 'c'])
     expect(held[0].linked).toBeFalsy()
     expect(held[1].linked).toBe(true)
@@ -524,7 +530,7 @@ describe('Phase 15.1 — chain integrity', () => {
     seedLocalStorage(chainDay())
     const { result: r2 } = renderStore()
     act(() => r2.current.moveItemsToHolding(['b', 'c']))   // a stays
-    held = r2.current.state.holdingItems
+    held = r2.current.state.inboxes[0].items
     expect(held.map(i => i.id)).toEqual(['b', 'c'])
     expect(held[0].linked).toBeFalsy()   // b's elder a didn't move
     expect(held[1].linked).toBe(true)    // c's elder b moved
@@ -594,7 +600,7 @@ describe('nestItemInto', () => {
     }))
     const { result } = renderStore()
     act(() => result.current.nestItemInto('child', 'parent'))
-    const holding = result.current.state.holdingItems
+    const holding = result.current.state.inboxes[0].items
     expect(holding).toHaveLength(1)
     expect(holding[0].id).toBe('parent')
     expect(holding[0].children[0].id).toBe('child')
@@ -616,7 +622,7 @@ describe('nestItemInto', () => {
     }))
     const { result } = renderStore()
     act(() => result.current.nestItemInto('hold-item', 'day-item'))
-    expect(result.current.state.holdingItems).toHaveLength(0)
+    expect(result.current.state.inboxes[0].items).toHaveLength(0)
     expect(result.current.state.days[TODAY].items[0].children[0].id).toBe('hold-item')
   })
 })
@@ -630,7 +636,7 @@ describe('indentItem', () => {
     }))
     const { result } = renderStore()
     act(() => result.current.indentItem('b'))
-    const holding = result.current.state.holdingItems
+    const holding = result.current.state.inboxes[0].items
     expect(holding).toHaveLength(1)
     expect(holding[0].id).toBe('a')
     expect(holding[0].children[0].id).toBe('b')
@@ -690,7 +696,7 @@ describe('dedentItem', () => {
     seedLocalStorage(initialState({ holdingItems: [parent] }))
     const { result } = renderStore()
     act(() => result.current.dedentItem('child'))
-    const holding = result.current.state.holdingItems
+    const holding = result.current.state.inboxes[0].items
     expect(holding).toHaveLength(2)
     expect(holding[0].id).toBe('parent')
     expect(holding[0].children).toHaveLength(0)
@@ -719,7 +725,7 @@ describe('createItem', () => {
     const { result } = renderStore()
     let newId = ''
     act(() => { newId = result.current.createItem('a', null, 'b') })
-    const holding = result.current.state.holdingItems
+    const holding = result.current.state.inboxes[0].items
     expect(holding[0].id).toBe('a')
     expect(holding[1].id).toBe(newId)
     expect(holding[1].text).toBe('b')
@@ -745,7 +751,7 @@ describe('createItem', () => {
     const { result } = renderStore()
     let newId = ''
     act(() => { newId = result.current.createItem('existing-child', 'parent') })
-    const children = result.current.state.holdingItems[0].children
+    const children = result.current.state.inboxes[0].items[0].children
     expect(children[0].id).toBe('existing-child')
     expect(children[1].id).toBe(newId)
   })
@@ -755,7 +761,7 @@ describe('createItem', () => {
     const { result } = renderStore()
     let newId = ''
     act(() => { newId = result.current.createItem('a', null, '', 'note') })
-    const newItem = result.current.state.holdingItems.find(i => i.id === newId)
+    const newItem = result.current.state.inboxes[0].items.find(i => i.id === newId)
     expect(newItem?.type).toBe('note')
   })
 
@@ -764,7 +770,7 @@ describe('createItem', () => {
     const { result } = renderStore()
     let newId = ''
     act(() => { newId = result.current.createItem('a', null) })
-    const newItem = result.current.state.holdingItems.find(i => i.id === newId)
+    const newItem = result.current.state.inboxes[0].items.find(i => i.id === newId)
     expect(newItem?.type).toBe('task')
   })
 
@@ -834,8 +840,8 @@ describe('deleteItem', () => {
     seedLocalStorage(initialState({ holdingItems: [makeItem('a'), makeItem('b')] }))
     const { result } = renderStore()
     act(() => result.current.deleteItem('a'))
-    expect(result.current.state.holdingItems).toHaveLength(1)
-    expect(result.current.state.holdingItems[0].id).toBe('b')
+    expect(result.current.state.inboxes[0].items).toHaveLength(1)
+    expect(result.current.state.inboxes[0].items[0].id).toBe('b')
   })
 
   it('removes item from day', () => {
@@ -853,7 +859,7 @@ describe('deleteItem', () => {
     seedLocalStorage(initialState({ holdingItems: [parent] }))
     const { result } = renderStore()
     act(() => result.current.deleteItem('child'))
-    expect(result.current.state.holdingItems[0].children).toHaveLength(0)
+    expect(result.current.state.inboxes[0].items[0].children).toHaveLength(0)
   })
 })
 
@@ -880,7 +886,7 @@ describe('reorderHolding', () => {
     seedLocalStorage(initialState({ holdingItems: [makeItem('a'), makeItem('b'), makeItem('c')] }))
     const { result } = renderStore()
     act(() => result.current.reorderHolding('c', 'a'))
-    const ids = result.current.state.holdingItems.map(i => i.id)
+    const ids = result.current.state.inboxes[0].items.map(i => i.id)
     expect(ids.indexOf('c')).toBeLessThan(ids.indexOf('a'))
   })
 })
@@ -948,7 +954,7 @@ describe('clearDivisionEverywhere', () => {
     expect(parent.division).toBe('morning')
     expect(parent.children[0].division).toBeUndefined()
     // holding items don't carry a division normally, but stale ones are cleared too
-    expect(result.current.state.holdingItems[0].division).toBeUndefined()
+    expect(result.current.state.inboxes[0].items[0].division).toBeUndefined()
   })
 })
 
@@ -1004,7 +1010,7 @@ describe('backend sync', () => {
   })
 
   it('hydrates state from a GET on mount (selectedDate reset to today)', async () => {
-    const server: AppState = { days: { '2020-01-01': { items: [makeItem('s')] } }, holdingItems: [], selectedDate: '2020-01-01' }
+    const server: AppState = { days: { '2020-01-01': { items: [makeItem('s')] } }, inboxes: [{ id: 'inbox-default', name: 'Inbox', items: [] }], activeInboxId: 'inbox-default', selectedDate: '2020-01-01' }
     apiMock.fetchState.mockResolvedValue({ data: server, updated_at: 't' })
     const { result } = renderStore()
     await flush()
@@ -1017,7 +1023,7 @@ describe('backend sync', () => {
     const { result } = renderStore()
     await flush()
     expect(result.current.state.days).toEqual({})
-    expect(result.current.state.holdingItems).toEqual([])
+    expect(result.current.state.inboxes[0].items).toEqual([])
   })
 
   it('debounces a PUT after a change once hydrated, and still writes localStorage', async () => {
@@ -1025,7 +1031,7 @@ describe('backend sync', () => {
     const { result } = renderStore()
     await flush()
     await act(async () => { result.current.addHoldingItem('synced') })
-    expect(JSON.parse(localStorage.getItem('hissycal-state-v8')!).holdingItems.some((i: CalendarItem) => i.text === 'synced')).toBe(true)
+    expect(JSON.parse(localStorage.getItem('hissycal-state-v8')!).inboxes[0].items.some((i: CalendarItem) => i.text === 'synced')).toBe(true)
     await act(async () => { await new Promise(r => setTimeout(r, 850)) })
     expect(apiMock.saveState).toHaveBeenCalled()
   })
@@ -1045,7 +1051,7 @@ describe('backend sync', () => {
     apiMock.fetchState.mockRejectedValue(new Error('offline'))
     const { result } = renderStore()
     await flush()
-    expect(result.current.state.holdingItems[0].id).toBe('cached')
+    expect(result.current.state.inboxes[0].items[0].id).toBe('cached')
   })
 
   it('does NOT PUT for a view-only change (toggling expanded)', async () => {
@@ -1065,7 +1071,7 @@ describe('backend sync', () => {
     seedLocalStorage(initialState({
       days: { [TODAY]: { items: [makeItem('p', { expanded: true, children: [makeItem('c')] })] } },
     }))
-    const server: AppState = { days: { [TODAY]: { items: [makeItem('p', { children: [makeItem('c')] })] } }, holdingItems: [], selectedDate: TODAY }
+    const server: AppState = { days: { [TODAY]: { items: [makeItem('p', { children: [makeItem('c')] })] } }, inboxes: [{ id: 'inbox-default', name: 'Inbox', items: [] }], activeInboxId: 'inbox-default', selectedDate: TODAY }
     apiMock.fetchState.mockResolvedValue({ data: server, updated_at: 't' })
     const { result } = renderStore()
     await flush()
@@ -1167,7 +1173,7 @@ describe('backend sync', () => {
     await act(async () => { await new Promise(r => setTimeout(r, 850)) })  // save attempted, fails
 
     // Reconnect: the GET now succeeds and the server has its own data.
-    const server: AppState = { days: {}, holdingItems: [makeItem('theirs')], selectedDate: TODAY }
+    const server: AppState = { days: {}, inboxes: [{ id: 'inbox-default', name: 'Inbox', items: [makeItem('theirs')] }], activeInboxId: 'inbox-default', selectedDate: TODAY }
     apiMock.fetchState.mockResolvedValueOnce({ data: server, updated_at: 't1' })
     await act(async () => { await result.current.refresh() })
     expect(result.current.conflict).not.toBeNull()
@@ -1178,11 +1184,11 @@ describe('backend sync', () => {
     apiMock.fetchState.mockRejectedValueOnce(new Error('offline'))  // booted offline
     const { result } = renderStore()
     await flush()
-    const server: AppState = { days: {}, holdingItems: [makeItem('theirs')], selectedDate: TODAY }
+    const server: AppState = { days: {}, inboxes: [{ id: 'inbox-default', name: 'Inbox', items: [makeItem('theirs')] }], activeInboxId: 'inbox-default', selectedDate: TODAY }
     apiMock.fetchState.mockResolvedValueOnce({ data: server, updated_at: 't1' })
     await act(async () => { await result.current.refresh() })
     expect(result.current.conflict).toBeNull()
-    expect(result.current.state.holdingItems.map(i => i.id)).toEqual(['theirs'])
+    expect(result.current.state.inboxes[0].items.map(i => i.id)).toEqual(['theirs'])
   })
 
   it('sends the last-seen server timestamp as the PUT base', async () => {
@@ -1196,7 +1202,7 @@ describe('backend sync', () => {
 
   it('surfaces a conflict and pauses auto-save when a PUT is rejected', async () => {
     apiMock.fetchState.mockResolvedValue({ data: null, updated_at: 't0' })
-    const server: AppState = { days: {}, holdingItems: [makeItem('theirs')], selectedDate: TODAY }
+    const server: AppState = { days: {}, inboxes: [{ id: 'inbox-default', name: 'Inbox', items: [makeItem('theirs')] }], activeInboxId: 'inbox-default', selectedDate: TODAY }
     apiMock.saveState.mockRejectedValueOnce(new apiMock.SaveConflictError({ data: server, updated_at: 't1' }))
     const { result } = renderStore()
     await flush()
@@ -1213,7 +1219,7 @@ describe('backend sync', () => {
 
   it('"load latest" adopts the server copy and clears the conflict', async () => {
     apiMock.fetchState.mockResolvedValue({ data: null, updated_at: 't0' })
-    const server: AppState = { days: {}, holdingItems: [makeItem('theirs')], selectedDate: TODAY }
+    const server: AppState = { days: {}, inboxes: [{ id: 'inbox-default', name: 'Inbox', items: [makeItem('theirs')] }], activeInboxId: 'inbox-default', selectedDate: TODAY }
     apiMock.saveState.mockRejectedValueOnce(new apiMock.SaveConflictError({ data: server, updated_at: 't1' }))
     const { result } = renderStore()
     await flush()
@@ -1222,12 +1228,12 @@ describe('backend sync', () => {
 
     await act(async () => { result.current.resolveConflictLoadLatest() })
     expect(result.current.conflict).toBeNull()
-    expect(result.current.state.holdingItems.map(i => i.id)).toEqual(['theirs'])
+    expect(result.current.state.inboxes[0].items.map(i => i.id)).toEqual(['theirs'])
   })
 
   it('"keep mine" force-saves local state and clears the conflict', async () => {
     apiMock.fetchState.mockResolvedValue({ data: null, updated_at: 't0' })
-    const server: AppState = { days: {}, holdingItems: [makeItem('theirs')], selectedDate: TODAY }
+    const server: AppState = { days: {}, inboxes: [{ id: 'inbox-default', name: 'Inbox', items: [makeItem('theirs')] }], activeInboxId: 'inbox-default', selectedDate: TODAY }
     apiMock.saveState.mockRejectedValueOnce(new apiMock.SaveConflictError({ data: server, updated_at: 't1' }))
     const { result } = renderStore()
     await flush()
@@ -1238,7 +1244,7 @@ describe('backend sync', () => {
     await act(async () => { await result.current.resolveConflictKeepMine() })
     expect(result.current.conflict).toBeNull()
     expect(apiMock.saveState).toHaveBeenLastCalledWith(expect.anything(), 't0', true)
-    expect(result.current.state.holdingItems.some(i => i.text === 'mine')).toBe(true)
+    expect(result.current.state.inboxes[0].items.some(i => i.text === 'mine')).toBe(true)
   })
 
   // ── Settings sync (divisions / categories / day-start hour) ──────────────────
@@ -1325,7 +1331,7 @@ describe('tree integrity', () => {
     act(() => result.current.moveItemToDivision('h', 'morning'))
 
     const allIds: string[] = []
-    result.current.state.holdingItems.forEach(i => allIds.push(i.id))
+    result.current.state.inboxes[0].items.forEach(i => allIds.push(i.id))
     Object.values(result.current.state.days).forEach(d =>
       d.items.forEach(i => allIds.push(i.id))
     )
@@ -1344,7 +1350,7 @@ describe('tree integrity', () => {
       return items.flatMap(i => [i.id, ...collectIds(i.children)])
     }
     const allIds = [
-      ...collectIds(result.current.state.holdingItems),
+      ...collectIds(result.current.state.inboxes[0].items),
       ...Object.values(result.current.state.days).flatMap(d => collectIds(d.items)),
     ]
     expect(new Set(allIds).size).toBe(allIds.length)
@@ -1416,8 +1422,8 @@ describe('mergeIntoPrev', () => {
     }))
     const { result } = renderStore()
     act(() => { result.current.mergeIntoPrev('a', 'b', 'foobar') })
-    expect(result.current.state.holdingItems).toHaveLength(1)
-    expect(result.current.state.holdingItems[0].text).toBe('foobar')
+    expect(result.current.state.inboxes[0].items).toHaveLength(1)
+    expect(result.current.state.inboxes[0].items[0].text).toBe('foobar')
   })
 
   it('merges nested child text into its preceding sibling', () => {
@@ -1502,7 +1508,7 @@ describe('setPriority', () => {
       result.current.setPriority('h', 2)
     })
     expect(result.current.state.days[TODAY].items[0].children[0].priority).toBe(1)
-    expect(result.current.state.holdingItems[0].priority).toBe(2)
+    expect(result.current.state.inboxes[0].items[0].priority).toBe(2)
   })
 })
 
@@ -1529,7 +1535,7 @@ describe('clearItemTime', () => {
     }))
     const { result } = renderStore()
     act(() => result.current.clearItemTime('h'))
-    expect(result.current.state.holdingItems[0].startTime).toBeUndefined()
+    expect(result.current.state.inboxes[0].items[0].startTime).toBeUndefined()
   })
 })
 
@@ -1557,7 +1563,7 @@ describe('moveItemSibling same-band & holding', () => {
     }))
     const { result } = renderStore()
     act(() => result.current.moveItemSibling('b', 'up'))
-    expect(result.current.state.holdingItems.map(i => i.id)).toEqual(['b', 'a'])
+    expect(result.current.state.inboxes[0].items.map(i => i.id)).toEqual(['b', 'a'])
   })
 
   it('swaps two children within the same parent', () => {
@@ -1669,7 +1675,7 @@ describe('clearDivisionEverywhere (per-day scoping)', () => {
     act(() => result.current.clearDivisionEverywhere('gone'))
     expect(result.current.state.days[TODAY].items[0].division).toBeUndefined()
     expect(result.current.state.days[frozen].items[0].division).toBe('gone')
-    expect(result.current.state.holdingItems[0].division).toBeUndefined()
+    expect(result.current.state.inboxes[0].items[0].division).toBeUndefined()
   })
 })
 
@@ -1683,5 +1689,287 @@ describe('moveItemSibling cross-band (per-day snapshot order)', () => {
     const { result } = renderStore()
     act(() => result.current.moveItemSibling('x', 'down'))
     expect(result.current.state.days[TODAY].items[0].division).toBe('a')
+  })
+})
+
+// ── Multiple Inboxes (Phase 19) ──────────────────────────────────────────────
+
+function daysBefore(n: number): string {
+  const d = new Date(TODAY + 'T00:00:00Z')
+  d.setUTCDate(d.getUTCDate() - n)
+  return d.toISOString().slice(0, 10)
+}
+
+describe('normalizeInboxes migration', () => {
+  it('wraps a legacy holdingItems blob into a single default inbox on load', () => {
+    localStorage.setItem('hissycal-state-v8', JSON.stringify({
+      days: { [TODAY]: { items: [] } },
+      holdingItems: [makeItem('legacy')],
+      selectedDate: TODAY,
+    }))
+    const { result } = renderStore()
+    expect(result.current.state.inboxes).toHaveLength(1)
+    expect(result.current.state.inboxes[0].id).toBe('inbox-default')
+    expect(result.current.state.inboxes[0].items.map(i => i.id)).toEqual(['legacy'])
+    expect(result.current.state.activeInboxId).toBe('inbox-default')
+  })
+
+  it('passes through an already-migrated shape unchanged', () => {
+    seedLocalStorage(initialState({
+      inboxes: [{ id: 'custom', name: 'Custom', items: [makeItem('x')] }],
+      activeInboxId: 'custom',
+    }))
+    const { result } = renderStore()
+    expect(result.current.state.inboxes.map(ib => ib.id)).toEqual(['custom'])
+    expect(result.current.state.activeInboxId).toBe('custom')
+  })
+
+  it('falls back to a default inbox for a corrupt empty inboxes array', () => {
+    localStorage.setItem('hissycal-state-v8', JSON.stringify({
+      days: { [TODAY]: { items: [] } },
+      inboxes: [],
+      selectedDate: TODAY,
+    }))
+    const { result } = renderStore()
+    expect(result.current.state.inboxes).toHaveLength(1)
+    expect(result.current.state.inboxes[0].id).toBe('inbox-default')
+  })
+
+  it('falls back to the first inbox when activeInboxId no longer exists', () => {
+    localStorage.setItem('hissycal-state-v8', JSON.stringify({
+      days: { [TODAY]: { items: [] } },
+      inboxes: [{ id: 'real', name: 'Real', items: [] }],
+      activeInboxId: 'gone',
+      selectedDate: TODAY,
+    }))
+    const { result } = renderStore()
+    expect(result.current.state.activeInboxId).toBe('real')
+  })
+
+  describe('via applyServerData (backend hydrate)', () => {
+    beforeEach(() => {
+      apiMock.isBackendEnabled.mockReturnValue(true)
+      apiMock.fetchState.mockReset()
+      apiMock.saveState.mockReset().mockResolvedValue({ updated_at: 't2' })
+    })
+    afterEach(() => { apiMock.isBackendEnabled.mockReturnValue(false) })
+
+    it('migrates a legacy server blob, and the next PUT sends inboxes, never holdingItems', async () => {
+      apiMock.fetchState.mockResolvedValueOnce({
+        data: { days: {}, holdingItems: [makeItem('server-legacy')] },
+        updated_at: 't1',
+      })
+      const { result } = renderStore()
+      await flush()
+      expect(result.current.state.inboxes).toHaveLength(1)
+      expect(result.current.state.inboxes[0].items.map(i => i.id)).toEqual(['server-legacy'])
+
+      await act(async () => { result.current.editItem('server-legacy', 'renamed') })
+      await act(async () => { await new Promise(r => setTimeout(r, 850)) })
+      expect(apiMock.saveState).toHaveBeenCalled()
+      const payload = apiMock.saveState.mock.calls.at(-1)![0]
+      expect(payload.inboxes).toBeDefined()
+      expect(payload.holdingItems).toBeUndefined()
+    })
+  })
+})
+
+describe('inbox CRUD', () => {
+  it('addInbox creates a new empty inbox and makes it active', () => {
+    seedLocalStorage(initialState({}))
+    const { result } = renderStore()
+    act(() => result.current.addInbox())
+    expect(result.current.state.inboxes).toHaveLength(2)
+    const newInbox = result.current.state.inboxes[1]
+    expect(newInbox.name).toBe('New Inbox')
+    expect(newInbox.items).toEqual([])
+    expect(result.current.state.activeInboxId).toBe(newInbox.id)
+  })
+
+  it('renameInbox updates the name', () => {
+    seedLocalStorage(initialState({}))
+    const { result } = renderStore()
+    act(() => result.current.renameInbox('inbox-default', 'Renamed'))
+    expect(result.current.state.inboxes[0].name).toBe('Renamed')
+  })
+
+  it('deleteInbox is a no-op when the inbox has items', () => {
+    seedLocalStorage(initialState({
+      inboxes: [
+        { id: 'a', name: 'A', items: [makeItem('h')] },
+        { id: 'b', name: 'B', items: [] },
+      ],
+      activeInboxId: 'a',
+    }))
+    const { result } = renderStore()
+    act(() => result.current.deleteInbox('a'))
+    expect(result.current.state.inboxes.map(ib => ib.id)).toEqual(['a', 'b'])
+  })
+
+  it('deleteInbox is a no-op when it is the last remaining inbox', () => {
+    seedLocalStorage(initialState({}))
+    const { result } = renderStore()
+    act(() => result.current.deleteInbox('inbox-default'))
+    expect(result.current.state.inboxes).toHaveLength(1)
+  })
+
+  it('deleteInbox removes an empty non-last inbox and reassigns activeInboxId when it was active', () => {
+    seedLocalStorage(initialState({
+      inboxes: [
+        { id: 'a', name: 'A', items: [] },
+        { id: 'b', name: 'B', items: [] },
+      ],
+      activeInboxId: 'a',
+    }))
+    const { result } = renderStore()
+    act(() => result.current.deleteInbox('a'))
+    expect(result.current.state.inboxes.map(ib => ib.id)).toEqual(['b'])
+    expect(result.current.state.activeInboxId).toBe('b')
+  })
+
+  it('setActiveInbox switches, and no-ops for an unknown id', () => {
+    seedLocalStorage(initialState({
+      inboxes: [
+        { id: 'a', name: 'A', items: [] },
+        { id: 'b', name: 'B', items: [] },
+      ],
+      activeInboxId: 'a',
+    }))
+    const { result } = renderStore()
+    act(() => result.current.setActiveInbox('b'))
+    expect(result.current.state.activeInboxId).toBe('b')
+    act(() => result.current.setActiveInbox('nope'))
+    expect(result.current.state.activeInboxId).toBe('b')
+  })
+})
+
+describe('active-inbox scoping', () => {
+  it('addHoldingItem / reorderHolding / createItem / indentItem / dedentItem only affect the active inbox', () => {
+    seedLocalStorage(initialState({
+      inboxes: [
+        { id: 'a', name: 'A', items: [] },
+        { id: 'b', name: 'B', items: [] },
+      ],
+      activeInboxId: 'a',
+    }))
+    const { result } = renderStore()
+
+    act(() => result.current.addHoldingItem('in-a'))
+    expect(result.current.state.inboxes.find(ib => ib.id === 'a')!.items.map(i => i.text)).toEqual(['in-a'])
+    expect(result.current.state.inboxes.find(ib => ib.id === 'b')!.items).toEqual([])
+
+    act(() => result.current.setActiveInbox('b'))
+    act(() => result.current.addHoldingItem('in-b'))
+    expect(result.current.state.inboxes.find(ib => ib.id === 'a')!.items.map(i => i.text)).toEqual(['in-a'])
+    expect(result.current.state.inboxes.find(ib => ib.id === 'b')!.items.map(i => i.text)).toEqual(['in-b'])
+  })
+})
+
+describe('cross-inbox generic operations', () => {
+  it('deleteItem / toggleDone / editItem work on an item sitting in a non-active inbox', () => {
+    seedLocalStorage(initialState({
+      inboxes: [
+        { id: 'a', name: 'A', items: [] },
+        { id: 'b', name: 'B', items: [makeItem('in-b')] },
+      ],
+      activeInboxId: 'a',
+    }))
+    const { result } = renderStore()
+
+    act(() => result.current.toggleDone('in-b'))
+    expect(result.current.state.inboxes.find(ib => ib.id === 'b')!.items[0].state).toBe('done')
+
+    act(() => result.current.editItem('in-b', 'renamed'))
+    expect(result.current.state.inboxes.find(ib => ib.id === 'b')!.items[0].text).toBe('renamed')
+
+    act(() => result.current.deleteItem('in-b'))
+    expect(result.current.state.inboxes.find(ib => ib.id === 'b')!.items).toEqual([])
+  })
+})
+
+describe('moveItemToHolding targets the active inbox', () => {
+  it('lands a day item in whichever inbox is active, not a fixed default', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('day-item')] } },
+      inboxes: [
+        { id: 'inbox-default', name: 'Inbox', items: [] },
+        { id: 'b', name: 'B', items: [] },
+      ],
+      activeInboxId: 'b',
+    }))
+    const { result } = renderStore()
+    act(() => result.current.moveItemToHolding('day-item'))
+    expect(result.current.state.inboxes.find(ib => ib.id === 'b')!.items.map(i => i.id)).toEqual(['day-item'])
+    expect(result.current.state.inboxes.find(ib => ib.id === 'inbox-default')!.items).toEqual([])
+  })
+})
+
+describe('vacuumUnfinishedItems', () => {
+  it('sweeps todo/doing top-level items from past days into a new active inbox, leaving done/cancelled behind', () => {
+    const y1 = daysBefore(2)
+    const y2 = daysBefore(1)
+    seedLocalStorage(initialState({
+      days: {
+        [y1]: { items: [makeItem('old-todo'), makeItem('old-done', { state: 'done' })] },
+        [y2]: { items: [makeItem('old-cancelled', { state: 'cancelled' }), makeItem('old-doing', { state: 'doing' })] },
+        [TODAY]: { items: [makeItem('today-todo')] },
+      },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.vacuumUnfinishedItems())
+
+    const vacuumInbox = result.current.state.inboxes.find(ib => ib.name === `Vacuumed ${TODAY}`)
+    expect(vacuumInbox).toBeDefined()
+    expect(vacuumInbox!.items.map(i => i.id)).toEqual(['old-todo', 'old-doing'])
+    expect(result.current.state.activeInboxId).toBe(vacuumInbox!.id)
+
+    expect(result.current.state.days[y1].items.map(i => i.id)).toEqual(['old-done'])
+    expect(result.current.state.days[y2].items.map(i => i.id)).toEqual(['old-cancelled'])
+    // Today is untouched even though it holds an unfinished item.
+    expect(result.current.state.days[TODAY].items.map(i => i.id)).toEqual(['today-todo'])
+  })
+
+  it('recurses into a finished block: sheds its unfinished children, keeps the finished ones', () => {
+    const y1 = daysBefore(1)
+    const block = makeItem('block', {
+      type: 'block',
+      state: 'done',
+      children: [
+        makeItem('child-done', { state: 'done' }),
+        makeItem('child-todo', { state: 'todo', startTime: '09:00', division: 'morning' }),
+      ],
+    })
+    seedLocalStorage(initialState({ days: { [y1]: { items: [block] } } }))
+    const { result } = renderStore()
+    act(() => result.current.vacuumUnfinishedItems())
+
+    const vacuumInbox = result.current.state.inboxes.find(ib => ib.name === `Vacuumed ${TODAY}`)!
+    expect(vacuumInbox.items.map(i => i.id)).toEqual(['child-todo'])
+    // Own placement fields cleared, matching moveItemToHolding's non-recursive clearing.
+    expect(vacuumInbox.items[0].startTime).toBeUndefined()
+    expect(vacuumInbox.items[0].division).toBeUndefined()
+
+    const keptBlock = result.current.state.days[y1].items[0]
+    expect(keptBlock.id).toBe('block')
+    expect(keptBlock.children.map(c => c.id)).toEqual(['child-done'])
+  })
+
+  it('is a no-op (no new inbox) when nothing in past days is unfinished', () => {
+    const y1 = daysBefore(1)
+    seedLocalStorage(initialState({ days: { [y1]: { items: [makeItem('done', { state: 'done' })] } } }))
+    const { result } = renderStore()
+    const before = result.current.state.inboxes.length
+    act(() => result.current.vacuumUnfinishedItems())
+    expect(result.current.state.inboxes.length).toBe(before)
+  })
+
+  it('is idempotent: running it twice leaves nothing further to vacuum on the second run', () => {
+    const y1 = daysBefore(1)
+    seedLocalStorage(initialState({ days: { [y1]: { items: [makeItem('old-todo')] } } }))
+    const { result } = renderStore()
+    act(() => result.current.vacuumUnfinishedItems())
+    const inboxCountAfterFirst = result.current.state.inboxes.length
+    act(() => result.current.vacuumUnfinishedItems())
+    expect(result.current.state.inboxes.length).toBe(inboxCountAfterFirst)
   })
 })

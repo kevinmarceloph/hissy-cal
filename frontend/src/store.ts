@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import type { AppState, CalendarItem, Division, DivisionConfig, DayData, ItemType, ItemState, DayTemplate } from './types'
-import { cloneItemsWithNewIds, effectiveDivisions, newId, stripViewState, collectExpanded, applyExpanded, todayISO, chainIds, prevSiblingId, resolveSiblings, isTerminalState } from './utils'
+import type { AppState, CalendarItem, Division, DivisionConfig, DayData, InboxData, ItemType, ItemState, DayTemplate } from './types'
+import { cloneItemsWithNewIds, effectiveDivisions, newId, stripViewState, collectExpanded, applyExpanded, normalizeInboxes, todayISO, chainIds, prevSiblingId, resolveSiblings, isTerminalState } from './utils'
 import { sampleData } from './sampleData'
 import type { useSettings } from './hooks/useSettings'
 import { isBackendEnabled, fetchState, saveState, SaveConflictError, type SyncDocument } from './api/state'
@@ -10,10 +10,22 @@ type Settings = ReturnType<typeof useSettings>
 const STORAGE_KEY = 'hissycal-state-v8'
 const DEMO_KEY = 'hissycal-demo-v8'
 
+// Normalizes a raw parsed AppState-like blob (which may still carry the legacy
+// `holdingItems` shape — see `normalizeInboxes`) into the current inboxes/activeInboxId
+// shape, defending against a stale/deleted activeInboxId along the way.
+function withNormalizedInboxes(parsed: { holdingItems?: CalendarItem[]; inboxes?: InboxData[]; activeInboxId?: string }): { inboxes: InboxData[]; activeInboxId: string } {
+  const inboxes = normalizeInboxes(parsed)
+  const activeInboxId = inboxes.some(ib => ib.id === parsed.activeInboxId) ? parsed.activeInboxId! : inboxes[0].id
+  return { inboxes, activeInboxId }
+}
+
 function loadDemo(): AppState {
   try {
     const raw = localStorage.getItem(DEMO_KEY)
-    if (raw) return { ...(JSON.parse(raw) as AppState), selectedDate: TODAY }
+    if (raw) {
+      const parsed = JSON.parse(raw) as AppState
+      return { ...parsed, ...withNormalizedInboxes(parsed), selectedDate: TODAY }
+    }
   } catch { /* ignore */ }
   return { ...sampleData, selectedDate: TODAY }
 }
@@ -37,13 +49,17 @@ function reorderById(items: CalendarItem[], activeId: string, overId: string): C
 }
 
 function emptyState(): AppState {
-  return { days: {}, holdingItems: [], selectedDate: TODAY }
+  const inboxes = [{ id: 'inbox-default', name: 'Inbox', items: [] }]
+  return { days: {}, inboxes, activeInboxId: inboxes[0].id, selectedDate: TODAY }
 }
 
 function loadState(): AppState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) return { ...(JSON.parse(raw) as AppState), selectedDate: TODAY }
+    if (raw) {
+      const parsed = JSON.parse(raw) as AppState
+      return { ...parsed, ...withNormalizedInboxes(parsed), selectedDate: TODAY }
+    }
   } catch { /* ignore */ }
   // Backend-backed: start empty (server is the source of truth; no sampleData seed).
   // Local-only dev: seed from sampleData for a populated demo.
@@ -105,14 +121,61 @@ function isNestedIn(items: CalendarItem[], id: string): boolean {
   )
 }
 
-// Update an item wherever it lives (any day or holding)
+// Update an item wherever it lives across ALL inboxes. Returns the same `inboxes`
+// reference when nothing changed, so callers can cheaply no-op.
+function updateInboxes(
+  inboxes: InboxData[],
+  itemId: string,
+  updater: (item: CalendarItem) => CalendarItem
+): InboxData[] {
+  for (let i = 0; i < inboxes.length; i++) {
+    const updated = updateItemInTree(inboxes[i].items, itemId, updater)
+    if (updated !== inboxes[i].items) {
+      const next = [...inboxes]
+      next[i] = { ...inboxes[i], items: updated }
+      return next
+    }
+  }
+  return inboxes
+}
+
+// Extract an item from wherever it lives across ALL inboxes. Returns
+// [newInboxes, extractedItem] — extractedItem is null (and newInboxes === inboxes) if
+// not found in any inbox.
+function extractFromInboxes(
+  inboxes: InboxData[],
+  itemId: string
+): [InboxData[], CalendarItem | null] {
+  for (let i = 0; i < inboxes.length; i++) {
+    const [items2, extracted] = extractItemFromTree(inboxes[i].items, itemId)
+    if (extracted) {
+      const next = [...inboxes]
+      next[i] = { ...inboxes[i], items: items2 }
+      return [next, extracted]
+    }
+  }
+  return [inboxes, null]
+}
+
+// The active inbox — the only one ever rendered/interacted with by HoldingArea. Falls
+// back to inboxes[0] defensively (should be unreachable given the loadState/
+// applyServerData/CRUD invariants, but avoids a hard crash on an undefined lookup).
+function activeInbox(s: AppState): InboxData {
+  return s.inboxes.find(ib => ib.id === s.activeInboxId) ?? s.inboxes[0]
+}
+
+function replaceInbox(s: AppState, inboxId: string, items: CalendarItem[]): AppState {
+  return { ...s, inboxes: s.inboxes.map(ib => ib.id === inboxId ? { ...ib, items } : ib) }
+}
+
+// Update an item wherever it lives (any day or any inbox)
 function updateAnywhere(
   state: AppState,
   itemId: string,
   updater: (item: CalendarItem) => CalendarItem
 ): AppState {
-  const updatedHolding = updateItemInTree(state.holdingItems, itemId, updater)
-  if (updatedHolding !== state.holdingItems) return { ...state, holdingItems: updatedHolding }
+  const updatedInboxes = updateInboxes(state.inboxes, itemId, updater)
+  if (updatedInboxes !== state.inboxes) return { ...state, inboxes: updatedInboxes }
   for (const [date, dayData] of Object.entries(state.days)) {
     const updated = updateItemInTree(dayData.items, itemId, updater)
     if (updated !== dayData.items) {
@@ -127,9 +190,9 @@ function extractFromAnywhere(
   state: AppState,
   itemId: string
 ): [AppState, CalendarItem | null] {
-  // Try holding
-  const [h2, fromHolding] = extractItemFromTree(state.holdingItems, itemId)
-  if (fromHolding) return [{ ...state, holdingItems: h2 }, fromHolding]
+  // Try every inbox
+  const [i2, fromInbox] = extractFromInboxes(state.inboxes, itemId)
+  if (fromInbox) return [{ ...state, inboxes: i2 }, fromInbox]
   // Try each day
   for (const [date, dayData] of Object.entries(state.days)) {
     const [d2, found] = extractItemFromTree(dayData.items, itemId)
@@ -194,9 +257,12 @@ function chainKeptIds(state: AppState, settingsDivisions: DivisionConfig[], item
   const set = new Set(itemIds)
   const dayItems = state.days[state.selectedDate]?.items ?? []
   const divs = effectiveDivisions(state.days[state.selectedDate], settingsDivisions)
+  // A bulk selection can span multiple inboxes plus day items, so flatten across ALL
+  // inboxes (not just the active one) when checking whether an elder is also moving.
+  const allInboxItems = state.inboxes.flatMap(ib => ib.items)
   const kept = new Set<string>()
   for (const id of itemIds) {
-    const prev = prevSiblingId(dayItems, state.holdingItems, divs, id)
+    const prev = prevSiblingId(dayItems, allInboxItems, divs, id)
     if (prev && set.has(prev)) kept.add(id)
   }
   return kept
@@ -272,7 +338,9 @@ export function useCalendarStore(settings: Settings) {
       const expanded = collectExpanded(prev)
       const days: Record<string, DayData> = {}
       for (const [date, d] of Object.entries(data.days)) days[date] = { ...d, items: applyExpanded(d.items, expanded) }
-      const hydrated = { days, holdingItems: applyExpanded(data.holdingItems, expanded), selectedDate: prev.selectedDate }
+      const inboxes = normalizeInboxes(data).map(ib => ({ ...ib, items: applyExpanded(ib.items, expanded) }))
+      const activeInboxId = inboxes.some(ib => ib.id === prev.activeInboxId) ? prev.activeInboxId : inboxes[0].id
+      const hydrated = { days, inboxes, activeInboxId, selectedDate: prev.selectedDate }
       // Suppress an echo PUT. When the server carried settings we adopted them, so the synced
       // doc now matches the server's. When it did NOT, leave settings out of lastSynced so the
       // next PUT pushes this device's local settings up (migrating a settings-less server blob).
@@ -485,12 +553,15 @@ export function useCalendarStore(settings: Settings) {
     })
   }, [])
 
+  // "Move to Inbox" always targets whichever inbox is currently active, regardless of
+  // where the source item lives (day, or another inbox).
   const moveItemToHolding = useCallback((itemId: string) => {
     setState(s => {
       const [s2, extracted] = extractFromAnywhere(s, itemId)
       if (!extracted) return s
       const updated = { ...extracted, startTime: undefined, division: undefined, linked: undefined }
-      return { ...s2, holdingItems: [...s2.holdingItems, updated] }
+      const ib = activeInbox(s2)
+      return replaceInbox(s2, ib.id, [...ib.items, updated])
     })
   }, [])
 
@@ -509,7 +580,8 @@ export function useCalendarStore(settings: Settings) {
         moved.push({ ...extracted, startTime: undefined, division: undefined, linked: kept.has(id) ? extracted.linked : undefined })
       }
       if (moved.length === 0) return s
-      return { ...next, holdingItems: [...next.holdingItems, ...moved] }
+      const ib = activeInbox(next)
+      return replaceInbox(next, ib.id, [...ib.items, ...moved])
     })
   }, [])
 
@@ -550,7 +622,7 @@ export function useCalendarStore(settings: Settings) {
   // met — the younger is freed for good, not merely un-greyed). A no-op when the younger isn't linked.
   function severLinkToYounger(s: AppState, itemId: string): AppState {
     const day = s.days[s.selectedDate]
-    const group = resolveSiblings(day?.items ?? [], s.holdingItems, effectiveDivisions(day, divisionsRef.current), itemId)
+    const group = resolveSiblings(day?.items ?? [], activeInbox(s).items, effectiveDivisions(day, divisionsRef.current), itemId)
     const younger = group?.siblings[group.index + 1]
     if (!younger?.linked) return s
     return updateAnywhere(s, younger.id, it => ({ ...it, linked: undefined }))
@@ -559,7 +631,7 @@ export function useCalendarStore(settings: Settings) {
   const toggleDone = useCallback((itemId: string) => {
     setState(s => {
       const day = s.days[s.selectedDate]
-      const group = resolveSiblings(day?.items ?? [], s.holdingItems, effectiveDivisions(day, divisionsRef.current), itemId)
+      const group = resolveSiblings(day?.items ?? [], activeInbox(s).items, effectiveDivisions(day, divisionsRef.current), itemId)
       const becomingDone = !!group && group.siblings[group.index].state !== 'done'
       const s2 = updateAnywhere(s, itemId, item => ({ ...item, state: item.state === 'done' ? 'todo' : 'done' }))
       return becomingDone ? severLinkToYounger(s2, itemId) : s2
@@ -587,12 +659,15 @@ export function useCalendarStore(settings: Settings) {
     setState(s => {
       const [s2, moving] = extractFromAnywhere(s, movingId)
       if (!moving) return s
-      // Inbox top-level anchor → holding semantics (no startTime/division).
-      const hIdx = s2.holdingItems.findIndex(i => i.id === anchorId)
-      if (hIdx !== -1) {
-        const next = [...s2.holdingItems]
-        next.splice(hIdx + 1, 0, { ...moving, startTime: undefined, division: undefined })
-        return { ...s2, holdingItems: next }
+      // Inbox top-level anchor → holding semantics (no startTime/division). Searches ALL
+      // inboxes (not just active) — this is a generic "wherever it lives" operation.
+      for (let i = 0; i < s2.inboxes.length; i++) {
+        const hIdx = s2.inboxes[i].items.findIndex(it => it.id === anchorId)
+        if (hIdx !== -1) {
+          const nextItems = [...s2.inboxes[i].items]
+          nextItems.splice(hIdx + 1, 0, { ...moving, startTime: undefined, division: undefined })
+          return replaceInbox(s2, s2.inboxes[i].id, nextItems)
+        }
       }
       // Day trees: a top-level anchor lends its division; deeper anchors keep the moving item as-is.
       for (const [date, dayData] of Object.entries(s2.days)) {
@@ -606,8 +681,10 @@ export function useCalendarStore(settings: Settings) {
         if (nested) return { ...s2, days: { ...s2.days, [date]: { ...dayData, items: nested } } }
       }
       // Nested Inbox anchor.
-      const nestedH = insertAfterInTree(s2.holdingItems, anchorId, moving)
-      if (nestedH) return { ...s2, holdingItems: nestedH }
+      for (let i = 0; i < s2.inboxes.length; i++) {
+        const nested = insertAfterInTree(s2.inboxes[i].items, anchorId, moving)
+        if (nested) return replaceInbox(s2, s2.inboxes[i].id, nested)
+      }
       return s   // anchor vanished — abort (keeps the moving item where it was)
     })
   }, [])
@@ -624,14 +701,15 @@ export function useCalendarStore(settings: Settings) {
   const nestItem = useCallback((draggedId: string, parentId: string) => {
     if (draggedId === parentId) return
     setState(s => {
-      const [nextHolding, found] = extractItemFromTree(s.holdingItems, draggedId)
+      const ib = activeInbox(s)
+      const [nextItems, found] = extractItemFromTree(ib.items, draggedId)
       if (!found) return s
-      const withNested = updateItemInTree(nextHolding, parentId, parent => ({
+      const withNested = updateItemInTree(nextItems, parentId, parent => ({
         ...parent,
         children: [...parent.children, found],
         expanded: true,
       }))
-      return { ...s, holdingItems: withNested }
+      return replaceInbox(s, ib.id, withNested)
     })
   }, [])
 
@@ -653,14 +731,15 @@ export function useCalendarStore(settings: Settings) {
 
   const unnestItem = useCallback((itemId: string) => {
     setState(s => {
+      const ib = activeInbox(s)
       let extracted: CalendarItem | null = null
-      const nextHolding = s.holdingItems.map(item => {
+      const nextItems = ib.items.map(item => {
         const [nextChildren, found] = extractItemFromTree(item.children, itemId)
         if (found) { extracted = found; return { ...item, children: nextChildren } }
         return item
       })
       if (!extracted) return s
-      return { ...s, holdingItems: [...nextHolding, extracted] }
+      return replaceInbox(s, ib.id, [...nextItems, extracted])
     })
   }, [])
 
@@ -673,8 +752,9 @@ export function useCalendarStore(settings: Settings) {
 
   const reorderHolding = useCallback((activeId: string, overId: string) => {
     setState(s => {
-      const next = reorderById(s.holdingItems, activeId, overId)
-      return next === s.holdingItems ? s : { ...s, holdingItems: next }
+      const ib = activeInbox(s)
+      const next = reorderById(ib.items, activeId, overId)
+      return next === ib.items ? s : replaceInbox(s, ib.id, next)
     })
   }, [])
 
@@ -727,8 +807,9 @@ export function useCalendarStore(settings: Settings) {
           return updated ? { ...parent, children: updated } : parent
         })
       }
-      const newHolding = insertAfterInList(s.holdingItems)
-      if (newHolding) return { ...s, holdingItems: newHolding }
+      const ib = activeInbox(s)
+      const newItems = insertAfterInList(ib.items)
+      if (newItems) return replaceInbox(s, ib.id, newItems)
       const dayData = s.days[s.selectedDate] ?? { items: [] }
       const idx = dayData.items.findIndex(i => i.id === afterId)
       if (idx !== -1) {
@@ -763,8 +844,9 @@ export function useCalendarStore(settings: Settings) {
           return updated ? { ...parent, children: updated } : parent
         })
       }
-      const newHolding = insertBeforeInList(s.holdingItems)
-      if (newHolding) return { ...s, holdingItems: newHolding }
+      const ib = activeInbox(s)
+      const newItems = insertBeforeInList(ib.items)
+      if (newItems) return replaceInbox(s, ib.id, newItems)
       const dayData = s.days[s.selectedDate] ?? { items: [] }
       const idx = dayData.items.findIndex(i => i.id === beforeId)
       if (idx !== -1) {
@@ -823,8 +905,9 @@ export function useCalendarStore(settings: Settings) {
       return null
     }
     setState(s => {
-      const newHolding = tryIndent(s.holdingItems, false)
-      if (newHolding) return { ...s, holdingItems: newHolding }
+      const ib = activeInbox(s)
+      const newItems = tryIndent(ib.items, false)
+      if (newItems) return replaceInbox(s, ib.id, newItems)
       const dayData = s.days[s.selectedDate] ?? { items: [] }
       const newDayItems = tryIndent(dayData.items, true)
       if (newDayItems) return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: newDayItems } } }
@@ -866,8 +949,9 @@ export function useCalendarStore(settings: Settings) {
       return null
     }
     setState(s => {
-      const newHolding = tryDedent(s.holdingItems, false)
-      if (newHolding) return { ...s, holdingItems: newHolding }
+      const ib = activeInbox(s)
+      const newItems = tryDedent(ib.items, false)
+      if (newItems) return replaceInbox(s, ib.id, newItems)
       const dayData = s.days[s.selectedDate] ?? { items: [] }
       const newDayItems = tryDedent(dayData.items, true)
       if (newDayItems) return { ...s, days: { ...s.days, [s.selectedDate]: { ...dayData, items: newDayItems } } }
@@ -901,14 +985,15 @@ export function useCalendarStore(settings: Settings) {
         return [items, false]
       }
 
-      const hIdx = s.holdingItems.findIndex(i => i.id === itemId)
+      const ib = activeInbox(s)
+      const hIdx = ib.items.findIndex(i => i.id === itemId)
       if (hIdx !== -1) {
-        const moved = moveChainInList(s.holdingItems, chainIds(s.holdingItems, itemId), direction)
-        return moved ? { ...s, holdingItems: moved } : s
+        const moved = moveChainInList(ib.items, chainIds(ib.items, itemId), direction)
+        return moved ? replaceInbox(s, ib.id, moved) : s
       }
 
-      const [newHolding, foundInHolding] = trySwapInChildren(s.holdingItems)
-      if (foundInHolding) return newHolding === s.holdingItems ? s : { ...s, holdingItems: newHolding }
+      const [newItems, foundInInbox] = trySwapInChildren(ib.items)
+      if (foundInInbox) return newItems === ib.items ? s : replaceInbox(s, ib.id, newItems)
 
       const dayData = s.days[s.selectedDate] ?? { items: [] }
 
@@ -975,7 +1060,10 @@ export function useCalendarStore(settings: Settings) {
       priority: 0,
       expanded: false,
     }
-    setState(s => ({ ...s, holdingItems: [...s.holdingItems, newItem] }))
+    setState(s => {
+      const ib = activeInbox(s)
+      return replaceInbox(s, ib.id, [...ib.items, newItem])
+    })
   }, [])
 
   // ── Edit text ───────────────────────────────────────────────────────────────
@@ -1015,13 +1103,18 @@ export function useCalendarStore(settings: Settings) {
     setState(s => updateAnywhere(s, itemId, item => ({ ...item, priority })))
   }, [])
 
-  // Strip a deleted division's id from holding items and from days that *track* the
+  // Strip a deleted division's id from every inbox's items and from days that *track* the
   // settings template, so their orphaned items fall back into the "Anytime" band.
   // Days carrying their own division snapshot are skipped — they still render the
   // division (deletion in settings is prospective; see snapshotDivisionsThroughToday).
   const clearDivisionEverywhere = useCallback((divisionId: string) => {
     setState(s => {
-      const holding = clearDivisionInTree(s.holdingItems, divisionId)
+      let inboxesChanged = false
+      const inboxes = s.inboxes.map(ib => {
+        const items = clearDivisionInTree(ib.items, divisionId)
+        if (items !== ib.items) inboxesChanged = true
+        return items === ib.items ? ib : { ...ib, items }
+      })
       const days: Record<string, DayData> = {}
       let daysChanged = false
       for (const [date, dayData] of Object.entries(s.days)) {
@@ -1029,8 +1122,8 @@ export function useCalendarStore(settings: Settings) {
         if (items !== dayData.items) { daysChanged = true; days[date] = { ...dayData, items } }
         else days[date] = dayData
       }
-      if (holding === s.holdingItems && !daysChanged) return s
-      return { ...s, holdingItems: holding, days }
+      if (!inboxesChanged && !daysChanged) return s
+      return { ...s, inboxes, days }
     })
   }, [])
 
@@ -1145,8 +1238,77 @@ export function useCalendarStore(settings: Settings) {
   }, [state])
 
   const isNestedInHolding = useCallback((id: string) =>
-    isNestedIn(state.holdingItems, id)
-  , [state.holdingItems])
+    isNestedIn(activeInbox(state).items, id)
+  , [state.inboxes, state.activeInboxId])
+
+  // ── Inboxes (Phase 19) ──────────────────────────────────────────────────────
+
+  const addInbox = useCallback(() => {
+    setState(s => {
+      const id = newId('inbox')
+      return { ...s, inboxes: [...s.inboxes, { id, name: 'New Inbox', items: [] }], activeInboxId: id }
+    })
+  }, [])
+
+  const renameInbox = useCallback((id: string, name: string) => {
+    setState(s => ({ ...s, inboxes: s.inboxes.map(ib => ib.id === id ? { ...ib, name } : ib) }))
+  }, [])
+
+  // Blocked (no-op) if the inbox is non-empty or it's the last remaining inbox. If the
+  // deleted inbox was active, switches activeInboxId to the first remaining inbox.
+  const deleteInbox = useCallback((id: string) => {
+    setState(s => {
+      const target = s.inboxes.find(ib => ib.id === id)
+      if (!target || target.items.length > 0 || s.inboxes.length <= 1) return s
+      const inboxes = s.inboxes.filter(ib => ib.id !== id)
+      const activeInboxId = s.activeInboxId === id ? inboxes[0].id : s.activeInboxId
+      return { ...s, inboxes, activeInboxId }
+    })
+  }, [])
+
+  const setActiveInbox = useCallback((id: string) => {
+    setState(s => (s.activeInboxId === id || !s.inboxes.some(ib => ib.id === id)) ? s : { ...s, activeInboxId: id })
+  }, [])
+
+  // Recurse into one day's item tree: an unfinished (todo/doing) item is pulled out whole
+  // (its subtree untouched); a finished (done/cancelled) item stays but is recursed into,
+  // so a finished block can shed individual unfinished children while keeping finished ones.
+  function splitUnfinished(items: CalendarItem[]): { kept: CalendarItem[]; vacuumed: CalendarItem[] } {
+    const kept: CalendarItem[] = []
+    const vacuumed: CalendarItem[] = []
+    for (const item of items) {
+      if (!isTerminalState(item.state)) {
+        vacuumed.push({ ...item, startTime: undefined, division: undefined, linked: undefined })
+        continue
+      }
+      const { kept: keptChildren, vacuumed: vacuumedChildren } = splitUnfinished(item.children)
+      kept.push(keptChildren === item.children ? item : { ...item, children: keptChildren })
+      vacuumed.push(...vacuumedChildren)
+    }
+    return { kept, vacuumed }
+  }
+
+  // Sweeps every unfinished (todo/doing) item out of every past day into a freshly
+  // created inbox named "Vacuumed <today>", then switches to it. No-op (no empty inbox
+  // created) when nothing is unfinished. Naturally idempotent — a second run finds
+  // nothing left in past days.
+  const vacuumUnfinishedItems = useCallback(() => {
+    setState(s => {
+      const today = todayISO()
+      const pastDates = Object.keys(s.days).filter(d => d < today).sort()
+      const vacuumedItems: CalendarItem[] = []
+      const days = { ...s.days }
+      for (const date of pastDates) {
+        const { kept, vacuumed } = splitUnfinished(days[date].items)
+        if (vacuumed.length > 0) days[date] = { ...days[date], items: kept }
+        vacuumedItems.push(...vacuumed)
+      }
+      if (vacuumedItems.length === 0) return s
+      const id = newId('inbox')
+      const inboxes = [...s.inboxes, { id, name: `Vacuumed ${today}`, items: vacuumedItems }]
+      return { ...s, days, inboxes, activeInboxId: id }
+    })
+  }, [])
 
   return {
     state,
@@ -1195,6 +1357,11 @@ export function useCalendarStore(settings: Settings) {
     resetToSample,
     saveAsDemo,
     isNestedInHolding,
+    addInbox,
+    renameInbox,
+    deleteInbox,
+    setActiveInbox,
+    vacuumUnfinishedItems,
     refresh,
     refreshing,
     unsynced,

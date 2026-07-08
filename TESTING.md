@@ -354,7 +354,7 @@ Mark a period as "lost" — collapses to a greyed-out bullet.
 The header and the Inbox (Holding) sidebar stay usable from phone width up.
 
 **Acceptance criteria:**
-- Header stays on a single row at 375px: the secondary controls (theme, settings, Export/Import day, Save, Reset) collapse into a `⋯` overflow menu; the full inline toolbar only appears at `xl` (≥1280px)
+- Header stays on a single row at 375px: the secondary controls (theme, settings, Vacuum) collapse into a `⋯` overflow menu; the full inline toolbar only appears at `xl` (≥1280px)
 - The overflow menu (`aria-label="Menu"`) is closed by default, opens on click exposing all secondary controls, and closes on re-click, on choosing an item, or on backdrop tap
 - The "HissyCal" wordmark is hidden below `sm`; the date label never wraps
 - The expanded Inbox never exceeds the viewport width (`max-w-full`); its collapse (Hide Inbox) and "+" controls remain on-screen and tappable at 375px
@@ -365,11 +365,37 @@ The header and the Inbox (Holding) sidebar stay usable from phone width up.
 Drag one Inbox item above/below another to change its order. The Inbox uses the same plain sortable reorder as a top-level division band — there is no "beside / inside" split drop target, so dragging never nests one Inbox item into another.
 
 **Acceptance criteria:**
-- Dropping an Inbox item onto another Inbox item reorders `holdingItems` (`reorderHolding`); no `SplitDropZone` ("beside"/"inside") appears while hovering an Inbox item
+- Dropping an Inbox item onto another Inbox item reorders the **active inbox's** items (`reorderHolding`); no `SplitDropZone` ("beside"/"inside") appears while hovering an Inbox item
 - Dragging does **not** create new nesting in the Inbox; new nesting there is keyboard-only (`Tab` / `> ` prefix, see UC-7)
 - An already-nested Inbox child can still be promoted by dragging it out onto the empty Inbox surface (`unnestItem`)
-- Dropping a day item onto an Inbox item moves it to the Inbox (`moveItemToHolding`, clearing `startTime`/`division`), consistent with dropping on the empty Inbox surface (UC-6)
+- Dropping a day item onto an Inbox item moves it to whichever inbox is **active** (`moveItemToHolding`, clearing `startTime`/`division`), consistent with dropping on the empty Inbox surface (UC-6)
 - **Test type:** Store unit test for `reorderHolding`; E2E for drag
+
+### UC-30: Multiple, switchable, CRUD-able inboxes (Phase 19)
+The single "Inbox" holding area is replaced by multiple named inboxes — exactly one shown at a time via a switcher in the panel header, with add/rename/delete.
+
+**Acceptance criteria:**
+- The panel header shows the active inbox's name as a clickable trigger; clicking opens a popover listing every inbox with its live item count
+- Clicking a different inbox row switches to it immediately (no confirm step) and the panel's contents update to that inbox's items
+- The name is inline-editable in the popover; edits apply live to the panel header
+- "+ New inbox" creates an empty inbox and switches to it immediately
+- The `×` delete control is disabled (with an explanatory tooltip) while the inbox has items, or while it is the only remaining inbox; deleting an empty, non-last inbox removes it and, if it was active, falls back to another remaining inbox
+- "Move to Inbox" (item menu / row quick action) always lands the item in whichever inbox is currently active, not a fixed default
+- A pre-Phase-19 `holdingItems` blob (localStorage or a legacy synced document) loads cleanly into a single default inbox with no data loss, on both the local-cache and backend-hydrate paths
+- **Test type:** Store unit tests (`store.test.ts` — migration ×4, CRUD ×6, active-inbox scoping, cross-inbox generic operations, `moveItemToHolding` targeting); `utils.test.ts` (`normalizeInboxes` ×5); component tests (`InboxSwitcher.test.tsx` ×7); browser-verified end-to-end (switch, rename, add, delete-blocked/allowed, migration of the shipped sample data on load).
+
+### UC-31: Vacuum — sweep unfinished items from past days (Phase 20)
+A one-click header action that collects every unfinished item from previous days into a freshly created, auto-named inbox.
+
+**Acceptance criteria:**
+- Clicking "Vacuum" creates a new inbox named "Vacuumed `<today's ISO date>`" and switches to it, un-collapsing the sidebar if it was hidden
+- Every top-level `todo`/`doing` item on a day before today moves into the new inbox, in day-ascending then original order, with its own `startTime`/`division`/`linked` cleared but its subtree otherwise intact
+- A `done`/`cancelled` item stays on its day, but its individual `todo`/`doing` children are still swept out (a finished block can shed unfinished children while keeping the finished ones)
+- Today and future days are never touched, even if they hold unfinished items
+- Running Vacuum with nothing unfinished in any past day creates no new inbox (no-op); running it twice in a row is idempotent (the second run finds nothing left)
+- No confirmation dialog before running
+- The header no longer shows Export day / Import day / Save / Reset (desktop toolbar or mobile overflow menu) — their store actions remain in `store.ts`, just unwired from the UI
+- **Test type:** Store unit tests (`store.test.ts` — basic sweep, recursive block split, today/future untouched, no-op guard, idempotency); `App.test.tsx` (overflow menu shows only Settings + Vacuum); browser-verified end-to-end.
 
 ---
 
@@ -387,6 +413,7 @@ Drag one Inbox item above/below another to change its order. The Inbox uses the 
 - `useSettings.test.ts` — prefs round-trip, coexistence with theme, malformed-data fallback (exists; under `hooks/`)
 - `ItemRow.test.tsx` — bullet multi-select mode, `> `/`< ` indent prefixes, modifier-click selection, right-aligned time, iOS autocapitalize, in-progress (doing) right/middle-click (exists)
 - `CalendarItem.test.tsx` — block accent-line bullet (left/right/middle-click, select mode), collapse hides children, priority badge, Backspace-on-empty delete, unified children path + nested blocks (exists)
+- `InboxSwitcher.test.tsx` — row rendering + item counts, click-to-switch, inline rename, delete disabled when non-empty/last-remaining, "+ New inbox" (exists)
 - Target: verify DOM updates and event-driven state changes
 - *Coverage note:* keyboard behavior is also verified at two lower levels — the pure parsers (`stripPrefix`, `extractPriorityPrefix`, `extractTimePrefixFromInput`, `parseTimeString`) in `utils.test.ts`, and the store actions they drive (`setPriority`, `clearItemTime`, `setItemTime`, `createItem`, `deleteItem`, `indentItem`, `dedentItem`, `moveItemSibling`, merge via `editItem`+`deleteItem`) in `store.test.ts`.
 
@@ -407,6 +434,7 @@ frontend/src/
     SettingsPanel.test.tsx       (exists)
     ItemRow.test.tsx             (planned)
     CalendarItem.test.tsx        (exists)
+    InboxSwitcher.test.tsx       (exists)
 ```
 
 ### Setup

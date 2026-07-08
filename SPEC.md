@@ -1,6 +1,6 @@
 # HissyCal — Product Spec
 
-> Last updated: 2026-06-11 (Phase 14: per-day division config — `DayData.divisions` snapshots, prospective Settings semantics, in-place window editing in the division header)
+> Last updated: 2026-07-08 (Phase 19/20: multiple switchable inboxes — `AppState.inboxes`/`activeInboxId`, CRUD switcher, read-time migration off the single `holdingItems` shape — plus the Vacuum action and deprecation of Export/Import/Save/Reset)
 
 ## Core Principle: All Items Are Loose
 
@@ -8,7 +8,7 @@
 
 This means:
 - There is no concept of "scheduling" that moves an item into a different bucket. All items exist in a flat tree; their `startTime`/`division` fields are annotations, not placements.
-- The only distinction that matters for rendering is: is the item in `holdingItems`, or in a `DayData.items` tree? Everything in a day is a day item. Where on that day it *appears* is determined by `division` and `startTime`.
+- The only distinction that matters for rendering is: is the item in an inbox's `items`, or in a `DayData.items` tree? Everything in a day is a day item. Where on that day it *appears* is determined by `division` and `startTime`.
 - `moveItemToHolding` is the only action that clears `startTime` and `division`. All other moves (to a different division, into a block, etc.) preserve those fields.
 
 ---
@@ -132,8 +132,8 @@ nesting* B under A — B remains a sibling.
   maximal contiguous run of linked siblings; each link depends only on its **own** immediate elder, so
   completing/cancelling a mid-chain item severs the link to just the item below it (which becomes the
   new head of the remainder). *Visual sibling* = previous item in the same render group: same division
-  for top-level day items, `parent.children` for nested items, and `holdingItems`/`parent.children` in
-  the Inbox. (`chainIds` / `findChain` / `resolveSiblings` in `utils.ts`.)
+  for top-level day items, `parent.children` for nested items, and the active inbox's
+  `items`/`parent.children`. (`chainIds` / `findChain` / `resolveSiblings` in `utils.ts`.)
 - **Lock is derived; severance is a mutation.** The *lock* is derived at render — each site passes a
   child its elder's state (`elderState` prop), `isLocked = linked && elder exists &&
   !isTerminalState(elder)`. The *unlink-on-completion* is an explicit store mutation: `toggleDone` /
@@ -187,13 +187,36 @@ All items are "loose" — there is no pinned or scheduled mode. An item's `start
 - Nesting an item into a block preserves both `startTime` and `division`.
 - Only `moveItemToHolding` clears `startTime` and `division` (the item is removed from the day entirely).
 
-### Holding Area
+### Inboxes (Phase 19)
 
 A staging panel for items that exist but aren't scheduled yet. Like the "This Evening" bucket in Things — somewhere to put "fix the car seat covers" without polluting today's actual schedule.
 
-Items in Holding can be dragged onto the timeline (exact time), into a loose division, or left there indefinitely. Drag inside the Inbox is **reorder-only** — dropping a holding item onto another reorders it (the same no-nesting behavior as top-level day items in a division), with no "beside/inside" split target. Existing nested holding items still render and can be promoted by dragging them out to the empty Inbox surface; new nesting in the Inbox is created via the keyboard (`Tab`), not drag.
+**Multiple, switchable, named inboxes.** `AppState.inboxes: InboxData[]` (`{ id, name, items }`, ordered, always ≥1 entry) replaces the old single flat `holdingItems` array. Exactly **one** inbox is ever rendered/interactive at a time — a switcher, not simultaneous panels (unlike Flow view's multiple simultaneous days). This is why drag-and-drop container ids and keyboard-nav order needed no per-inbox namespacing: the dnd-kit container id `'holding'` and `flatHoldingOrder` continue to mean "whichever inbox is currently active," resolved inside the store.
 
-The Holding panel (labelled **Inbox** in the UI) is a resizable right sidebar that collapses to a 28px rail. Its expanded width is capped to the viewport (`max-w-full`) so on a narrow screen it never overruns the edge — the collapse and "+" controls in its header stay on-screen and tappable.
+- **`AppState.activeInboxId`** is device-local view state — the exact same treatment as `selectedDate`: stripped from the synced document (`stripViewState`) and carried forward from the previous local value on every server hydrate (falling back to the first inbox if that id no longer exists, e.g. deleted on another device). The inbox **list and contents** are synced content, like `days`.
+- **Switcher + CRUD** — clicking the active inbox's name in the panel header (`HoldingArea`) opens a popover (`InboxSwitcher`) portaled to `<body>` (same anchor/positioning/close-on-outside-click plumbing as `ItemMenu`). Each row switches the active inbox immediately on click (no separate confirm, like the Re-schedule modal's division picker); the name is inline-editable (`renameInbox`); a trailing **"+ New inbox"** row (`addInbox`) creates an empty inbox and switches to it immediately.
+- **Delete is blocked while an inbox is non-empty, or while it is the last remaining inbox** (`deleteInbox` is a no-op in both cases — the UI disables the `×` button with an explanatory tooltip rather than silently failing). There is no bulk item-transfer-on-delete; the user empties an inbox (move/complete/delete its items) before removing it. If the deleted inbox was active, the store falls back to the first remaining inbox.
+- **"Move to Inbox" always targets whichever inbox is currently active** (not a fixed default) — the item lands wherever the sidebar is currently pointed, matching "what you see is where it goes."
+- **Two categories of store operation:** generic "find this item wherever it lives" mutations (`deleteItem`, `toggleDone`, `rescheduleItem`, etc.) search across **every** inbox, not just the active one — an item sitting in a background inbox is still reachable by id. Holding-panel-UI-scoped operations (add/reorder/keyboard create-indent-dedent inside the panel, sibling/chain resolution) scope to **only** the active inbox's items, since that's the only inbox ever rendered.
+
+Items in an inbox can be dragged onto the timeline (exact time), into a loose division, or left there indefinitely. Drag inside an inbox is **reorder-only** — dropping a holding item onto another reorders it (the same no-nesting behavior as top-level day items in a division), with no "beside/inside" split target. Existing nested holding items still render and can be promoted by dragging them out to the empty inbox surface; new nesting in an inbox is created via the keyboard (`Tab`), not drag.
+
+The Inbox panel is a resizable right sidebar that collapses to a 28px rail. Its expanded width is capped to the viewport (`max-w-full`) so on a narrow screen it never overruns the edge — the collapse and "+" controls in its header stay on-screen and tappable.
+
+**Migration from the single-inbox shape.** `normalizeInboxes()` (`utils.ts`) is a read-time normalizer, not a stored migration flag — it accepts either the legacy `{ holdingItems: CalendarItem[] }` shape or the current `{ inboxes: InboxData[] }` shape and always returns the latter, wrapping a legacy/absent/corrupt-empty list into one inbox with the **fixed** id `inbox-default` (a fixed id, not a fresh UUID, so two devices independently normalizing the same not-yet-migrated server blob converge on the same inbox instead of diverging into two different "Inbox"es). Applied at every boundary that reads persisted/server JSON: `loadState()`, `loadDemo()`, and `applyServerData()`. The `localStorage` key was **not** bumped for this change — `normalizeInboxes` already makes the existing `hissycal-state-v8` cache fully backward-compatible in place, so a bump would only force a pointless full re-fetch with no correctness benefit (a deliberate exception to "bump the key on any breaking schema change," since this migration genuinely isn't breaking). The write path (`stripViewState`) only ever emits `inboxes`, never `holdingItems` — so every synced blob it touches self-heals to the new shape on its next save.
+
+### Vacuum (Phase 20)
+
+A one-click header action (replacing the deprecated Export day / Import day / Save / Reset actions — see [Day Export / Import](#day-export--import-phase-9-ui-deprecated) below) that sweeps unfinished items out of every past day into a freshly created inbox named **"Vacuumed `<today's ISO date>`"** (e.g. "Vacuumed 2026-07-08"), then switches to it so the result is immediately visible.
+
+- **Scope: every day in `state.days` whose date is `< todayISO()`** (logical today), no cutoff — exhaustive over however far back data exists. Today and future days are never touched.
+- **Recursive split, not whole-day sweep.** Walking each past day's tree top-down: an item whose own `state` is `todo`/`doing` is extracted **whole** — its entire subtree moves as one unit, with no further recursion into it (mirrors how any other move already relocates a full subtree). An item whose own `state` is `done`/`cancelled` **stays in place**, but its children are recursed into individually — so a finished block can shed its still-unfinished children into the vacuumed inbox while keeping its finished children exactly where they were.
+- **Field clearing matches `moveItemToHolding`:** only the extracted top-level item's own `startTime`/`division`/`linked` are cleared; its children's fields (and a kept-in-place block's untouched children) are left as-is.
+- **Ordering:** past days ascending by date, then each day's stored `items[]` array order.
+- **No-op guard:** if nothing across all past days is unfinished, no inbox is created and the state is unchanged (running Vacuum twice in a row is naturally idempotent — the second run finds nothing left to sweep).
+- No confirmation dialog, matching the app's existing no-confirmation convention on one-click actions (Delete, the now-deprecated Reset).
+
+**Deprecated actions.** "Export day", "Import day", "Save" (as demo), and "Reset" (to demo) are no longer surfaced in the header — they weren't in active use once the backend sync shipped. Their store actions (`exportDay`, `importDayItems`, `saveAsDemo`, `resetToSample`) remain intact in `store.ts` for now, just unwired from the UI.
 
 ### Item Types
 
@@ -329,7 +352,7 @@ The action (`rescheduleItem`) preserves `startTime` — `division` is display-on
 - **SplitDropZone** used by `CalendarItem` for in-block child drops — "beside" = place after; "inside" = nest into item. The Inbox no longer uses it: holding drops are plain sortable reorders (drop onto an item → `reorderHolding`), matching the top-level division area.
 - **No `Zone` type** — the old `Zone` interface is gone; any `CalendarItem` with `type:'block'` acts as a container.
 - **`localStorage` key versioning** — current key: `hissycal-state-v8`. Bump the key on any breaking schema change.
-- **Responsive header** — the top bar shows its full inline toolbar (theme picker, ⚙ settings, Export/Import day, Save, Reset) only at `xl` (≥1280px). Below that the secondary controls collapse into a single `⋯` overflow menu (a `dayActions` array drives both the inline buttons and the menu rows, so they never drift). The "HissyCal" wordmark hides below `sm`; the date label is `whitespace-nowrap`. This keeps the header on one row from phone width up.
+- **Responsive header** — the top bar shows its full inline toolbar (theme picker, ⚙ settings, Vacuum) only at `xl` (≥1280px). Below that the secondary controls collapse into a single `⋯` overflow menu (a `dayActions` array drives both the inline buttons and the menu rows, so they never drift). The "HissyCal" wordmark hides below `sm`; the date label is `whitespace-nowrap`. This keeps the header on one row from phone width up.
 
 ## Visual Design Principles
 
@@ -359,11 +382,11 @@ Behavioral contracts the test suite verifies.
 | **Empty item + Backspace = delete** | An item with no text is deleted on Backspace, and focus moves to the previous item. |
 | **Enter splits or creates** | Enter at end = new sibling below (children stay on the original). Enter mid-text = split at cursor; the suffix text **and the current item's children** move down to the new item (original left childless). Enter at start of a non-empty item = new empty sibling above (`createBefore`), pushing the current item and its children down. New sibling inherits the current item's type (task→task, note→note). Exception: Enter in a block header creates a task child. |
 | **Tab is cross-band-blocked** | At the top level of a day, Tab (indent) only works if the item and its preceding sibling share the same `division`. |
-| **Item appears exactly once** | No item ID can appear in both `holdingItems` and any `DayData.items`, or appear in two different days. |
+| **Item appears exactly once** | No item ID can appear in more than one inbox's `items`, in both an inbox and any `DayData.items`, or in two different days. |
 
-## Day Export / Import (Phase 9)
+## Day Export / Import (Phase 9) — UI-deprecated
 
-A day's items can be exported to a date-decoupled file and imported into any day on any instance (the migration path off `sampleData.ts`, and the way to move local data into the deployed app).
+A day's items can be exported to a date-decoupled file and imported into any day on any instance (the migration path off `sampleData.ts`, and the way to move local data into the deployed app). **As of Phase 20 this is no longer surfaced in the header UI** (unused since the backend sync shipped — see [Vacuum](#vacuum-phase-20)) — the mechanism below still exists in `store.ts` and is documented for reference.
 
 - **Format** — `DayTemplate` (`types.ts`): `{ hissycalDayTemplate: 1, items: CalendarItem[] }`. Version-stamped marker; holding items are not included (holding is not date-scoped).
 - **Export** (`exportDay` in `store.ts`) — downloads the selected day's `items` as `hissycal-day-<date>.json`.
@@ -380,7 +403,7 @@ A Django + DRF backend (`backend/`) persists state server-side so the app can be
 - **Hosting** — Render single service: Django serves the built SPA (WhiteNoise, `/static/`) and the API on one origin + managed Postgres.
 - **Settings sync (Phase 11-B).** The synced document carries a `settings` block — `{ divisions, categories, dayStartHour }` — so the Settings panel config follows the user across devices. Edits to any of the three fire the same debounced PUT as item edits, and hydration adopts the server's settings into `useSettings` (via setters threaded through `useCalendarStore(settings)`). `settings` is **optional** in the document for back-compat: a pre-Phase-11-B blob has none, in which case the client keeps its local settings and pushes them up on the next PUT. **Theme stays device-local** (`hissycal-prefs-v1` still holds it) — dark on phone / light on desktop is intentional and never synced.
 - **Client sync** (`api/state.ts` + `store.ts`) — opt-in via build-time `VITE_API_URL`. When enabled: render instantly from the localStorage cache, then `GET /api/state` on mount and hydrate (`selectedDate` still reset to today); a null response keeps the empty state (no sampleData). Every change writes the localStorage cache and, once hydrated, a **debounced (~800ms) PUT**. A guard prevents PUTs before the initial GET resolves (so the empty default never clobbers server data); GET failures fall back to the cache. When `VITE_API_URL` is unset, the app is local-only and seeds from `sampleData`.
-- **The synced document is content + settings, not view-state.** Item content plus the `settings` block (above) make up the PUT payload; per-day division snapshots (`DayData.divisions`, Phase 14) ride inside `days` as ordinary content — no migration, no API change, and they participate in the 409 conflict flow like any item edit. View state (`expanded`, `selectedDate`) is stripped (`stripViewState`) and kept device-local — so collapsing a bullet or changing day on one device never syncs to (or clobbers) another. PUTs are skipped entirely when only view-state changed. On hydrate, the device's `expanded` map is re-applied onto the server's content (`collectExpanded`/`applyExpanded`); items with no local state (a fresh session/device) **default to expanded** so hydrated content is shown rather than hidden. This also matches the eventual normalized/row-sync shape (see [Collaboration & sync evolution](PLAN.md)).
+- **The synced document is content + settings, not view-state.** Item content plus the `settings` block (above) make up the PUT payload; per-day division snapshots (`DayData.divisions`, Phase 14) ride inside `days` as ordinary content — no migration, no API change, and they participate in the 409 conflict flow like any item edit. The inbox list (`inboxes`, Phase 19) is likewise synced content; `activeInboxId` is view-state (see [Inboxes](#inboxes-phase-19)). View state (`expanded`, `selectedDate`, `activeInboxId`) is stripped (`stripViewState`) and kept device-local — so collapsing a bullet, changing day, or switching inboxes on one device never syncs to (or clobbers) another. PUTs are skipped entirely when only view-state changed. On hydrate, the device's `expanded` map is re-applied onto the server's content (`collectExpanded`/`applyExpanded`); items with no local state (a fresh session/device) **default to expanded** so hydrated content is shown rather than hidden. This also matches the eventual normalized/row-sync shape (see [Collaboration & sync evolution](PLAN.md)).
 - **Item ids are globally-unique UUIDs** (`newId(prefix)` → `<prefix>-<uuid>` in `utils.ts`), used by `createItem`/`addItemToDivision`/`addHoldingItem`/import. Not `Date.now()` — UUIDs are collision-free and merge-safe, a prerequisite for any future multi-device/CRDT sync.
 - **Refresh (`store.refresh()` + `refreshing`).** Re-fetches the server document on demand: flushes any pending debounced PUT first (so newer local edits aren't clobbered by stale server data), then `GET`s and re-applies via the shared `applyServerData` (re-applies device-local expand state and **keeps the currently-viewed date**, unlike the mount hydrate which resets to today). No-op when the backend is disabled. Triggered three ways: (1) **auto on foreground** — a `visibilitychange→visible` listener re-fetches whenever the app returns to the foreground (PWA reopen, tab switch); (2) **on reconnect** — a `window 'online'` listener re-fetches and flushes unsynced edits the moment the connection returns; (3) **pull-to-refresh** — in `DayView`, native non-passive touch listeners on the scroll container detect a downward pull from the top (skipped during a dnd drag, threshold ~60px damped) and call `refresh()`. (1) and (3) exist because iOS standalone PWAs (added to home screen) have no browser chrome and thus no native pull-to-refresh or address-bar reload.
 - **Unstable-connection behavior & the unsynced indicator (`store.unsynced`).** The app is offline-first: reads fall back to the localStorage cache (swallowed GET failures) and every edit always writes the cache. Saves go through one `flushSave` used by every trigger; it advances `lastSyncedRef` (the "in sync" marker) **only on a successful ack**, so a swallowed network failure stays dirty and the next edit / reconnect / foreground refresh retries it — nothing is lost because each PUT carries the whole document. A `savingRef` serializes PUTs so concurrent triggers (timer + `online` + foreground) can't race into a phantom 409. While local content differs from what the server acked, `store.unsynced` is true and `App.tsx` shows a small amber "Unsynced" hint (a pill on desktop, a dot on the overflow menu); the conflict banner supersedes it. The **diverged alert is connection-gated by construction** — it only fires on an actual `409`, so offline you never see one; if another device wrote while you were offline, the first successful PUT after reconnecting surfaces it then.
