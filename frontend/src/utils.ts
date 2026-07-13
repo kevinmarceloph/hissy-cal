@@ -1,5 +1,5 @@
 import type React from 'react'
-import type { AppState, CalendarItem, DayData, DivisionConfig, InboxData, ItemState, ItemType, Priority } from './types'
+import type { AppState, CalendarItem, DayData, DivisionConfig, HistoryEntry, InboxData, ItemState, ItemType, Priority } from './types'
 
 const VALID_ITEM_TYPES: ItemType[] = ['task', 'note', 'block']
 
@@ -234,6 +234,14 @@ export function normalizeInboxes(
 ): InboxData[] {
   if (Array.isArray(raw.inboxes) && raw.inboxes.length > 0) return raw.inboxes
   return [{ id: 'inbox-default', name: 'Inbox', items: raw.holdingItems ?? [] }]
+}
+
+// Provenance log cap (Phase 21) — keeps the per-item `history` array, and thus the synced
+// JSON blob, bounded. Oldest entries fall off first.
+const MAX_HISTORY_ENTRIES = 20
+
+export function appendHistory(history: HistoryEntry[] | undefined, entry: HistoryEntry): HistoryEntry[] {
+  return [...(history ?? []), entry].slice(-MAX_HISTORY_ENTRIES)
 }
 
 // Validates a parsed JSON value as a DayTemplate and returns its items, or null if the

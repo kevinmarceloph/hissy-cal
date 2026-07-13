@@ -397,6 +397,19 @@ A one-click header action that collects every unfinished item from previous days
 - The header no longer shows Export day / Import day / Save / Reset (desktop toolbar or mobile overflow menu) — their store actions remain in `store.ts`, just unwired from the UI
 - **Test type:** Store unit tests (`store.test.ts` — basic sweep, recursive block split, today/future untouched, no-op guard, idempotency); `App.test.tsx` (overflow menu shows only Settings + Vacuum); browser-verified end-to-end.
 
+### UC-32: Item history / provenance (Phase 21)
+The item menu's "History…" row opens a read-only modal showing when an item was created and any day/inbox-changing moves it's had — not a full field-edit audit trail.
+
+**Acceptance criteria:**
+- A newly created item's history shows exactly one "Created" entry with a real timestamp
+- Moving an item to a different day (`rescheduleItem`), to/from an inbox (`moveItemToHolding`, or `rescheduleItem` pulling from an inbox), or dragging it directly onto a division/time slot from a different day/inbox (`moveItemToDivision`/`moveItemToSlot`) each append a "Moved: `<from>` → `<to>`" entry
+- A same-day division or time change does **not** append an entry — only a day- or inbox-**identity** change counts as "moved"
+- Running Vacuum appends a "Vacuumed from `<origin day/division>`" entry (not a generic "Moved" one) to each swept item
+- An inbox's name in a history entry reflects what it was called **at the time of the event** — renaming or deleting that inbox later doesn't change past entries
+- History is capped to the most recent 20 entries per item; older entries fall off silently
+- An item created before this phase shipped (no `history` field) shows "No history recorded for this item." rather than erroring
+- **Test type:** Utils unit test (`appendHistory` cap/append in `utils.test.ts`); store unit tests (`store.test.ts` — creation stamps, move stamps at every relocating action, same-location guard, bulk variants, cap, vacuum entries); component tests (`ItemHistoryModal.test.tsx` — empty state, each entry type rendering, close; `ItemMenu.test.tsx` "History…" row); browser-verified end-to-end (create → History shows "Created"; move to Inbox → History shows both entries).
+
 ---
 
 ## Testing Strategy
@@ -414,6 +427,7 @@ A one-click header action that collects every unfinished item from previous days
 - `ItemRow.test.tsx` — bullet multi-select mode, `> `/`< ` indent prefixes, modifier-click selection, right-aligned time, iOS autocapitalize, in-progress (doing) right/middle-click (exists)
 - `CalendarItem.test.tsx` — block accent-line bullet (left/right/middle-click, select mode), collapse hides children, priority badge, Backspace-on-empty delete, unified children path + nested blocks (exists)
 - `InboxSwitcher.test.tsx` — row rendering + item counts, click-to-switch, inline rename, delete disabled when non-empty/last-remaining, "+ New inbox" (exists)
+- `ItemHistoryModal.test.tsx` — empty state, Created/Moved/Vacuumed entry rendering, close (exists)
 - Target: verify DOM updates and event-driven state changes
 - *Coverage note:* keyboard behavior is also verified at two lower levels — the pure parsers (`stripPrefix`, `extractPriorityPrefix`, `extractTimePrefixFromInput`, `parseTimeString`) in `utils.test.ts`, and the store actions they drive (`setPriority`, `clearItemTime`, `setItemTime`, `createItem`, `deleteItem`, `indentItem`, `dedentItem`, `moveItemSibling`, merge via `editItem`+`deleteItem`) in `store.test.ts`.
 
@@ -435,6 +449,7 @@ frontend/src/
     ItemRow.test.tsx             (planned)
     CalendarItem.test.tsx        (exists)
     InboxSwitcher.test.tsx       (exists)
+    ItemHistoryModal.test.tsx    (exists)
 ```
 
 ### Setup

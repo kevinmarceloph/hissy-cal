@@ -14,6 +14,7 @@ interface Props {
   anchorRef: RefObject<HTMLElement | null>
   onClose: () => void
   onReschedule: () => void
+  onShowHistory: () => void
 }
 
 const TYPE_OPTIONS: { type: ItemType; bullet: string; label: string }[] = [
@@ -29,7 +30,7 @@ const STATE_OPTIONS: { state: ItemState; bullet: string; label: string }[] = [
   { state: 'cancelled', bullet: '✕', label: 'Cancelled' },
 ]
 
-export default function ItemMenu({ item, area, anchorRef, onClose, onReschedule }: Props) {
+export default function ItemMenu({ item, area, anchorRef, onClose, onReschedule, onShowHistory }: Props) {
   const {
     onSetItemState, onConvertType, onMoveToHolding, onReschedule: onRescheduleTo, onDeleteItem,
     onSetLinked, selectedItemIds, onToggleSelected, onMoveSelectedToHolding, onMoveSelectedToToday,
@@ -159,6 +160,13 @@ export default function ItemMenu({ item, area, anchorRef, onClose, onReschedule 
         className="w-full flex items-center px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
       >
         Re-schedule…
+      </button>
+      {/* History — read-only provenance log (Phase 21), same owned-by-parent-row pattern as Re-schedule. */}
+      <button
+        onClick={() => { onShowHistory(); onClose() }}
+        className="w-full flex items-center px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
+      >
+        History…
       </button>
       <div className="h-px bg-slate-100 mx-2" />
       {/* Delete — no confirmation. */}

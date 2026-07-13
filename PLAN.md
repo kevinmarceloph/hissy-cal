@@ -1,6 +1,6 @@
 # HissyCal — Implementation Plan
 
-> Last updated: 2026-07-08
+> Last updated: 2026-07-13
 
 ## Completed Phases
 
@@ -1055,6 +1055,68 @@ get done. Bundled with retiring the unused Export day / Import day / Save / Rese
 
 ---
 
+## Phase 21 — Item History (Provenance) *(shipped)*
+
+### Goal
+Graduate Future #28 (raised alongside Phase 20's Vacuum) into a shipped feature: a lightweight,
+read-only log on each item answering "where did this come from," surfaced via a new "History…"
+item-menu row. Explicitly **not** a full audit trail — see Decisions.
+
+### Decisions
+- **Provenance-only, not a full audit trail** — asked and confirmed with the user's original
+  framing. Only two kinds of event are logged: creation, and a move that changes an item's **day
+  or inbox identity**. Same-day division/time tweaks, priority, text edits, indent/dedent,
+  nesting, and drag-reorders are never logged — logging every field edit would need many more
+  call sites and grow the synced JSON blob unboundedly.
+- **A single generic `moved` type**, not separate `movedToInbox`/`rescheduled` types. Both
+  `from` and `to` are a `HistoryLocation` union (`{kind:'day', date, division?}` or
+  `{kind:'inbox', inboxId, inboxName}`), so one event type covers day→day, day→inbox, and
+  inbox→day moves uniformly — the `kind` values in `from`/`to` already say which. `vacuumed` stays
+  a separate type since Vacuum's "where was this swept from" was the original motivating use case
+  and deserves its own label in the log rather than reading as a generic "moved."
+- **A same-location guard, not "log every extraction."** `moveItemToSlot`/`moveItemToDivision`
+  can pull an item from *any* context (including cross-day/cross-inbox drag-drops directly onto a
+  division or time slot), so they needed instrumenting too, not just `rescheduleItem`/
+  `moveItemToHolding` — but a same-day placement tweak through the same code path must NOT log.
+  `sameLocation()`/`withMoveHistory()` (`store.ts`) compare day/inbox **identity** only (ignoring
+  division/time) and skip the append when nothing about "where it lives" actually changed.
+- **Inbox names are snapshotted at event time**, not looked up live — a `HistoryLocation` of kind
+  `'inbox'` carries `inboxName` alongside `inboxId`, so a later rename or delete of that inbox
+  doesn't retroactively rewrite what a past entry says.
+- **Capped at 20 entries per item** (`appendHistory` in `utils.ts`, oldest dropped first) —
+  bounds both the per-item array and the synced document's growth, consistent with the "no
+  unbounded growth" concern raised when this was first scoped as a Future item.
+- **`created` has no `from`/`to`** — the current location is self-evident from where the item
+  sits; recording it would be redundant with what's already on screen.
+
+### Implementation
+- `types.ts` — `HistoryLocation`, `HistoryEntry`, `CalendarItem.history?`.
+- `utils.ts` — `appendHistory()` (cap + append).
+- `store.ts` — `nowISO`/`locateItem`/`sameLocation`/`withMoveHistory` helpers; `makeNewItem`
+  stamps `created` (covers `createItem`/`createBefore`/`addItemToDivision`), `addHoldingItem`
+  stamps it inline; `moveItemToSlot`/`moveItemToDivision`/`rescheduleItem`/`moveItemToHolding` +
+  bulk `rescheduleItems`/`moveItemsToHolding` stamp `moved` via `withMoveHistory` (guarded);
+  `splitUnfinished`/`vacuumUnfinishedItems` stamp `vacuumed` (always, no guard needed — a vacuum
+  sweep is always day→inbox).
+- `components/ItemHistoryModal.tsx` — new: centered/portaled read-only modal (mirrors
+  `RescheduleModal`'s overlay, no actions), resolves division ids to names via
+  `divisionsForDate` from `ItemCallbacks`, empty state for pre-Phase-21 items with no `history`.
+- `components/ItemMenu.tsx` — new "History…" row (mirrors "Re-schedule…"'s
+  owned-by-parent-row-so-it-survives-menu-close pattern).
+- `components/ItemRow.tsx` — `historyOpen` state + render, alongside the existing
+  `rescheduleOpen`.
+
+### Verification *(done 2026-07-13)*
+1. ✅ `npm run build` + `npm run test:run` green — **431 passing** (new: `appendHistory` ×3 in
+   `utils.test.ts`; creation/move/same-location-guard/bulk/cap/vacuum coverage in `store.test.ts`;
+   `ItemHistoryModal.test.tsx` ×5; `ItemMenu.test.tsx` "History…" row test).
+2. ✅ Browser-verified (preview MCP, no console errors): created an item, opened History → showed
+   a single "Created" entry with a real timestamp; moved it to the Inbox via the item menu, opened
+   History again → a second "Moved: Mon, Jul 13 · Morning → Inbox" entry appeared alongside the
+   original "Created" one.
+
+---
+
 ## Long-term Product Milestones
 
 | Milestone | Summary |
@@ -1155,7 +1217,7 @@ Items in this section are ideas noted during development — not yet planned for
 
 27. **Merging two items that both have children.** Backspace-merge (`mergeIntoPrev`) carries the merged item's children up to the previous item by **naive concatenation** — they're appended after the previous item's existing children at the same level. This is exactly right for the common case (undoing a split, where the previous item is childless), but when *both* items already have children the flattened result may not be what the user wants. Design Qs: should the merged item's children instead **nest under** the previous item's last child, become a labelled group, interleave by `startTime`, or prompt the user to choose? How does it interact with `expanded` state and with block headers (which have no merge today)? Decide a coherent rule and replace the concatenation. *(Carved out when the split/merge child-handling shipped — 2026-06-10.)*
 
-28. **Per-item history / provenance.** A lightweight, append-only log on each item answering "where did this come from" — e.g. an item vacuumed on 2026-07-08 should be able to show it was originally on 2026-07-05 in the Morning band. Raised alongside Phase 20's Vacuum action as the concrete motivating use case. Feasibility sketch (analysis only, not scoped for implementation): add `history?: HistoryEntry[]` to `CalendarItem` (`{ type: 'created' | 'movedToInbox' | 'vacuumed' | 'rescheduled' | 'stateChanged', at, from?, to? }`); the real cost isn't the field but the write sites — a *provenance-only* log (creation + cross-day/cross-inbox moves, not every text/priority edit) can piggyback on the small number of chokepoints this codebase already funnels moves through (`extractFromAnywhere`/`updateAnywhere`/`replaceInbox`, `vacuumUnfinishedItems`) rather than instrumenting every mutation individually. A *full* audit trail (every field edit) would need many more call sites and grow the synced JSON blob unboundedly without a pruning/cap strategy — not recommended without one. Rough estimate: about half a day including a minimal "i" affordance in the item menu or a hover tooltip to surface it, well short of a full history-log UI.
+28. **Per-item history / provenance.** ~~A lightweight, append-only log on each item answering "where did this come from"...~~ *Resolved — Phase 21 ships `CalendarItem.history`, a capped provenance log (creation + day/inbox-changing moves + Vacuum) surfaced via the item menu's "History…" row and `ItemHistoryModal`.*
 
 ---
 

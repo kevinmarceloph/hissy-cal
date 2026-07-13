@@ -3,6 +3,26 @@ export type ItemState = 'todo' | 'doing' | 'done' | 'cancelled'
 export type Priority = 0 | 1 | 2 | 3
 export type Division = string   // division id; user-configurable, matches DivisionConfig.id
 
+// Where an item lived at a point in time — day-and-division, or a named inbox (snapshotted
+// by name at the time of the event, so a later rename/delete doesn't retroactively change
+// past entries). See `HistoryEntry`.
+export type HistoryLocation =
+  | { kind: 'day'; date: string; division?: string }
+  | { kind: 'inbox'; inboxId: string; inboxName: string }
+
+// One provenance entry (Phase 21): created, or moved across a day/inbox boundary. This is
+// intentionally NOT a full audit trail — same-day division/time tweaks, priority, text
+// edits, etc. are not logged, only creation and day-or-inbox-identity-changing moves
+// (including the Vacuum sweep, logged as its own `vacuumed` type since "where was this
+// vacuumed from" was the motivating use case). Capped to the most recent entries
+// (`appendHistory` in utils.ts) so the synced JSON blob doesn't grow unboundedly.
+export interface HistoryEntry {
+  type: 'created' | 'moved' | 'vacuumed'
+  at: string              // ISO timestamp
+  from?: HistoryLocation  // absent for 'created'
+  to?: HistoryLocation    // absent for 'created' (current location is self-evident)
+}
+
 export interface CalendarItem {
   id: string
   type: ItemType
@@ -19,6 +39,7 @@ export interface CalendarItem {
   expanded: boolean
   division?: Division          // visual band placement; coexists with startTime
   linked?: boolean             // linked to the previous visual sibling ("elder"); locked (greyed) until that elder is done/cancelled
+  history?: HistoryEntry[]     // provenance log (Phase 21) — see HistoryEntry
 }
 
 // A day division band: a named, colored time window of the day.

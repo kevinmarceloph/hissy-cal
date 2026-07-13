@@ -8,6 +8,7 @@ import TimeField from './TimeField'
 import ItemMenu from './ItemMenu'
 import RowQuickActions from './RowQuickActions'
 import RescheduleModal from './RescheduleModal'
+import ItemHistoryModal from './ItemHistoryModal'
 import CategoryText from './CategoryText'
 
 const priorityLabel: Record<number, string> = { 0: '', 1: '!', 2: '!!', 3: '!!!' }
@@ -74,6 +75,7 @@ export default function ItemRow({
   const toggleCancelled = () => onSetItemState(item.id, isCancelled ? 'todo' : 'cancelled')
   const [menuOpen, setMenuOpen] = useState(false)
   const [rescheduleOpen, setRescheduleOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const menuAnchorRef = useRef<HTMLDivElement>(null)
 
   // Rendered inside the time gutter when shown, or standalone in gutter-less rows
@@ -91,7 +93,7 @@ export default function ItemRow({
           <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
         </svg>
       </button>
-      {menuOpen && <ItemMenu item={item} area={area} anchorRef={menuAnchorRef} onClose={() => setMenuOpen(false)} onReschedule={() => setRescheduleOpen(true)} />}
+      {menuOpen && <ItemMenu item={item} area={area} anchorRef={menuAnchorRef} onClose={() => setMenuOpen(false)} onReschedule={() => setRescheduleOpen(true)} onShowHistory={() => setHistoryOpen(true)} />}
     </div>
   )
 
@@ -168,6 +170,7 @@ export default function ItemRow({
       {!showTimeGutter && menuButton}
 
       {rescheduleOpen && <RescheduleModal item={item} onClose={() => setRescheduleOpen(false)} />}
+      {historyOpen && <ItemHistoryModal item={item} onClose={() => setHistoryOpen(false)} />}
 
       {/* Content column — indented by depth */}
       <div

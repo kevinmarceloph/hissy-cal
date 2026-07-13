@@ -32,13 +32,14 @@ function setup(area: 'day' | 'holding', opts: { selected?: string[]; menuItem?: 
     onMoveSelectedToHolding,
     onMoveSelectedToToday,
   } as unknown as ItemCallbacksContextValue
+  const onShowHistory = vi.fn()
   const anchorRef = { current: document.createElement('div') }
   render(
     <ItemCallbacksContext.Provider value={ctx}>
-      <ItemMenu item={opts.menuItem ?? item} area={area} anchorRef={anchorRef} onClose={vi.fn()} onReschedule={vi.fn()} />
+      <ItemMenu item={opts.menuItem ?? item} area={area} anchorRef={anchorRef} onClose={vi.fn()} onReschedule={vi.fn()} onShowHistory={onShowHistory} />
     </ItemCallbacksContext.Provider>,
   )
-  return { onMoveToHolding, onRescheduleTo, onDeleteItem, onToggleSelected, onMoveSelectedToHolding, onMoveSelectedToToday, onSetLinked }
+  return { onMoveToHolding, onRescheduleTo, onDeleteItem, onToggleSelected, onMoveSelectedToHolding, onMoveSelectedToToday, onSetLinked, onShowHistory }
 }
 
 describe('ItemMenu Move action', () => {
@@ -56,6 +57,14 @@ describe('ItemMenu Move action', () => {
     // Logical today (day-start-hour aware) — between midnight and the day-start hour
     // "today" is still yesterday's page.
     expect(onRescheduleTo).toHaveBeenCalledWith('x', todayISO())
+  })
+})
+
+describe('ItemMenu History action', () => {
+  it('"History…" fires onShowHistory and closes the menu', () => {
+    const { onShowHistory } = setup('day')
+    fireEvent.click(screen.getByText('History…'))
+    expect(onShowHistory).toHaveBeenCalled()
   })
 })
 

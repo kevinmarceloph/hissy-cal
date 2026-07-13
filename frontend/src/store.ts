@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import type { AppState, CalendarItem, Division, DivisionConfig, DayData, InboxData, ItemType, ItemState, DayTemplate } from './types'
-import { cloneItemsWithNewIds, effectiveDivisions, newId, stripViewState, collectExpanded, applyExpanded, normalizeInboxes, todayISO, chainIds, prevSiblingId, resolveSiblings, isTerminalState } from './utils'
+import type { AppState, CalendarItem, Division, DivisionConfig, DayData, HistoryEntry, HistoryLocation, InboxData, ItemType, ItemState, DayTemplate } from './types'
+import { cloneItemsWithNewIds, effectiveDivisions, newId, stripViewState, collectExpanded, applyExpanded, normalizeInboxes, appendHistory, todayISO, chainIds, prevSiblingId, resolveSiblings, isTerminalState, findItemById } from './utils'
 import { sampleData } from './sampleData'
 import type { useSettings } from './hooks/useSettings'
 import { isBackendEnabled, fetchState, saveState, SaveConflictError, type SyncDocument } from './api/state'
@@ -35,7 +35,11 @@ function loadDemo(): AppState {
 const TODAY = todayISO()
 
 function makeNewItem(id: string, overrides: Partial<CalendarItem> = {}): CalendarItem {
-  return { id, type: 'task', text: '', children: [], state: 'todo', priority: 0, expanded: false, ...overrides }
+  return {
+    id, type: 'task', text: '', children: [], state: 'todo', priority: 0, expanded: false,
+    history: [{ type: 'created', at: nowISO() }],
+    ...overrides,
+  }
 }
 
 function reorderById(items: CalendarItem[], activeId: string, overId: string): CalendarItem[] {
@@ -204,6 +208,43 @@ function extractFromAnywhere(
     }
   }
   return [state, null]
+}
+
+// ── Provenance (Phase 21) ────────────────────────────────────────────────────
+
+function nowISO(): string {
+  return new Date().toISOString()
+}
+
+// Where `itemId` currently lives — a day (with its division) or an inbox (name snapshotted
+// so a later rename doesn't retroactively rewrite past history entries). Called BEFORE a
+// mutation extracts the item, since extraction removes it from the tree that would
+// otherwise answer this question. Undefined only if the item can't be found anywhere.
+function locateItem(state: AppState, itemId: string): HistoryLocation | undefined {
+  for (const ib of state.inboxes) {
+    if (findItemById(ib.items, itemId)) return { kind: 'inbox', inboxId: ib.id, inboxName: ib.name }
+  }
+  for (const [date, dayData] of Object.entries(state.days)) {
+    const item = findItemById(dayData.items, itemId)
+    if (item) return { kind: 'day', date, division: item.division }
+  }
+  return undefined
+}
+
+// Whether two locations are the same day or the same inbox — division/time differences
+// within the same day don't count as "moved" (provenance tracks day/inbox identity
+// changes, not every placement tweak).
+function sameLocation(a: HistoryLocation | undefined, b: HistoryLocation): boolean {
+  if (!a || a.kind !== b.kind) return false
+  return a.kind === 'day' && b.kind === 'day' ? a.date === b.date : (a as { inboxId: string }).inboxId === (b as { inboxId: string }).inboxId
+}
+
+// Appends a 'moved' history entry to `item` — but only when `from` and `to` refer to a
+// different day or a different inbox; a same-day division/time change is not "moved".
+function withMoveHistory<T extends CalendarItem>(item: T, from: HistoryLocation | undefined, to: HistoryLocation): T {
+  if (sameLocation(from, to)) return item
+  const entry: HistoryEntry = { type: 'moved', at: nowISO(), from, to }
+  return { ...item, history: appendHistory(item.history, entry) }
 }
 
 // Insert `toInsert` immediately after the item with `anchorId`, wherever it lives in the
@@ -512,10 +553,12 @@ export function useCalendarStore(settings: Settings) {
       const alreadyThere = existing?.find(i => i.id === itemId)
       if (alreadyThere?.startTime === startTime) return s
 
+      const from = locateItem(s, itemId)
       const [s2, extracted] = extractFromAnywhere(s, itemId)
       if (!extracted) return s
 
-      const updated: CalendarItem = { ...extracted, startTime, division: undefined, linked: undefined }
+      const to: HistoryLocation = { kind: 'day', date: s2.selectedDate }
+      const updated = withMoveHistory({ ...extracted, startTime, division: undefined, linked: undefined }, from, to)
       const dayData = s2.days[s2.selectedDate] ?? { items: [] }
       return {
         ...s2,
@@ -526,9 +569,11 @@ export function useCalendarStore(settings: Settings) {
 
   const moveItemToDivision = useCallback((itemId: string, division: Division) => {
     setState(s => {
+      const from = locateItem(s, itemId)
       const [s2, extracted] = extractFromAnywhere(s, itemId)
       if (!extracted) return s
-      const updated: CalendarItem = { ...extracted, division, linked: undefined }
+      const to: HistoryLocation = { kind: 'day', date: s2.selectedDate, division }
+      const updated = withMoveHistory({ ...extracted, division, linked: undefined }, from, to)
       const dayData = s2.days[s2.selectedDate] ?? { items: [] }
       return {
         ...s2,
@@ -542,9 +587,11 @@ export function useCalendarStore(settings: Settings) {
   // preserved — division is display-only and coexists with it (same as moveItemToDivision).
   const rescheduleItem = useCallback((itemId: string, date: string, division?: Division) => {
     setState(s => {
+      const from = locateItem(s, itemId)
       const [s2, extracted] = extractFromAnywhere(s, itemId)
       if (!extracted) return s
-      const updated: CalendarItem = { ...extracted, division, linked: undefined }
+      const to: HistoryLocation = { kind: 'day', date, division }
+      const updated = withMoveHistory({ ...extracted, division, linked: undefined }, from, to)
       const dayData = s2.days[date] ?? { items: [] }
       return {
         ...s2,
@@ -557,10 +604,12 @@ export function useCalendarStore(settings: Settings) {
   // where the source item lives (day, or another inbox).
   const moveItemToHolding = useCallback((itemId: string) => {
     setState(s => {
+      const from = locateItem(s, itemId)
       const [s2, extracted] = extractFromAnywhere(s, itemId)
       if (!extracted) return s
-      const updated = { ...extracted, startTime: undefined, division: undefined, linked: undefined }
       const ib = activeInbox(s2)
+      const to: HistoryLocation = { kind: 'inbox', inboxId: ib.id, inboxName: ib.name }
+      const updated = withMoveHistory({ ...extracted, startTime: undefined, division: undefined, linked: undefined }, from, to)
       return replaceInbox(s2, ib.id, [...ib.items, updated])
     })
   }, [])
@@ -574,10 +623,13 @@ export function useCalendarStore(settings: Settings) {
       let next = s
       const moved: CalendarItem[] = []
       for (const id of itemIds) {
+        const from = locateItem(next, id)
         const [s2, extracted] = extractFromAnywhere(next, id)
         if (!extracted) continue
         next = s2
-        moved.push({ ...extracted, startTime: undefined, division: undefined, linked: kept.has(id) ? extracted.linked : undefined })
+        const ib = activeInbox(next)
+        const to: HistoryLocation = { kind: 'inbox', inboxId: ib.id, inboxName: ib.name }
+        moved.push(withMoveHistory({ ...extracted, startTime: undefined, division: undefined, linked: kept.has(id) ? extracted.linked : undefined }, from, to))
       }
       if (moved.length === 0) return s
       const ib = activeInbox(next)
@@ -590,11 +642,13 @@ export function useCalendarStore(settings: Settings) {
       const kept = chainKeptIds(s, divisionsRef.current, itemIds)  // R3: links survive when the elder moves too
       let next = s
       const moved: CalendarItem[] = []
+      const to: HistoryLocation = { kind: 'day', date, division }
       for (const id of itemIds) {
+        const from = locateItem(next, id)
         const [s2, extracted] = extractFromAnywhere(next, id)
         if (!extracted) continue
         next = s2
-        moved.push({ ...extracted, division, linked: kept.has(id) ? extracted.linked : undefined })
+        moved.push(withMoveHistory({ ...extracted, division, linked: kept.has(id) ? extracted.linked : undefined }, from, to))
       }
       if (moved.length === 0) return s
       const dayData = next.days[date] ?? { items: [] }
@@ -1059,6 +1113,7 @@ export function useCalendarStore(settings: Settings) {
       state: 'todo',
       priority: 0,
       expanded: false,
+      history: [{ type: 'created', at: nowISO() }],
     }
     setState(s => {
       const ib = activeInbox(s)
@@ -1273,15 +1328,17 @@ export function useCalendarStore(settings: Settings) {
   // Recurse into one day's item tree: an unfinished (todo/doing) item is pulled out whole
   // (its subtree untouched); a finished (done/cancelled) item stays but is recursed into,
   // so a finished block can shed individual unfinished children while keeping finished ones.
-  function splitUnfinished(items: CalendarItem[]): { kept: CalendarItem[]; vacuumed: CalendarItem[] } {
+  // `date`/`to` stamp a 'vacuumed' provenance entry on each extracted top-level item.
+  function splitUnfinished(items: CalendarItem[], date: string, to: HistoryLocation): { kept: CalendarItem[]; vacuumed: CalendarItem[] } {
     const kept: CalendarItem[] = []
     const vacuumed: CalendarItem[] = []
     for (const item of items) {
       if (!isTerminalState(item.state)) {
-        vacuumed.push({ ...item, startTime: undefined, division: undefined, linked: undefined })
+        const entry: HistoryEntry = { type: 'vacuumed', at: nowISO(), from: { kind: 'day', date, division: item.division }, to }
+        vacuumed.push({ ...item, startTime: undefined, division: undefined, linked: undefined, history: appendHistory(item.history, entry) })
         continue
       }
-      const { kept: keptChildren, vacuumed: vacuumedChildren } = splitUnfinished(item.children)
+      const { kept: keptChildren, vacuumed: vacuumedChildren } = splitUnfinished(item.children, date, to)
       kept.push(keptChildren === item.children ? item : { ...item, children: keptChildren })
       vacuumed.push(...vacuumedChildren)
     }
@@ -1296,16 +1353,18 @@ export function useCalendarStore(settings: Settings) {
     setState(s => {
       const today = todayISO()
       const pastDates = Object.keys(s.days).filter(d => d < today).sort()
+      const id = newId('inbox')
+      const name = `Vacuumed ${today}`
+      const to: HistoryLocation = { kind: 'inbox', inboxId: id, inboxName: name }
       const vacuumedItems: CalendarItem[] = []
       const days = { ...s.days }
       for (const date of pastDates) {
-        const { kept, vacuumed } = splitUnfinished(days[date].items)
+        const { kept, vacuumed } = splitUnfinished(days[date].items, date, to)
         if (vacuumed.length > 0) days[date] = { ...days[date], items: kept }
         vacuumedItems.push(...vacuumed)
       }
       if (vacuumedItems.length === 0) return s
-      const id = newId('inbox')
-      const inboxes = [...s.inboxes, { id, name: `Vacuumed ${today}`, items: vacuumedItems }]
+      const inboxes = [...s.inboxes, { id, name, items: vacuumedItems }]
       return { ...s, days, inboxes, activeInboxId: id }
     })
   }, [])

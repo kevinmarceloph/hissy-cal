@@ -34,6 +34,7 @@ import {
   collectExpanded,
   applyExpanded,
   normalizeInboxes,
+  appendHistory,
   DEFAULT_DIVISIONS,
   effectiveDivisions,
   formatDivisionMinutes,
@@ -550,6 +551,29 @@ describe('normalizeInboxes', () => {
     const a = normalizeInboxes({ holdingItems: [] })
     const b = normalizeInboxes({ holdingItems: [] })
     expect(a[0].id).toBe(b[0].id)
+  })
+})
+
+// ── appendHistory (Phase 21 provenance cap) ─────────────────────────────────────
+
+describe('appendHistory', () => {
+  const entry = (n: number) => ({ type: 'created' as const, at: String(n) })
+
+  it('appends to an empty/absent history', () => {
+    expect(appendHistory(undefined, entry(1))).toEqual([entry(1)])
+    expect(appendHistory([], entry(1))).toEqual([entry(1)])
+  })
+
+  it('appends after existing entries, oldest first', () => {
+    expect(appendHistory([entry(1)], entry(2))).toEqual([entry(1), entry(2)])
+  })
+
+  it('caps to the most recent 20 entries, dropping the oldest', () => {
+    const full = Array.from({ length: 20 }, (_, i) => entry(i))
+    const next = appendHistory(full, entry(20))
+    expect(next).toHaveLength(20)
+    expect(next[0]).toEqual(entry(1))
+    expect(next.at(-1)).toEqual(entry(20))
   })
 })
 

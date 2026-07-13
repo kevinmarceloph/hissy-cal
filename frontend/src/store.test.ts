@@ -1973,3 +1973,160 @@ describe('vacuumUnfinishedItems', () => {
     expect(result.current.state.inboxes.length).toBe(inboxCountAfterFirst)
   })
 })
+
+// ── Item history / provenance (Phase 21) ────────────────────────────────────────
+
+function historyOf(items: CalendarItem[], id: string): CalendarItem['history'] {
+  for (const item of items) {
+    if (item.id === id) return item.history
+    const found = historyOf(item.children, id)
+    if (found) return found
+  }
+  return undefined
+}
+
+describe('item history — creation', () => {
+  it('createItem stamps a single "created" entry', () => {
+    seedLocalStorage(initialState({ days: { [TODAY]: { items: [makeItem('a')] } } }))
+    const { result } = renderStore()
+    let newId = ''
+    act(() => { newId = result.current.createItem('a', null) })
+    const history = historyOf(result.current.state.days[TODAY].items, newId)
+    expect(history).toHaveLength(1)
+    expect(history![0].type).toBe('created')
+  })
+
+  it('createBefore stamps a "created" entry', () => {
+    seedLocalStorage(initialState({ days: { [TODAY]: { items: [makeItem('a')] } } }))
+    const { result } = renderStore()
+    let newId = ''
+    act(() => { newId = result.current.createBefore('a', null) })
+    const history = historyOf(result.current.state.days[TODAY].items, newId)
+    expect(history?.map(h => h.type)).toEqual(['created'])
+  })
+
+  it('addItemToDivision stamps a "created" entry', () => {
+    seedLocalStorage(initialState({}))
+    const { result } = renderStore()
+    let newId = ''
+    act(() => { newId = result.current.addItemToDivision('morning') })
+    const history = historyOf(result.current.state.days[TODAY].items, newId)
+    expect(history?.map(h => h.type)).toEqual(['created'])
+  })
+
+  it('addHoldingItem stamps a "created" entry', () => {
+    seedLocalStorage(initialState({}))
+    const { result } = renderStore()
+    act(() => result.current.addHoldingItem('new inbox item'))
+    const history = result.current.state.inboxes[0].items[0].history
+    expect(history?.map(h => h.type)).toEqual(['created'])
+  })
+})
+
+describe('item history — moves', () => {
+  it('moveItemToHolding logs a "moved" entry from the day to the active inbox', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { division: 'morning' })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.moveItemToHolding('a'))
+    const history = result.current.state.inboxes[0].items[0].history!
+    expect(history.at(-1)!.type).toBe('moved')
+    expect(history.at(-1)!.from).toEqual({ kind: 'day', date: TODAY, division: 'morning' })
+    expect(history.at(-1)!.to).toEqual({ kind: 'inbox', inboxId: 'inbox-default', inboxName: 'Inbox' })
+  })
+
+  it('rescheduleItem to a different day logs "moved"', () => {
+    const future = daysBefore(-5)
+    seedLocalStorage(initialState({ days: { [TODAY]: { items: [makeItem('a')] } } }))
+    const { result } = renderStore()
+    act(() => result.current.rescheduleItem('a', future, 'evening'))
+    const history = historyOf(result.current.state.days[future].items, 'a')!
+    expect(history.at(-1)!.type).toBe('moved')
+    expect(history.at(-1)!.from).toEqual({ kind: 'day', date: TODAY, division: undefined })
+    expect(history.at(-1)!.to).toEqual({ kind: 'day', date: future, division: 'evening' })
+  })
+
+  it('rescheduleItem from an inbox to a day logs "moved"', () => {
+    seedLocalStorage(initialState({ holdingItems: [makeItem('h')] }))
+    const { result } = renderStore()
+    act(() => result.current.rescheduleItem('h', TODAY, 'morning'))
+    const history = historyOf(result.current.state.days[TODAY].items, 'h')!
+    expect(history.at(-1)!.from).toEqual({ kind: 'inbox', inboxId: 'inbox-default', inboxName: 'Inbox' })
+    expect(history.at(-1)!.to).toEqual({ kind: 'day', date: TODAY, division: 'morning' })
+  })
+
+  it('a same-day division change (moveItemToDivision) does NOT log a "moved" entry', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { division: 'morning' })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.moveItemToDivision('a', 'evening'))
+    const history = historyOf(result.current.state.days[TODAY].items, 'a')
+    expect(history ?? []).toHaveLength(0)
+  })
+
+  it('a same-day moveItemToSlot does NOT log, but pulling from a different day does', () => {
+    const past = daysBefore(1)
+    seedLocalStorage(initialState({
+      days: {
+        [TODAY]: { items: [makeItem('same-day', { startTime: '08:00' })] },
+        [past]: { items: [makeItem('other-day')] },
+      },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.moveItemToSlot('same-day', '09:00'))
+    expect(historyOf(result.current.state.days[TODAY].items, 'same-day') ?? []).toHaveLength(0)
+
+    act(() => result.current.moveItemToSlot('other-day', '10:00'))
+    const moved = historyOf(result.current.state.days[TODAY].items, 'other-day')!
+    expect(moved.at(-1)!.type).toBe('moved')
+    expect(moved.at(-1)!.from).toEqual({ kind: 'day', date: past, division: undefined })
+  })
+
+  it('bulk moveItemsToHolding / rescheduleItems log a "moved" entry per item', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a'), makeItem('b')] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.moveItemsToHolding(['a', 'b']))
+    const ib = result.current.state.inboxes[0]
+    expect(ib.items.map(i => i.history?.at(-1)?.type)).toEqual(['moved', 'moved'])
+
+    const future = daysBefore(-3)
+    act(() => result.current.rescheduleItems(['a', 'b'], future))
+    const rescheduled = historyOf(result.current.state.days[future].items, 'a')!
+    expect(rescheduled.at(-1)!.type).toBe('moved')
+    expect(rescheduled.at(-1)!.to).toEqual({ kind: 'day', date: future, division: undefined })
+  })
+
+  it('history is capped to the most recent 20 entries', () => {
+    seedLocalStorage(initialState({ days: { [TODAY]: { items: [makeItem('a')] } } }))
+    const { result } = renderStore()
+    const dayA = TODAY
+    const dayB = daysBefore(-1)
+    let lastTarget = dayA
+    for (let i = 0; i < 25; i++) {
+      lastTarget = i % 2 === 0 ? dayB : dayA
+      act(() => result.current.rescheduleItem('a', lastTarget))
+    }
+    const history = historyOf(result.current.state.days[lastTarget].items, 'a')!
+    expect(history.length).toBeLessThanOrEqual(20)
+  })
+})
+
+describe('item history — vacuum', () => {
+  it('vacuumUnfinishedItems logs a "vacuumed" entry with the original day/division and the new inbox', () => {
+    const y1 = daysBefore(1)
+    seedLocalStorage(initialState({
+      days: { [y1]: { items: [makeItem('old-todo', { division: 'morning' })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.vacuumUnfinishedItems())
+    const vacuumInbox = result.current.state.inboxes.find(ib => ib.name === `Vacuumed ${TODAY}`)!
+    const entry = vacuumInbox.items[0].history!.at(-1)!
+    expect(entry.type).toBe('vacuumed')
+    expect(entry.from).toEqual({ kind: 'day', date: y1, division: 'morning' })
+    expect(entry.to).toEqual({ kind: 'inbox', inboxId: vacuumInbox.id, inboxName: vacuumInbox.name })
+  })
+})
