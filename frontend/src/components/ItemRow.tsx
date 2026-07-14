@@ -138,6 +138,30 @@ export default function ItemRow({
     </div>
   )
 
+  // Multi-select circle — pinned to the row's right edge. Always visible while a
+  // selection is active (or this row is selected); otherwise revealed on hover so a
+  // fresh selection can be started here. Replaces the old left-bullet repurposing.
+  const selectCircle = (
+    <button
+      onPointerDown={e => e.stopPropagation()}
+      onClick={e => { e.stopPropagation(); onToggleSelected(item.id) }}
+      className={`flex-shrink-0 flex items-center justify-center transition-opacity ${selectMode || isSelected ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100'}`}
+      style={{
+        width: 16, height: 16, marginLeft: 4,
+        borderRadius: '50%',
+        border: `1.5px solid ${isSelected ? '#6366f1' : '#cbd5e1'}`,
+        backgroundColor: isSelected ? '#6366f1' : 'transparent',
+      }}
+      title={isSelected ? 'Unselect' : 'Select'}
+    >
+      {isSelected && (
+        <svg width="9" height="7" viewBox="0 0 8 6" fill="none">
+          <path d="M1 3L3 5L7 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+    </button>
+  )
+
   return (
     <div
       className="group/row relative flex items-center min-w-0 py-1.5"
@@ -230,31 +254,31 @@ export default function ItemRow({
             <div className="flex-shrink-0" style={{ width: BULLET_SIZE }} />
           ) : item.type === 'note' ? (
             <span
-              onClick={e => { e.stopPropagation(); if (selectMode) onToggleSelected(item.id); else onToggleDone(item.id) }}
-              onContextMenu={e => { if (selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
-              onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleCancelled() }}
+              onClick={e => { e.stopPropagation(); onToggleDone(item.id) }}
+              onContextMenu={e => { e.preventDefault(); e.stopPropagation(); toggleDoing() }}
+              onAuxClick={e => { if (e.button !== 1) return; e.preventDefault(); e.stopPropagation(); toggleCancelled() }}
               className="select-none cursor-pointer transition-opacity hover:opacity-60"
-              style={{ fontSize: 15, lineHeight: 1, width: BULLET_SIZE, textAlign: 'center', display: 'block', opacity: (isDone || isCancelled) ? 0.4 : 1, color: isSelected ? '#6366f1' : '#94a3b8' }}
-              title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : isCancelled ? 'Cancelled — middle-click to clear' : 'Toggle done (right-click: in progress, middle-click: cancelled)'}
+              style={{ fontSize: 15, lineHeight: 1, width: BULLET_SIZE, textAlign: 'center', display: 'block', opacity: (isDone || isCancelled) ? 0.4 : 1, color: '#94a3b8' }}
+              title={isDoing ? 'In progress — right-click to clear' : isCancelled ? 'Cancelled — middle-click to clear' : 'Toggle done (right-click: in progress, middle-click: cancelled)'}
             >{isCancelled ? '✕' : isDoing && !isDone ? '•' : '–'}</span>
           ) : (
             <button
-              onClick={e => { e.stopPropagation(); if (selectMode) onToggleSelected(item.id); else onToggleDone(item.id) }}
-              onContextMenu={e => { if (selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
-              onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleCancelled() }}
+              onClick={e => { e.stopPropagation(); onToggleDone(item.id) }}
+              onContextMenu={e => { e.preventDefault(); e.stopPropagation(); toggleDoing() }}
+              onAuxClick={e => { if (e.button !== 1) return; e.preventDefault(); e.stopPropagation(); toggleCancelled() }}
               className="transition-all hover:scale-110 flex items-center justify-center"
               style={{
                 width: BULLET_SIZE,
                 height: BULLET_SIZE,
                 borderRadius: 3,
-                backgroundColor: isSelected ? '#6366f1' : isDone ? lineColor : 'transparent',
-                border: `1.5px solid ${isSelected ? '#6366f1' : (isDone || isDoing) ? lineColor : '#94a3b8'}`,
-                opacity: (isDone || isCancelled) && !isSelected ? 0.7 : 1,
+                backgroundColor: isDone ? lineColor : 'transparent',
+                border: `1.5px solid ${(isDone || isDoing) ? lineColor : '#94a3b8'}`,
+                opacity: (isDone || isCancelled) ? 0.7 : 1,
                 flexShrink: 0,
               }}
-              title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : isCancelled ? 'Cancelled — middle-click to clear' : 'Toggle done (right-click: in progress, middle-click: cancelled)'}
+              title={isDoing ? 'In progress — right-click to clear' : isCancelled ? 'Cancelled — middle-click to clear' : 'Toggle done (right-click: in progress, middle-click: cancelled)'}
             >
-              {(isDone || isSelected) ? (
+              {isDone ? (
                 <svg width="10" height="7.5" viewBox="0 0 8 6" fill="none">
                   <path d="M1 3L3 5L7 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>
@@ -311,6 +335,7 @@ export default function ItemRow({
         {/* Quick actions + time — pinned to the right edge of the row */}
         <RowQuickActions item={item} area={area} onReschedule={() => setRescheduleOpen(true)} />
         {showTimeGutter && timeCluster}
+        {selectCircle}
       </div>
     </div>
   )

@@ -104,18 +104,18 @@ Cmd+Enter or click bullet marks item done. Click again resets to todo.
 A third completion state, `doing`, sits between `todo` and `done`. It is set three ways: right-click the checkbox, the item-menu state picker (Todo / Doing / Done / Cancelled), or the inline `[.] ` prefix.
 
 **Acceptance criteria:**
-- Right-click on a task checkbox (a note's dash, or a block's accent line) toggles `doing` ⇄ `todo` (does not call `toggleDone`); a selection being active suppresses it (the bullet toggles selection instead)
+- Right-click on a task checkbox (a note's dash, or a block's accent line) toggles `doing` ⇄ `todo` (does not call `toggleDone`); it behaves the same in or out of select mode (selection lives on the right-edge circle, so the bullet is never repurposed)
 - A `doing` task's checkbox shows a small filled dot and an accent-colored border; a `doing` note renders its dash as `•`; a `doing` block shows a dot on its accent line at the header. The text is **not** struck through or dimmed (it is not done)
 - The item menu shows a Todo / Doing / Done / Cancelled state picker (replacing the old Complete/Uncomplete row); the current state is highlighted; choosing one calls `setItemState(id, state)` directly — for all item types incl. blocks
 - Typing `[.] ` at the start of an item's text converts it to a task and marks it `doing` (`stripPrefix` → `markDoing`), mirroring `[x] ` (done) and `[ ] ` (todo)
 - `setItemState(id, state)` sets any state directly, on day, holding, and nested items
-- **Test type:** Store unit test for `setItemState`; `utils.test.ts` for the `[.] ` prefix; `ItemRow.test.tsx` / `CalendarItem.test.tsx` for right-click toggling and selection suppression
+- **Test type:** Store unit test for `setItemState`; `utils.test.ts` for the `[.] ` prefix; `ItemRow.test.tsx` / `CalendarItem.test.tsx` for right-click toggling (unaffected by select mode)
 
 ### UC-10b-2: Cancelled state
 A fourth completion state, `cancelled`, marks an item that won't be done. It is set two ways: middle-click the checkbox, or the item-menu state picker (the Cancelled segment, shown after Done).
 
 **Acceptance criteria:**
-- Middle-click (`auxclick`, `button === 1`) on a task checkbox (a note's dash, or a block's accent line) toggles `cancelled` ⇄ `todo` (does not call `toggleDone`); a selection being active suppresses it (the bullet toggles selection instead)
+- Middle-click (`auxclick`, `button === 1`) on a task checkbox (a note's dash, or a block's accent line) toggles `cancelled` ⇄ `todo` (does not call `toggleDone`); it behaves the same in or out of select mode (selection lives on the right-edge circle, so the bullet is never repurposed)
 - A `cancelled` task's checkbox shows an **✕ (cross)**; a `cancelled` note renders its dash as `✕`; a `cancelled` block shows an ✕ on its accent line at the header. The text **is** struck through and dimmed (like done), and the time label dims; the box is never filled
 - The item-menu state picker shows a Cancelled segment (✕) **after Done**; choosing it calls `setItemState(id, 'cancelled')` — for all item types incl. blocks
 - A `cancelled` timed item is not treated as the "current" item, and its duration line dims (like done)
@@ -125,8 +125,8 @@ A fourth completion state, `cancelled`, marks an item that won't be done. It is 
 Blocks share most task/note behaviors. The block's **vertical accent line is its bullet**.
 
 **Acceptance criteria:**
-- **Accent-line bullet:** left-click toggles done, right-click toggles `doing`, middle-click toggles `cancelled`, and in select mode it toggles selection. A selected block's line turns indigo and the block gets a ringed outline.
-- **Multi-select:** blocks can be selected (accent line + the menu "Select multiple", which is no longer hidden for blocks); Shift-click ranges include blocks.
+- **Accent-line bullet:** left-click toggles done, right-click toggles `doing`, middle-click toggles `cancelled`. It never toggles selection — selection is owned by the header row's right-edge select circle. A selected block gets a ringed outline.
+- **Multi-select:** blocks can be selected via the right-edge select circle (or the menu "Select multiple", which is no longer hidden for blocks); Shift-click ranges include blocks.
 - **Priority:** `! `/`!! `/`!!! `/`0! ` prefix in the block header sets priority (`onSetPriority`) and renders a badge, matching tasks.
 - **Collapse/expand:** the header icon slot shows a chevron (children present) / add-child (no children) toggle; children render only when `expanded`. `convertItemType(id, 'block')` forces `expanded: true` so a converted task's children stay visible.
 - **Backspace on an empty block** deletes it (focus moves to the previous item); **committing an empty time field** clears the block's time (`onClear` → `clearItemTime`).
@@ -229,11 +229,11 @@ The item menu's bottom row (red, below a divider) deletes the item immediately, 
 - **Test type:** Component — `ItemMenu.test.tsx` asserts clicking "Delete" calls `onDeleteItem` with the item id; the underlying `deleteItem` action (including child removal) is covered in `store.test`.
 
 ### UC-21: Multi-select & bulk move (Phase 10)
-Select several items (menu "Select multiple" + bullet toggles, or Shift/Ctrl-click while editing) and move them all to the Inbox or to Today from any selected item's menu.
+Select several items (menu "Select multiple" + the right-edge select circles, or Shift/Ctrl-click while editing) and move them all to the Inbox or to Today from any selected item's menu.
 
 **Acceptance criteria:**
-- "Select multiple" in the item menu selects that item; the row is hidden only for already-selected items (it is now offered for blocks too — their accent line is the selection bullet).
-- While the selection is non-empty, clicking any task/note **bullet** (or a block's **accent line**) toggles its selection instead of toggling done; the mode exits when the last item is unselected (bullets revert to toggle-done) — no separate unselect-all control.
+- "Select multiple" in the item menu selects that item; the row is hidden only for already-selected items (it is now offered for blocks too — their header row carries the same select circle).
+- Every row (task, note, and block header) has a **select circle pinned to its right edge** — revealed on row hover, always visible while a selection is active — and clicking it toggles that item's selection. The left **bullet** / block **accent line** is never repurposed: it always toggles done. The mode exits when the last item is unselected (circles revert to hover-only) — no separate unselect-all control.
 - While editing an item, **Shift-click** on another item's text selects the inclusive range between them in flat visual order (day then Inbox; **blocks included**); **Ctrl/Cmd-click** selects the edited item + clicked item. Neither starts editing the clicked item.
 - In a selected item's menu, the move row reads **"Move N items to Inbox/Today"** (plain label when N=1) and runs `moveItemsToHolding` / `rescheduleItems` on the whole selection in visual order; the selection clears afterwards.
 - `moveItemsToHolding` clears `startTime`/`division` on every moved item and appends in order; `rescheduleItems` lands items on the date (Anytime unless a division is given), preserving `startTime`. A selected child whose selected parent is also moved travels with the parent (no duplication). Unknown ids are skipped; all-unknown is a state no-op.
@@ -424,8 +424,8 @@ The item menu's "History…" row opens a read-only modal showing when an item wa
 **Component tests (Vitest + @testing-library/react + @testing-library/user-event)**
 - `SettingsPanel.test.tsx` — division add/reorder/rename/recolor, time commit/revert, day-start, backdrop (exists)
 - `useSettings.test.ts` — prefs round-trip, coexistence with theme, malformed-data fallback (exists; under `hooks/`)
-- `ItemRow.test.tsx` — bullet multi-select mode, `> `/`< ` indent prefixes, modifier-click selection, right-aligned time, iOS autocapitalize, in-progress (doing) right/middle-click (exists)
-- `CalendarItem.test.tsx` — block accent-line bullet (left/right/middle-click, select mode), collapse hides children, priority badge, Backspace-on-empty delete, unified children path + nested blocks (exists)
+- `ItemRow.test.tsx` — right-edge select circle vs. always-toggle-done bullet, `> `/`< ` indent prefixes, modifier-click selection, right-aligned time, iOS autocapitalize, in-progress (doing) right/middle-click (exists)
+- `CalendarItem.test.tsx` — block accent-line bullet (left/right/middle-click always toggle state; selection via right-edge circle), collapse hides children, priority badge, Backspace-on-empty delete, unified children path + nested blocks (exists)
 - `InboxSwitcher.test.tsx` — row rendering + item counts, click-to-switch, inline rename, delete disabled when non-empty/last-remaining, "+ New inbox" (exists)
 - `ItemHistoryModal.test.tsx` — empty state, Created/Moved/Vacuumed entry rendering, close (exists)
 - Target: verify DOM updates and event-driven state changes

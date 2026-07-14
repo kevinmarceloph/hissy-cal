@@ -95,11 +95,13 @@ describe('block accent-line bullet', () => {
     expect(onSetItemState).toHaveBeenCalledWith('blk', 'todo')
   })
 
-  it('in select mode the bullet toggles selection instead of done', () => {
+  it('the right-edge circle toggles selection; the accent line still toggles done', () => {
     const { onToggleSelected, onToggleDone } = setup({ selected: ['other'] })
     fireEvent.click(screen.getByTitle('Select'))
     expect(onToggleSelected).toHaveBeenCalledWith('blk')
     expect(onToggleDone).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTitle('Toggle done (right-click: in progress, middle-click: cancelled)'))
+    expect(onToggleDone).toHaveBeenCalledWith('blk')
   })
 })
 
