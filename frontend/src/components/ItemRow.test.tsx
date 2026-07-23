@@ -50,22 +50,24 @@ function setup(opts: { selected?: string[]; focusedId?: string | null; editing?:
   return { onToggleDone, onSetItemState, onToggleSelected, onModifierSelect, onEditingChange }
 }
 
-describe('ItemRow bullet in multi-select mode', () => {
-  it('toggles done when no selection is active', () => {
+describe('ItemRow bullet vs. right-edge select circle', () => {
+  it('the bullet always toggles done, never selection', () => {
     const { onToggleDone, onToggleSelected } = setup()
     fireEvent.click(screen.getByTitle('Toggle done (right-click: in progress, middle-click: cancelled)'))
     expect(onToggleDone).toHaveBeenCalledWith('x')
     expect(onToggleSelected).not.toHaveBeenCalled()
   })
 
-  it('toggles selection instead of done while any selection is active', () => {
+  it('the bullet still toggles done while a selection is active — the circle owns selection', () => {
     const { onToggleDone, onToggleSelected } = setup({ selected: ['other'] })
     fireEvent.click(screen.getByTitle('Select'))
     expect(onToggleSelected).toHaveBeenCalledWith('x')
     expect(onToggleDone).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTitle('Toggle done (right-click: in progress, middle-click: cancelled)'))
+    expect(onToggleDone).toHaveBeenCalledWith('x')
   })
 
-  it('offers unselect on an already-selected item', () => {
+  it('the circle offers unselect on an already-selected item', () => {
     const { onToggleSelected } = setup({ selected: ['x'] })
     fireEvent.click(screen.getByTitle('Unselect'))
     expect(onToggleSelected).toHaveBeenCalledWith('x')

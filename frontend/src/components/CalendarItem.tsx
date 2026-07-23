@@ -36,7 +36,7 @@ export default function CalendarItemComponent({
   const {
     activeDragId, overItemId, focusedItemId, onFocusItem, onCreateAfter,
     cursorItemId, onExitEdit,
-    onToggleDone, onSetItemState, selectedItemIds, onToggleSelected,
+    onToggleDone, onSetItemState, selectedItemIds,
   } = useItemCallbacks()
   const isEditing = focusedItemId === item.id
   const isCursor = cursorItemId === item.id
@@ -78,7 +78,6 @@ export default function CalendarItemComponent({
   const isCancelled = item.state === 'cancelled'
   const hasExpandedChildren = item.expanded && item.children.length > 0
   const isBeingDragged = activeDragId === item.id
-  const selectMode = selectedItemIds.size > 0
   const isSelected = selectedItemIds.has(item.id)
 
   // Block past-dimming: the whole block dims once its end time has passed.
@@ -88,7 +87,7 @@ export default function CalendarItemComponent({
   // (previous visual sibling) is done/cancelled. Lock is purely derived from elderState.
   const showLink = !!item.linked && elderState != null
   const isLocked = showLink && !isTerminalState(elderState!)
-  const accentColor = isSelected ? '#6366f1' : (isPast || isDone || isCancelled || isLocked) ? '#cbd5e1' : accent
+  const accentColor = (isPast || isDone || isCancelled || isLocked) ? '#cbd5e1' : accent
   const toggleDoing = () => onSetItemState(item.id, isDoing ? 'todo' : 'doing')
   const toggleCancelled = () => onSetItemState(item.id, isCancelled ? 'todo' : 'cancelled')
 
@@ -145,12 +144,12 @@ export default function CalendarItemComponent({
              never overlaps them. */
           <button
             onPointerDown={e => e.stopPropagation()}
-            onClick={e => { e.stopPropagation(); if (selectMode) onToggleSelected(item.id); else onToggleDone(item.id) }}
-            onContextMenu={e => { if (selectMode) return; e.preventDefault(); e.stopPropagation(); toggleDoing() }}
-            onAuxClick={e => { if (e.button !== 1 || selectMode) return; e.preventDefault(); e.stopPropagation(); toggleCancelled() }}
+            onClick={e => { e.stopPropagation(); onToggleDone(item.id) }}
+            onContextMenu={e => { e.preventDefault(); e.stopPropagation(); toggleDoing() }}
+            onAuxClick={e => { if (e.button !== 1) return; e.preventDefault(); e.stopPropagation(); toggleCancelled() }}
             className="absolute z-10 flex justify-center cursor-pointer group/line"
             style={{ left: bulletCenterX - Math.floor(BULLET_SIZE / 2), top: 6, bottom: 6, width: BULLET_SIZE }}
-            title={selectMode ? (isSelected ? 'Unselect' : 'Select') : isDoing ? 'In progress — right-click to clear' : isCancelled ? 'Cancelled — middle-click to clear' : 'Toggle done (right-click: in progress, middle-click: cancelled)'}
+            title={isDoing ? 'In progress — right-click to clear' : isCancelled ? 'Cancelled — middle-click to clear' : 'Toggle done (right-click: in progress, middle-click: cancelled)'}
           >
             <span
               className="h-full rounded-sm transition-opacity group-hover/line:opacity-75"

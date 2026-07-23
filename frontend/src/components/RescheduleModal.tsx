@@ -6,6 +6,9 @@ import { useItemCallbacks } from '../context/ItemCallbacks'
 
 interface Props {
   item: CalendarItem
+  // When true and this item is part of a multi-item selection, the modal reschedules the
+  // whole selection (set by the ⋯-menu entry point; the row quick action leaves it false).
+  bulk?: boolean
   onClose: () => void
 }
 
@@ -44,8 +47,9 @@ function monthGrid(year: number, month: number): (Date | null)[] {
   return cells
 }
 
-export default function RescheduleModal({ item, onClose }: Props) {
-  const { onReschedule, divisionsForDate } = useItemCallbacks()
+export default function RescheduleModal({ item, bulk = false, onClose }: Props) {
+  const { onReschedule, onRescheduleSelected, divisionsForDate, selectedItemIds } = useItemCallbacks()
+  const isBulk = bulk && selectedItemIds.has(item.id) && selectedItemIds.size > 1
 
   // Captured once on open: the logical today + current logical-day minutes (for past-band
   // striping) — past midnight before the day-start hour, "today" is yesterday's page and
@@ -63,7 +67,8 @@ export default function RescheduleModal({ item, onClose }: Props) {
   })
 
   function commit(targetDate: string, targetDivision?: string) {
-    onReschedule(item.id, targetDate, targetDivision || undefined)
+    if (isBulk) onRescheduleSelected(targetDate, targetDivision || undefined)
+    else onReschedule(item.id, targetDate, targetDivision || undefined)
     onClose()
   }
 
@@ -106,7 +111,7 @@ export default function RescheduleModal({ item, onClose }: Props) {
         onPointerDown={e => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-3 border-b border-slate-200 sticky top-0 bg-white">
-          <h2 className="text-sm font-semibold text-slate-800">Re-schedule</h2>
+          <h2 className="text-sm font-semibold text-slate-800">{isBulk ? `Re-schedule ${selectedItemIds.size} items` : 'Re-schedule'}</h2>
           <button onClick={onClose} className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-100 text-slate-400 text-lg leading-none">×</button>
         </div>
 

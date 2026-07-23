@@ -10,7 +10,7 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core'
-import type { CalendarItem, Division } from './types'
+import type { CalendarItem, Division, ItemState } from './types'
 import { useCalendarStore } from './store'
 import { ItemCallbacksContext } from './context/ItemCallbacks'
 import { findChain, flatDayOrder, flatHoldingOrder, splitDateSuffix, stepCursor, todayISO } from './utils'
@@ -41,6 +41,9 @@ export default function App() {
     moveItemToHolding,
     moveItemsToHolding,
     rescheduleItems,
+    deleteItems,
+    setStateForItems,
+    convertTypeForItems,
     setItemTime,
     toggleDone,
     setItemState,
@@ -262,6 +265,26 @@ export default function App() {
     rescheduleItems(orderedSelectedIds(), todayISO(dayStartHour))
     setSelectedItemIds(new Set())
   }, [rescheduleItems, orderedSelectedIds, dayStartHour])
+
+  const onDeleteSelected = useCallback(() => {
+    deleteItems(orderedSelectedIds())
+    setSelectedItemIds(new Set())
+  }, [deleteItems, orderedSelectedIds])
+
+  const onSetStateForSelected = useCallback((state: ItemState) => {
+    setStateForItems(orderedSelectedIds(), state)
+    setSelectedItemIds(new Set())
+  }, [setStateForItems, orderedSelectedIds])
+
+  const onConvertTypeForSelected = useCallback((type: CalendarItem['type']) => {
+    convertTypeForItems(orderedSelectedIds(), type)
+    setSelectedItemIds(new Set())
+  }, [convertTypeForItems, orderedSelectedIds])
+
+  const onRescheduleSelected = useCallback((date: string, division?: Division) => {
+    rescheduleItems(orderedSelectedIds(), date, division)
+    setSelectedItemIds(new Set())
+  }, [rescheduleItems, orderedSelectedIds])
 
   const onMergeWithPrev = useCallback((itemId: string, currentText: string): { prevId: string; cursorPos: number } | null => {
     const dayIdx = dayFlatOrder.indexOf(itemId)
@@ -651,6 +674,10 @@ export default function App() {
           onModifierSelect,
           onMoveSelectedToHolding,
           onMoveSelectedToToday,
+          onDeleteSelected,
+          onSetStateForSelected,
+          onConvertTypeForSelected,
+          onRescheduleSelected,
         }}>
           <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd}>
             {/* Timeline */}
