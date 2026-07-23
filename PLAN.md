@@ -1117,6 +1117,50 @@ item-menu row. Explicitly **not** a full audit trail — see Decisions.
 
 ---
 
+## Phase 22 — On-screen edit toolbar (mobile keyboard accessory bar) *(shipped)*
+
+### Goal
+Surface the reorder / nest / dismiss actions on touch, where they're currently unreachable: the
+`Cmd+Shift+↑↓`, `Tab`/`Shift+Tab`, and `Escape` shortcuts need a physical keyboard, and the row's ⋯
+menu / quick actions / time clock are all **hover-only** (invisible on touch). A web app can't add
+buttons to the native software-keyboard accessory bar, so we render our own floating bar above it.
+
+### Decisions
+- **Option A — `visualViewport`-anchored bar.** Chosen over the Chromium-only `VirtualKeyboard` /
+  `env(keyboard-inset-*)` API and over an always-fixed bottom bar (covered by the keyboard while
+  typing). `visualViewport` is the only PWA-cross-platform mechanism (iOS Safari **and** Android).
+- **"Always" (mobile + desktop), not touch-gated.** Renders whenever an item is being edited; on
+  desktop `visualViewport.height === innerHeight`, so the inset is 0 and the bar sits at the window
+  bottom. (A `pointer: coarse` gate is a trivial future tweak if the desktop bar proves noisy.)
+- **Fuller cluster:** Move up · Move down │ Outdent · Indent │ Done — not just up/down. The bar
+  exists anyway, and this makes the other hover-only structural actions reachable on touch.
+- **Buttons `preventDefault` on `pointerdown`** so focus stays in the `<input>` (keyboard stays
+  open; App-level Normal-mode key handler stays dormant). Actions reuse the exact keyboard recipes
+  via a new `barActions` object returned from `useInlineItemEditing` (so the `isMovingRef`
+  focus-guard and `commitEdit` semantics aren't re-implemented).
+
+### Implementation
+- `hooks/useInlineItemEditing.ts` — new `barActions` (`moveUp`/`moveDown`/`indent`/`dedent`/`done`),
+  returned from the hook. Move up/down mirror the `Cmd+Shift+↑↓` handler (set `isMovingRef`, call
+  `onMoveItemSibling`, re-focus — no commit); indent/dedent mirror `Tab`/`Shift+Tab`; done `blur()`s
+  the input.
+- `components/EditKeyboardBar.tsx` — new: `createPortal` bar to `<body>`, `visualViewport`
+  resize/scroll listener drives the `bottom` inset, button cluster with SVG icons.
+- `components/ItemRow.tsx` — pulls `barActions` from the hook; renders `<EditKeyboardBar>` when
+  `isEditing`.
+
+### Verification *(done 2026-07-24)*
+1. ✅ `npm run build` + `npm run test:run` green — **435 passing** (new: `ItemRow.test.tsx` "edit
+   keyboard bar" block — present-only-while-editing, Move up/down → `moveItemSibling` + re-focus,
+   Indent/Outdent → `indentItem`/`dedentItem`, Done → input blur).
+2. ✅ Browser-verified (preview MCP, no console errors): clicked into a new item → bar appeared at
+   the window bottom with the five buttons; added a second item and clicked **Move up** → the two
+   items swapped order and focus stayed on the moved item (keyboard would stay open); **Done**
+   committed the text and dismissed the bar (input blurred, edit mode exited). Confirmed via JS that
+   a toolbar `pointerdown` is `defaultPrevented` and keeps `document.activeElement === input`.
+
+---
+
 ## Long-term Product Milestones
 
 | Milestone | Summary |

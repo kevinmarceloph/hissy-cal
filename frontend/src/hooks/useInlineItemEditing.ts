@@ -274,6 +274,25 @@ export function useInlineItemEditing({ item, parentId, area, isEditing, onEditin
     }
   }
 
+  // Actions for the on-screen edit toolbar (EditKeyboardBar). Each mirrors an existing
+  // keyboard shortcut but is triggered by a pointer tap. The bar's buttons preventDefault on
+  // pointerdown so the text input keeps focus (and the mobile keyboard stays open); because
+  // focus never leaves, onBlur/commitEdit don't fire on their own, so these call the store
+  // directly and re-focus the item — same recipe as the corresponding key handlers above.
+  const barActions = {
+    // Mirror Cmd+Shift+↑/↓: no commitEdit — the item keeps its React key, so reordering
+    // moves the DOM node without remounting the input, preserving typed-but-unsaved text.
+    // isMovingRef guards the transient blur that reordering can emit.
+    moveUp: () => { isMovingRef.current = true; onMoveItemSibling(item.id, 'up'); onFocusItem(item.id) },
+    moveDown: () => { isMovingRef.current = true; onMoveItemSibling(item.id, 'down'); onFocusItem(item.id) },
+    // Mirror Tab / Shift-Tab: commit first (indent/dedent reparents), then re-enter editing.
+    indent: () => { commitEdit(); onIndentItem(item.id); onFocusItem(item.id) },
+    dedent: () => { commitEdit(); onDedentItem(item.id); onFocusItem(item.id) },
+    // Dismiss: blur the input, which fires commitEdit → onEditingChange(false) and closes
+    // the software keyboard.
+    done: () => { inputRef.current?.blur() },
+  }
+
   // Click/pointerdown pair for the text area: modifier-click selects (range/pair) without
   // entering edit mode; a plain click starts editing.
   const textClickProps = {
@@ -299,6 +318,6 @@ export function useInlineItemEditing({ item, parentId, area, isEditing, onEditin
   return {
     inputRef, timeFieldRef,
     wantsToEditTime, setWantsToEditTime, focusTimeField, returnFocusToText,
-    commitEdit, handleKeyDown, handleChange, textClickProps,
+    commitEdit, handleKeyDown, handleChange, textClickProps, barActions,
   }
 }

@@ -480,6 +480,74 @@ describe('ItemRow category pill', () => {
   })
 })
 
+describe('ItemRow edit keyboard bar (mobile accessory toolbar)', () => {
+  function setupEditing() {
+    const onMoveItemSibling = vi.fn()
+    const onIndentItem = vi.fn()
+    const onDedentItem = vi.fn()
+    const onFocusItem = vi.fn()
+    const ctx = {
+      onToggleDone: vi.fn(),
+      onSetItemState: vi.fn(),
+      onConvertType: vi.fn(),
+      onEdit: vi.fn(),
+      onMoveItemSibling,
+      onIndentItem,
+      onDedentItem,
+      onFocusItem,
+      focusedItemIdRef: { current: 'x' },
+      focusCursorAtRef: { current: null },
+      flatDayOrder: [],
+      flatHoldingOrder: [],
+      selectedItemIds: new Set<string>(),
+      onToggleSelected: vi.fn(),
+      onModifierSelect: vi.fn(),
+      categories: [],
+    } as unknown as ItemCallbacksContextValue
+    render(
+      <ItemCallbacksContext.Provider value={ctx}>
+        <ItemRow item={item} lineColor="#94a3b8" isDone={false} listeners={undefined}
+          attributes={{} as never} isEditing onEditingChange={vi.fn()} />
+      </ItemCallbacksContext.Provider>,
+    )
+    return { onMoveItemSibling, onIndentItem, onDedentItem, onFocusItem }
+  }
+
+  it('is present only while editing', () => {
+    setup({ editing: false })
+    expect(screen.queryByTitle('Move up')).not.toBeInTheDocument()
+    setup({ editing: true })
+    expect(screen.getByTitle('Move up')).toBeInTheDocument()
+  })
+
+  it('Move up / Move down reorder the item among its siblings and keep focus', () => {
+    const { onMoveItemSibling, onFocusItem } = setupEditing()
+    fireEvent.click(screen.getByTitle('Move up'))
+    expect(onMoveItemSibling).toHaveBeenCalledWith('x', 'up')
+    fireEvent.click(screen.getByTitle('Move down'))
+    expect(onMoveItemSibling).toHaveBeenCalledWith('x', 'down')
+    // Focus returns to the moved item so the keyboard stays open.
+    expect(onFocusItem).toHaveBeenCalledWith('x')
+  })
+
+  it('Indent / Outdent reparent the item', () => {
+    const { onIndentItem, onDedentItem } = setupEditing()
+    fireEvent.click(screen.getByTitle('Indent'))
+    expect(onIndentItem).toHaveBeenCalledWith('x')
+    fireEvent.click(screen.getByTitle('Outdent'))
+    expect(onDedentItem).toHaveBeenCalledWith('x')
+  })
+
+  it('Done blurs the input to dismiss the keyboard', () => {
+    setupEditing()
+    const input = screen.getByRole('textbox') as HTMLInputElement
+    input.focus()
+    expect(document.activeElement).toBe(input)
+    fireEvent.click(screen.getByTitle('Done'))
+    expect(document.activeElement).not.toBe(input)
+  })
+})
+
 describe('checkbox tap target', () => {
   it('renders the task checkbox at BULLET_SIZE, large enough to tap (≥16px)', () => {
     setup()
