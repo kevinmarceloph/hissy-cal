@@ -10,6 +10,7 @@ import RowQuickActions from './RowQuickActions'
 import RescheduleModal from './RescheduleModal'
 import ItemHistoryModal from './ItemHistoryModal'
 import CategoryText from './CategoryText'
+import EditKeyboardBar from './EditKeyboardBar'
 
 const priorityLabel: Record<number, string> = { 0: '', 1: '!', 2: '!!', 3: '!!!' }
 const priorityColor: Record<number, string> = { 1: '#f97316', 2: '#ef4444', 3: '#dc2626' }
@@ -60,7 +61,7 @@ export default function ItemRow({
   const {
     inputRef, timeFieldRef,
     wantsToEditTime, setWantsToEditTime, returnFocusToText,
-    commitEdit, handleKeyDown, handleChange, textClickProps,
+    commitEdit, handleKeyDown, handleChange, textClickProps, barActions,
   } = useInlineItemEditing({ item, parentId, area, isEditing, onEditingChange })
   const selectMode = selectedItemIds.size > 0
   const isSelected = selectedItemIds.has(item.id)
@@ -171,6 +172,15 @@ export default function ItemRow({
 
       {rescheduleOpen && <RescheduleModal item={item} onClose={() => setRescheduleOpen(false)} />}
       {historyOpen && <ItemHistoryModal item={item} onClose={() => setHistoryOpen(false)} />}
+      {isEditing && (
+        <EditKeyboardBar
+          moveUp={barActions.moveUp}
+          moveDown={barActions.moveDown}
+          indent={barActions.indent}
+          dedent={barActions.dedent}
+          done={barActions.done}
+        />
+      )}
 
       {/* Content column — indented by depth */}
       <div
