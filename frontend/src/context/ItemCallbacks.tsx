@@ -58,6 +58,7 @@ export interface ItemCallbacksContextValue {
   onDeleteSelected: () => void
   onSetStateForSelected: (state: ItemState) => void
   onConvertTypeForSelected: (type: ItemType) => void
+  onSetPriorityForSelected: (priority: Priority) => void
   onRescheduleSelected: (date: string, division?: Division) => void
 }
 

@@ -361,6 +361,7 @@ The action (`rescheduleItem`) preserves `startTime` — `division` is display-on
   - **Delete** → **"Delete N items"** (`onDeleteSelected`) — still no confirmation, matching single-item delete.
   - **Type picker** (Task/Note/Block) → converts every selected item (`onConvertTypeForSelected`).
   - **State picker** (Todo/Doing/Done/Cancelled) → sets the state on every selected item (`onSetStateForSelected`), including the terminal-state link-sever. In multi mode no segment is shown "active" (the anchor's state doesn't speak for the set).
+  - **Priority picker** (None/!/!!/!!!) → sets the priority on every selected item (`onSetPriorityForSelected`); single-item otherwise (`onSetPriority`). Same "no active segment in multi mode" rule. This is the only in-menu way to set priority (elsewhere it's the `! `/`!! `/`!!! `/`0! ` text prefix + row badge).
   - **Re-schedule…** → **"Re-schedule N items…"**; the modal reschedules the whole selection (`onRescheduleSelected`). Only the menu entry is bulk — the row's right-edge quick-action calendar stays single-item (a `bulk` flag threaded from `ItemRow`).
   - Labels drop the count and read plainly when the selection is a single item; a sole selection still routes through the bulk action.
   - **Link to above / History…** are inherently single-item and are **hidden while a multi-item selection is active**.

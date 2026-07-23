@@ -693,6 +693,15 @@ export function useCalendarStore(settings: Settings) {
     })
   }, [])
 
+  // Bulk priority (multi-select) — mirrors setPriority per id.
+  const setPriorityForItems = useCallback((itemIds: string[], priority: CalendarItem['priority']) => {
+    setState(s => {
+      let next = s
+      for (const id of itemIds) next = updateAnywhere(next, id, item => ({ ...item, priority }))
+      return next
+    })
+  }, [])
+
   // ── Duration ────────────────────────────────────────────────────────────────
 
   const setItemTime = useCallback((itemId: string, opts: { start?: string; end?: string }) => {
@@ -1415,6 +1424,7 @@ export function useCalendarStore(settings: Settings) {
     deleteItems,
     setStateForItems,
     convertTypeForItems,
+    setPriorityForItems,
     setItemTime,
     toggleDone,
     setItemState,

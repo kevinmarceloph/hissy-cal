@@ -318,6 +318,27 @@ describe('convertTypeForItems (bulk)', () => {
   })
 })
 
+describe('setPriorityForItems (bulk)', () => {
+  it('sets the priority on every listed id, leaving others untouched', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a'), makeItem('b', { priority: 1 }), makeItem('c')] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.setPriorityForItems(['a', 'c'], 2))
+    const byId = Object.fromEntries(result.current.state.days[TODAY].items.map(i => [i.id, i.priority]))
+    expect(byId).toEqual({ a: 2, b: 1, c: 2 })
+  })
+
+  it('clears priority to 0 across the selection', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { priority: 3 }), makeItem('b', { priority: 2 })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.setPriorityForItems(['a', 'b'], 0))
+    expect(result.current.state.days[TODAY].items.map(i => i.priority)).toEqual([0, 0])
+  })
+})
+
 // ── moveItemSibling cross-band (runtime BAND_ORDER from useSettings) ───────────
 
 function seedPrefs(prefs: Record<string, unknown>) {

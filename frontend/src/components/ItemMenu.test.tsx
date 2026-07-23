@@ -22,13 +22,16 @@ function setup(area: 'day' | 'holding', opts: { selected?: string[]; menuItem?: 
   const onSetLinked = vi.fn()
   const onConvertType = vi.fn()
   const onSetItemState = vi.fn()
+  const onSetPriority = vi.fn()
   const onDeleteSelected = vi.fn()
   const onSetStateForSelected = vi.fn()
   const onConvertTypeForSelected = vi.fn()
+  const onSetPriorityForSelected = vi.fn()
   const ctx = {
     onToggleDone: vi.fn(),
     onSetItemState,
     onConvertType,
+    onSetPriority,
     onMoveToHolding,
     onReschedule: onRescheduleTo,
     onDeleteItem,
@@ -40,6 +43,7 @@ function setup(area: 'day' | 'holding', opts: { selected?: string[]; menuItem?: 
     onDeleteSelected,
     onSetStateForSelected,
     onConvertTypeForSelected,
+    onSetPriorityForSelected,
   } as unknown as ItemCallbacksContextValue
   const onShowHistory = vi.fn()
   const anchorRef = { current: document.createElement('div') }
@@ -48,7 +52,7 @@ function setup(area: 'day' | 'holding', opts: { selected?: string[]; menuItem?: 
       <ItemMenu item={opts.menuItem ?? item} area={area} anchorRef={anchorRef} onClose={vi.fn()} onReschedule={vi.fn()} onShowHistory={onShowHistory} />
     </ItemCallbacksContext.Provider>,
   )
-  return { onMoveToHolding, onRescheduleTo, onDeleteItem, onToggleSelected, onMoveSelectedToHolding, onMoveSelectedToToday, onSetLinked, onConvertType, onSetItemState, onDeleteSelected, onSetStateForSelected, onConvertTypeForSelected, onShowHistory }
+  return { onMoveToHolding, onRescheduleTo, onDeleteItem, onToggleSelected, onMoveSelectedToHolding, onMoveSelectedToToday, onSetLinked, onConvertType, onSetItemState, onSetPriority, onDeleteSelected, onSetStateForSelected, onConvertTypeForSelected, onSetPriorityForSelected, onShowHistory }
 }
 
 describe('ItemMenu Move action', () => {
@@ -117,6 +121,29 @@ describe('ItemMenu Delete action', () => {
     const { onDeleteItem } = setup('day')
     fireEvent.click(screen.getByText('Delete'))
     expect(onDeleteItem).toHaveBeenCalledWith('x')
+  })
+})
+
+describe('ItemMenu priority picker', () => {
+  it('offers None / ! / !! / !!! and sets the single item priority', () => {
+    const { onSetPriority } = setup('day')
+    const labels = screen.getAllByRole('button').map(b => b.textContent)
+    expect(labels).toEqual(expect.arrayContaining(['None', '!', '!!', '!!!']))
+    fireEvent.click(screen.getByText('!!'))
+    expect(onSetPriority).toHaveBeenCalledWith('x', 2)
+  })
+
+  it('"None" clears priority to 0 on the single item', () => {
+    const { onSetPriority } = setup('day', { menuItem: { ...item, priority: 3 } })
+    fireEvent.click(screen.getByText('None'))
+    expect(onSetPriority).toHaveBeenCalledWith('x', 0)
+  })
+
+  it('routes through the bulk action for a multi-selection, not the single one', () => {
+    const { onSetPriorityForSelected, onSetPriority } = setup('day', { selected: ['x', 'b'] })
+    fireEvent.click(screen.getByText('!!!'))
+    expect(onSetPriorityForSelected).toHaveBeenCalledWith(3)
+    expect(onSetPriority).not.toHaveBeenCalled()
   })
 })
 

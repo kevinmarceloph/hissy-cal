@@ -10,7 +10,7 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core'
-import type { CalendarItem, Division, ItemState } from './types'
+import type { CalendarItem, Division, ItemState, Priority } from './types'
 import { useCalendarStore } from './store'
 import { ItemCallbacksContext } from './context/ItemCallbacks'
 import { findChain, flatDayOrder, flatHoldingOrder, splitDateSuffix, stepCursor, todayISO } from './utils'
@@ -44,6 +44,7 @@ export default function App() {
     deleteItems,
     setStateForItems,
     convertTypeForItems,
+    setPriorityForItems,
     setItemTime,
     toggleDone,
     setItemState,
@@ -280,6 +281,11 @@ export default function App() {
     convertTypeForItems(orderedSelectedIds(), type)
     setSelectedItemIds(new Set())
   }, [convertTypeForItems, orderedSelectedIds])
+
+  const onSetPriorityForSelected = useCallback((priority: Priority) => {
+    setPriorityForItems(orderedSelectedIds(), priority)
+    setSelectedItemIds(new Set())
+  }, [setPriorityForItems, orderedSelectedIds])
 
   const onRescheduleSelected = useCallback((date: string, division?: Division) => {
     rescheduleItems(orderedSelectedIds(), date, division)
@@ -677,6 +683,7 @@ export default function App() {
           onDeleteSelected,
           onSetStateForSelected,
           onConvertTypeForSelected,
+          onSetPriorityForSelected,
           onRescheduleSelected,
         }}>
           <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd}>

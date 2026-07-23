@@ -1,7 +1,7 @@
 import { useRef, useEffect, useState, useLayoutEffect } from 'react'
 import type { RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import type { CalendarItem, ItemState, ItemType } from '../types'
+import type { CalendarItem, ItemState, ItemType, Priority } from '../types'
 import { todayISO } from '../utils'
 import { useItemCallbacks } from '../context/ItemCallbacks'
 
@@ -30,11 +30,19 @@ const STATE_OPTIONS: { state: ItemState; bullet: string; label: string }[] = [
   { state: 'cancelled', bullet: '✕', label: 'Cancelled' },
 ]
 
+// Priority 0–3, matching the `! `/`!! `/`!!! `/`0! ` text prefixes and the row badge.
+const PRIORITY_OPTIONS: { priority: Priority; label: string; color?: string }[] = [
+  { priority: 0, label: 'None' },
+  { priority: 1, label: '!',    color: '#f97316' },
+  { priority: 2, label: '!!',   color: '#ef4444' },
+  { priority: 3, label: '!!!',  color: '#dc2626' },
+]
+
 export default function ItemMenu({ item, area, anchorRef, onClose, onReschedule, onShowHistory }: Props) {
   const {
-    onSetItemState, onConvertType, onMoveToHolding, onReschedule: onRescheduleTo, onDeleteItem,
+    onSetItemState, onConvertType, onSetPriority, onMoveToHolding, onReschedule: onRescheduleTo, onDeleteItem,
     onSetLinked, selectedItemIds, onToggleSelected, onMoveSelectedToHolding, onMoveSelectedToToday,
-    onDeleteSelected, onSetStateForSelected, onConvertTypeForSelected,
+    onDeleteSelected, onSetStateForSelected, onConvertTypeForSelected, onSetPriorityForSelected,
   } = useItemCallbacks()
   // When this item is part of the selection, every applicable action consumes the whole
   // selection. `multi` gates label pluralization + hides the inherently single-item rows.
@@ -121,6 +129,24 @@ export default function ItemMenu({ item, area, anchorRef, onClose, onReschedule,
           >
             <span>{bullet}</span>
             <span>{label}</span>
+          </button>
+        ))}
+      </div>
+      <div className="h-px bg-slate-100 mx-2" />
+      {/* Priority picker — None / ! / !! / !!!. Bulk when this item is part of the selection. */}
+      <div className="flex gap-1 px-2 pt-1.5 pb-1.5">
+        {PRIORITY_OPTIONS.map(({ priority, label, color }) => (
+          <button
+            key={priority}
+            onClick={() => { inSelection ? onSetPriorityForSelected(priority) : onSetPriority(item.id, priority); onClose() }}
+            title={priority === 0 ? 'No priority' : `Priority ${label}`}
+            className={`flex-1 flex items-center justify-center py-0.5 rounded text-xs font-bold whitespace-nowrap transition-colors
+              ${!multi && item.priority === priority
+                ? 'bg-slate-100 font-medium'
+                : 'hover:bg-slate-50'}`}
+            style={{ color: color ?? (!multi && item.priority === priority ? '#334155' : '#94a3b8') }}
+          >
+            {label}
           </button>
         ))}
       </div>
