@@ -228,17 +228,22 @@ The item menu's bottom row (red, below a divider) deletes the item immediately, 
 - The row appears on both surfaces (`ItemRow`, all types) and in both areas (day and Inbox).
 - **Test type:** Component — `ItemMenu.test.tsx` asserts clicking "Delete" calls `onDeleteItem` with the item id; the underlying `deleteItem` action (including child removal) is covered in `store.test`.
 
-### UC-21: Multi-select & bulk move (Phase 10)
-Select several items (menu "Select multiple" + the right-edge select circles, or Shift/Ctrl-click while editing) and move them all to the Inbox or to Today from any selected item's menu.
+### UC-21: Multi-select & bulk actions (Phase 10)
+Select several items (menu "Select multiple" + the right-edge select circles, or Shift/Ctrl-click while editing) and act on all of them at once from any selected item's `⋯` menu — move, delete, re-type, re-state, or re-schedule.
 
 **Acceptance criteria:**
 - "Select multiple" in the item menu selects that item; the row is hidden only for already-selected items (it is now offered for blocks too — their header row carries the same select circle).
 - Every row (task, note, and block header) has a **select circle pinned to its right edge** — revealed on row hover, always visible while a selection is active — and clicking it toggles that item's selection. The left **bullet** / block **accent line** is never repurposed: it always toggles done. The mode exits when the last item is unselected (circles revert to hover-only) — no separate unselect-all control.
 - While editing an item, **Shift-click** on another item's text selects the inclusive range between them in flat visual order (day then Inbox; **blocks included**); **Ctrl/Cmd-click** selects the edited item + clicked item. Neither starts editing the clicked item.
-- In a selected item's menu, the move row reads **"Move N items to Inbox/Today"** (plain label when N=1) and runs `moveItemsToHolding` / `rescheduleItems` on the whole selection in visual order; the selection clears afterwards.
-- `moveItemsToHolding` clears `startTime`/`division` on every moved item and appends in order; `rescheduleItems` lands items on the date (Anytime unless a division is given), preserving `startTime`. A selected child whose selected parent is also moved travels with the parent (no duplication). Unknown ids are skipped; all-unknown is a state no-op.
-- The ⋯ menu button renders on gutter-less rows (the Inbox) so the action is reachable there.
-- **Test type:** Store unit tests (`moveItemsToHolding`, `rescheduleItems`), utils (`rangeBetween`), component (`ItemMenu.test.tsx` labels/visibility/routing, `ItemRow.test.tsx` bullet mode + modifier-click); browser-verified end-to-end.
+- In a selected item's `⋯` menu, **every applicable row consumes the whole selection** in visual order and then clears it. Rows show an item count that drops to a plain label when N=1 (a sole selection still routes through the bulk action):
+  - **Move** → "Move N items to Inbox/Today" (`moveItemsToHolding` / `rescheduleItems`).
+  - **Delete** → "Delete N items" (`deleteItems`), no confirmation.
+  - **Type picker** → converts all (`convertTypeForItems`); **State picker** → sets all (`setStateForItems`). Neither picker shows an "active" segment while multi-selecting.
+  - **Re-schedule…** → "Re-schedule N items…"; the modal reschedules the whole selection (`rescheduleItems`). The row's right-edge quick-action calendar stays single-item.
+- The **Link to above** and **History…** rows are single-item-only and are hidden while a multi-item selection is active.
+- `deleteItems` removes every listed id from day + inbox trees; a selected child extracted after its selected parent is a harmless no-op. `setStateForItems` mirrors `setItemState` per id (terminal states sever the younger sibling's link). `convertTypeForItems` mirrors `convertItemType` (forces `expanded` for blocks). `moveItemsToHolding` clears `startTime`/`division`; `rescheduleItems` preserves `startTime`, applies a division when given. Unknown ids are skipped; all-unknown is a state no-op.
+- The ⋯ menu button renders on gutter-less rows (the Inbox) so the actions are reachable there.
+- **Test type:** Store unit tests (`moveItemsToHolding`, `rescheduleItems`, `deleteItems`, `setStateForItems`, `convertTypeForItems`), utils (`rangeBetween`), component (`ItemMenu.test.tsx` bulk labels/visibility/routing incl. Delete/State/Type + Link/History hiding, `ItemRow.test.tsx` circle-vs-bullet + modifier-click); browser-verified end-to-end (bulk delete of a 3-item selection leaves only the unselected item).
 
 ### UC-22: Item menu renders above lower divisions (all themes)
 The ⋯ item menu must overlay everything below it, including later day divisions, regardless of theme. Previously, on the **Soft** theme only, a menu opened from a *past* division was clipped under the divisions below it (its lower rows — down to Delete — were unclickable), because the soft theme's `filter` on `.past-division` creates a CSS stacking context that trapped the in-flow `absolute` menu.

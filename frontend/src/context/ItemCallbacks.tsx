@@ -55,6 +55,10 @@ export interface ItemCallbacksContextValue {
   onModifierSelect: (anchorId: string, targetId: string, kind: 'range' | 'pair') => void
   onMoveSelectedToHolding: () => void
   onMoveSelectedToToday: () => void
+  onDeleteSelected: () => void
+  onSetStateForSelected: (state: ItemState) => void
+  onConvertTypeForSelected: (type: ItemType) => void
+  onRescheduleSelected: (date: string, division?: Division) => void
 }
 
 export const ItemCallbacksContext = createContext<ItemCallbacksContextValue | null>(null)

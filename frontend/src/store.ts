@@ -659,6 +659,40 @@ export function useCalendarStore(settings: Settings) {
     })
   }, [])
 
+  // Bulk delete (multi-select) — one atomic pass; a selected parent extracted first makes
+  // its selected children's own extraction a harmless no-op (they left with the parent).
+  const deleteItems = useCallback((itemIds: string[]) => {
+    setState(s => {
+      let next = s
+      for (const id of itemIds) next = extractFromAnywhere(next, id)[0]
+      return next
+    })
+  }, [])
+
+  // Bulk state change (multi-select) — mirrors setItemState per id, including the
+  // link-severing that a terminal (done/cancelled) state triggers on the younger sibling.
+  const setStateForItems = useCallback((itemIds: string[], state: ItemState) => {
+    setState(s => {
+      let next = s
+      for (const id of itemIds) {
+        next = updateAnywhere(next, id, item => ({ ...item, state }))
+        if (isTerminalState(state)) next = severLinkToYounger(next, id)
+      }
+      return next
+    })
+  }, [])
+
+  // Bulk type conversion (multi-select) — mirrors convertItemType per id.
+  const convertTypeForItems = useCallback((itemIds: string[], type: CalendarItem['type']) => {
+    setState(s => {
+      let next = s
+      for (const id of itemIds) next = updateAnywhere(next, id, item => (
+        type === 'block' ? { ...item, type, expanded: true } : { ...item, type }
+      ))
+      return next
+    })
+  }, [])
+
   // ── Duration ────────────────────────────────────────────────────────────────
 
   const setItemTime = useCallback((itemId: string, opts: { start?: string; end?: string }) => {
@@ -1378,6 +1412,9 @@ export function useCalendarStore(settings: Settings) {
     moveItemToHolding,
     moveItemsToHolding,
     rescheduleItems,
+    deleteItems,
+    setStateForItems,
+    convertTypeForItems,
     setItemTime,
     toggleDone,
     setItemState,

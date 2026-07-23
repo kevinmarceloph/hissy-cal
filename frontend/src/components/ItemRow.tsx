@@ -75,6 +75,9 @@ export default function ItemRow({
   const toggleCancelled = () => onSetItemState(item.id, isCancelled ? 'todo' : 'cancelled')
   const [menuOpen, setMenuOpen] = useState(false)
   const [rescheduleOpen, setRescheduleOpen] = useState(false)
+  // Whether the reschedule modal was opened from the ⋯ menu (bulk-capable) vs. the row's
+  // right-edge quick action (always single-item, per the quick-action contract).
+  const [rescheduleBulk, setRescheduleBulk] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const menuAnchorRef = useRef<HTMLDivElement>(null)
 
@@ -93,7 +96,7 @@ export default function ItemRow({
           <circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
         </svg>
       </button>
-      {menuOpen && <ItemMenu item={item} area={area} anchorRef={menuAnchorRef} onClose={() => setMenuOpen(false)} onReschedule={() => setRescheduleOpen(true)} onShowHistory={() => setHistoryOpen(true)} />}
+      {menuOpen && <ItemMenu item={item} area={area} anchorRef={menuAnchorRef} onClose={() => setMenuOpen(false)} onReschedule={() => { setRescheduleBulk(true); setRescheduleOpen(true) }} onShowHistory={() => setHistoryOpen(true)} />}
     </div>
   )
 
@@ -193,7 +196,7 @@ export default function ItemRow({
       )}
       {!showTimeGutter && menuButton}
 
-      {rescheduleOpen && <RescheduleModal item={item} onClose={() => setRescheduleOpen(false)} />}
+      {rescheduleOpen && <RescheduleModal item={item} bulk={rescheduleBulk} onClose={() => setRescheduleOpen(false)} />}
       {historyOpen && <ItemHistoryModal item={item} onClose={() => setHistoryOpen(false)} />}
 
       {/* Content column — indented by depth */}
@@ -333,7 +336,7 @@ export default function ItemRow({
         </div>
 
         {/* Quick actions + time — pinned to the right edge of the row */}
-        <RowQuickActions item={item} area={area} onReschedule={() => setRescheduleOpen(true)} />
+        <RowQuickActions item={item} area={area} onReschedule={() => { setRescheduleBulk(false); setRescheduleOpen(true) }} />
         {showTimeGutter && timeCluster}
         {selectCircle}
       </div>

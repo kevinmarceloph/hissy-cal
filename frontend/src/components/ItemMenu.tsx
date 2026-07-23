@@ -34,11 +34,16 @@ export default function ItemMenu({ item, area, anchorRef, onClose, onReschedule,
   const {
     onSetItemState, onConvertType, onMoveToHolding, onReschedule: onRescheduleTo, onDeleteItem,
     onSetLinked, selectedItemIds, onToggleSelected, onMoveSelectedToHolding, onMoveSelectedToToday,
+    onDeleteSelected, onSetStateForSelected, onConvertTypeForSelected,
   } = useItemCallbacks()
-  // When this item is part of the selection, the move actions consume the whole selection.
+  // When this item is part of the selection, every applicable action consumes the whole
+  // selection. `multi` gates label pluralization + hides the inherently single-item rows.
   const inSelection = selectedItemIds.has(item.id)
+  const multi = inSelection && selectedItemIds.size > 1
+  const withCount = (verb: string, tail = '') =>
+    multi ? `${verb} ${selectedItemIds.size} items${tail}` : `${verb}${tail}`
   const moveLabel = (dest: string) =>
-    inSelection && selectedItemIds.size > 1 ? `Move ${selectedItemIds.size} items to ${dest}` : `Move to ${dest}`
+    multi ? `Move ${selectedItemIds.size} items to ${dest}` : `Move to ${dest}`
   const menuRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
@@ -91,9 +96,9 @@ export default function ItemMenu({ item, area, anchorRef, onClose, onReschedule,
         {TYPE_OPTIONS.map(({ type, bullet, label }) => (
           <button
             key={type}
-            onClick={() => { onConvertType(item.id, type); onClose() }}
+            onClick={() => { inSelection ? onConvertTypeForSelected(type) : onConvertType(item.id, type); onClose() }}
             className={`flex-1 flex items-center justify-center gap-1 py-0.5 rounded text-xs transition-colors
-              ${item.type === type
+              ${!multi && item.type === type
                 ? 'bg-slate-100 text-slate-700 font-medium'
                 : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'}`}
           >
@@ -108,9 +113,9 @@ export default function ItemMenu({ item, area, anchorRef, onClose, onReschedule,
         {STATE_OPTIONS.map(({ state, bullet, label }) => (
           <button
             key={state}
-            onClick={() => { onSetItemState(item.id, state); onClose() }}
+            onClick={() => { inSelection ? onSetStateForSelected(state) : onSetItemState(item.id, state); onClose() }}
             className={`flex-1 flex items-center justify-center gap-1 py-0.5 rounded text-xs whitespace-nowrap transition-colors
-              ${item.state === state
+              ${!multi && item.state === state
                 ? 'bg-slate-100 text-slate-700 font-medium'
                 : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'}`}
           >
@@ -119,14 +124,17 @@ export default function ItemMenu({ item, area, anchorRef, onClose, onReschedule,
           </button>
         ))}
       </div>
-      {/* Link to / unlink from the sibling above. A linked item stays greyed (locked) until
-          that elder is completed or cancelled. */}
-      <button
-        onClick={() => { onSetLinked(item.id, !item.linked); onClose() }}
-        className="w-full flex items-center px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
-      >
-        {item.linked ? 'Unlink from above' : 'Link to above'}
-      </button>
+      {/* Link to / unlink from the sibling above — a single-item, sibling-relative action, so
+          it's hidden while a multi-item selection is active. A linked item stays greyed (locked)
+          until that elder is completed or cancelled. */}
+      {!multi && (
+        <button
+          onClick={() => { onSetLinked(item.id, !item.linked); onClose() }}
+          className="w-full flex items-center px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
+        >
+          {item.linked ? 'Unlink from above' : 'Link to above'}
+        </button>
+      )}
       {/* Select multiple — starts (or extends) the multi-select mode with this item.
           Blocks participate too: their accent line acts as the selection bullet. */}
       {!inSelection && (
@@ -154,27 +162,31 @@ export default function ItemMenu({ item, area, anchorRef, onClose, onReschedule,
           {moveLabel('Inbox')}
         </button>
       )}
-      {/* Re-schedule — opens a modal owned by the parent row (survives this menu closing). */}
+      {/* Re-schedule — opens a modal owned by the parent row (survives this menu closing). When
+          this item is part of the selection, the modal reschedules the whole selection. */}
       <button
         onClick={() => { onReschedule(); onClose() }}
         className="w-full flex items-center px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
       >
-        Re-schedule…
+        {withCount('Re-schedule', '…')}
       </button>
-      {/* History — read-only provenance log (Phase 21), same owned-by-parent-row pattern as Re-schedule. */}
-      <button
-        onClick={() => { onShowHistory(); onClose() }}
-        className="w-full flex items-center px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
-      >
-        History…
-      </button>
+      {/* History — read-only per-item provenance log (Phase 21); hidden while a multi-item
+          selection is active since it targets one item. */}
+      {!multi && (
+        <button
+          onClick={() => { onShowHistory(); onClose() }}
+          className="w-full flex items-center px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
+        >
+          History…
+        </button>
+      )}
       <div className="h-px bg-slate-100 mx-2" />
-      {/* Delete — no confirmation. */}
+      {/* Delete — no confirmation. Deletes the whole selection when this item is part of it. */}
       <button
-        onClick={() => { onDeleteItem(item.id); onClose() }}
+        onClick={() => { inSelection ? onDeleteSelected() : onDeleteItem(item.id); onClose() }}
         className="w-full flex items-center px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 transition-colors"
       >
-        Delete
+        {withCount('Delete')}
       </button>
     </div>,
     document.body,

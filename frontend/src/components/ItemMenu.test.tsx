@@ -20,9 +20,15 @@ function setup(area: 'day' | 'holding', opts: { selected?: string[]; menuItem?: 
   const onMoveSelectedToHolding = vi.fn()
   const onMoveSelectedToToday = vi.fn()
   const onSetLinked = vi.fn()
+  const onConvertType = vi.fn()
+  const onSetItemState = vi.fn()
+  const onDeleteSelected = vi.fn()
+  const onSetStateForSelected = vi.fn()
+  const onConvertTypeForSelected = vi.fn()
   const ctx = {
     onToggleDone: vi.fn(),
-    onConvertType: vi.fn(),
+    onSetItemState,
+    onConvertType,
     onMoveToHolding,
     onReschedule: onRescheduleTo,
     onDeleteItem,
@@ -31,6 +37,9 @@ function setup(area: 'day' | 'holding', opts: { selected?: string[]; menuItem?: 
     onToggleSelected,
     onMoveSelectedToHolding,
     onMoveSelectedToToday,
+    onDeleteSelected,
+    onSetStateForSelected,
+    onConvertTypeForSelected,
   } as unknown as ItemCallbacksContextValue
   const onShowHistory = vi.fn()
   const anchorRef = { current: document.createElement('div') }
@@ -39,7 +48,7 @@ function setup(area: 'day' | 'holding', opts: { selected?: string[]; menuItem?: 
       <ItemMenu item={opts.menuItem ?? item} area={area} anchorRef={anchorRef} onClose={vi.fn()} onReschedule={vi.fn()} onShowHistory={onShowHistory} />
     </ItemCallbacksContext.Provider>,
   )
-  return { onMoveToHolding, onRescheduleTo, onDeleteItem, onToggleSelected, onMoveSelectedToHolding, onMoveSelectedToToday, onSetLinked, onShowHistory }
+  return { onMoveToHolding, onRescheduleTo, onDeleteItem, onToggleSelected, onMoveSelectedToHolding, onMoveSelectedToToday, onSetLinked, onConvertType, onSetItemState, onDeleteSelected, onSetStateForSelected, onConvertTypeForSelected, onShowHistory }
 }
 
 describe('ItemMenu Move action', () => {
@@ -146,5 +155,38 @@ describe('ItemMenu multi-select (Phase 10)', () => {
     const { onMoveSelectedToHolding } = setup('day', { selected: ['x'] })
     fireEvent.click(screen.getByText('Move to Inbox'))
     expect(onMoveSelectedToHolding).toHaveBeenCalled()
+  })
+
+  it('Delete on a multi-selection deletes the whole selection, with a count label', () => {
+    const { onDeleteSelected, onDeleteItem } = setup('day', { selected: ['x', 'b', 'c'] })
+    fireEvent.click(screen.getByText('Delete 3 items'))
+    expect(onDeleteSelected).toHaveBeenCalled()
+    expect(onDeleteItem).not.toHaveBeenCalled()
+  })
+
+  it('the state picker on a multi-selection routes through the bulk action', () => {
+    const { onSetStateForSelected, onSetItemState } = setup('day', { selected: ['x', 'b'] })
+    fireEvent.click(screen.getByRole('button', { name: /Done/ }))
+    expect(onSetStateForSelected).toHaveBeenCalledWith('done')
+    expect(onSetItemState).not.toHaveBeenCalled()
+  })
+
+  it('the type picker on a multi-selection routes through the bulk action', () => {
+    const { onConvertTypeForSelected, onConvertType } = setup('day', { selected: ['x', 'b'] })
+    fireEvent.click(screen.getByText('Note'))
+    expect(onConvertTypeForSelected).toHaveBeenCalledWith('note')
+    expect(onConvertType).not.toHaveBeenCalled()
+  })
+
+  it('hides the single-item Link and History rows while a multi-item selection is active', () => {
+    setup('day', { selected: ['x', 'b'] })
+    expect(screen.queryByText('Link to above')).toBeNull()
+    expect(screen.queryByText('History…')).toBeNull()
+  })
+
+  it('keeps Link and History for a sole selected item (size 1)', () => {
+    setup('day', { selected: ['x'] })
+    expect(screen.getByText('Link to above')).toBeTruthy()
+    expect(screen.getByText('History…')).toBeTruthy()
   })
 })

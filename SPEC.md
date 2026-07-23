@@ -356,7 +356,14 @@ The action (`rescheduleItem`) preserves `startTime` — `division` is display-on
 
 - **Entering (mobile-friendly):** the item menu's **Select multiple** row selects that item. Every row also carries a **select circle pinned to its right edge** (`ItemRow`, all types including block headers): it is revealed on row hover, stays visible while any selection is active, and clicking it toggles that item's selection (selected = filled indigo circle with a check + row highlight). The left *bullet* is never repurposed — it always toggles done, in or out of select mode.
 - **Entering (desktop-friendly):** while editing an item, **Shift-click** another item's text selects the whole range between them (flat visual order — day items then Inbox); **Ctrl/Cmd-click** selects just the edited item + the clicked one. Handled at `pointerdown` so the edit survives on the anchor item.
-- **Bulk action:** opening the menu of any *selected* item turns "Move to Inbox" / "Move to Today" into **"Move N items to …"**, which moves the entire selection (ids processed in visual order, so a selected parent carries its selected children) and clears it.
+- **Bulk actions:** opening the `⋯` menu of any *selected* item routes every applicable row through the whole selection (ids processed in visual order, so a selected parent carries its selected children), then clears it:
+  - **Move to Inbox / Move to Today** → **"Move N items to …"** (`onMoveSelectedTo{Holding,Today}`).
+  - **Delete** → **"Delete N items"** (`onDeleteSelected`) — still no confirmation, matching single-item delete.
+  - **Type picker** (Task/Note/Block) → converts every selected item (`onConvertTypeForSelected`).
+  - **State picker** (Todo/Doing/Done/Cancelled) → sets the state on every selected item (`onSetStateForSelected`), including the terminal-state link-sever. In multi mode no segment is shown "active" (the anchor's state doesn't speak for the set).
+  - **Re-schedule…** → **"Re-schedule N items…"**; the modal reschedules the whole selection (`onRescheduleSelected`). Only the menu entry is bulk — the row's right-edge quick-action calendar stays single-item (a `bulk` flag threaded from `ItemRow`).
+  - Labels drop the count and read plainly when the selection is a single item; a sole selection still routes through the bulk action.
+  - **Link to above / History…** are inherently single-item and are **hidden while a multi-item selection is active**.
 - **Blocks are selectable via the same right-edge circle** on their header row (they join ranges and the "Select multiple" menu action); a selected block also gets a ringed outline around its header + children.
 
 ---

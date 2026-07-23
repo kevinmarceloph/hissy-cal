@@ -257,6 +257,67 @@ describe('rescheduleItems', () => {
   })
 })
 
+describe('deleteItems (bulk)', () => {
+  it('removes every listed id from day + inbox trees', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a'), makeItem('b'), makeItem('c')] } },
+      holdingItems: [makeItem('h')],
+    }))
+    const { result } = renderStore()
+    act(() => result.current.deleteItems(['a', 'c', 'h']))
+    expect(result.current.state.days[TODAY].items.map(i => i.id)).toEqual(['b'])
+    expect(result.current.state.inboxes[0].items).toHaveLength(0)
+  })
+
+  it('a selected child is a harmless no-op once its selected parent is removed', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('parent', { children: [makeItem('child')], expanded: true }), makeItem('b')] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.deleteItems(['parent', 'child']))
+    expect(result.current.state.days[TODAY].items.map(i => i.id)).toEqual(['b'])
+  })
+})
+
+describe('setStateForItems (bulk)', () => {
+  it('sets the state on every listed id', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a'), makeItem('b'), makeItem('c')] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.setStateForItems(['a', 'c'], 'done'))
+    const byId = Object.fromEntries(result.current.state.days[TODAY].items.map(i => [i.id, i.state]))
+    expect(byId).toEqual({ a: 'done', b: 'todo', c: 'done' })
+  })
+
+  it('a terminal state severs the link on a selected item\'s younger sibling', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [
+        makeItem('a', { division: 'morning' }),
+        makeItem('b', { division: 'morning', linked: true }),
+      ] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.setStateForItems(['a'], 'done'))
+    const b = result.current.state.days[TODAY].items.find(i => i.id === 'b')
+    expect(b?.linked).toBeUndefined()
+  })
+})
+
+describe('convertTypeForItems (bulk)', () => {
+  it('converts every listed id, forcing expanded when converting to a block', () => {
+    seedLocalStorage(initialState({
+      days: { [TODAY]: { items: [makeItem('a', { expanded: false }), makeItem('b'), makeItem('c', { expanded: false })] } },
+    }))
+    const { result } = renderStore()
+    act(() => result.current.convertTypeForItems(['a', 'c'], 'block'))
+    const items = result.current.state.days[TODAY].items
+    expect(items.find(i => i.id === 'a')).toMatchObject({ type: 'block', expanded: true })
+    expect(items.find(i => i.id === 'b')).toMatchObject({ type: 'task' })
+    expect(items.find(i => i.id === 'c')).toMatchObject({ type: 'block', expanded: true })
+  })
+})
+
 // ── moveItemSibling cross-band (runtime BAND_ORDER from useSettings) ───────────
 
 function seedPrefs(prefs: Record<string, unknown>) {
