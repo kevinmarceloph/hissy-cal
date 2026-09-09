@@ -1449,11 +1449,51 @@ Expo SDK 57 / RN 0.86 / Reanimated 4.5 / gesture-handler 2.32 + expo-haptics, ru
   text, done state, division color dot) from the App-Group snapshot with `GET /api/today` as
   refresh fallback; timeline entries scheduled at each item's `startTime` so "what's next" advances
   without polling. iOS 17 interactive `Button(intent:)` toggles done via `PATCH` (AppIntent);
-  a ＋ button deep-links to `hissycal://add`.
-- **Android (Glance/Kotlin):** same list + ＋ button (PendingIntent → deep link); WorkManager
-  periodic refresh + immediate update whenever the app writes a snapshot.
+  a ＋ button deep-links to `hissycal://add`. *(Pending the Apple Developer membership.)*
+- **Android:** same list + ＋ button (PendingIntent → deep link); immediate update whenever the
+  app writes a snapshot. *(Shipped — see below; built on RemoteViews rather than Glance to keep
+  the Compose toolchain out of the RN gradle build for v1.)*
 - Verify: widget renders after a fresh sync, check-off round-trips to the web app, add button lands
   in the quick-add sheet.
+
+#### M2-Android implementation *(built 2026-09-09 — [`mobile/modules/hissycal-widget/`](mobile/modules/hissycal-widget))*
+
+A **local Expo native module** (autolinked from `mobile/modules/`; Android-only platform config, so
+iOS builds are untouched) carrying the entire widget — Kotlin, manifest-merged receiver/service,
+layouts — which survives `expo prebuild` because nothing custom lives in the generated `android/`
+dir (which stays gitignored):
+
+- **Snapshot bridge:** `writeWidgetSnapshot(json)` writes the compact today-document (the pure
+  builder in [`src/snapshot.ts`](mobile/src/snapshot.ts) — same row shape as `GET /api/today`,
+  now with `depth`) to `SharedPreferences` and refreshes every placed widget; called from the app
+  on every state change. `requestPinWidget()` surfaces the launcher pin dialog — exposed as an
+  **"Add widget to Home Screen"** button in the app's Settings sheet (Android-only, gated on the
+  module's presence so Expo Go / iOS never show it).
+- **Widget** (`HissyCalWidgetProvider` + `RemoteViewsService`): dark rounded card; header
+  "EEE, MMM d · N left" (remaining = not-done, non-note) + ＋ button; scrollable list with
+  type glyphs (▎block · ○/✓ task · – note), per-depth indent, compact time labels
+  (`3pm`/`9am–12pm`), done rows dimmed. ＋ fires `hissycal://add` (immutable PendingIntent);
+  rows/header open the app (mutable template for fill-ins). Reads only the snapshot — renders
+  offline, no network in the widget.
+- **JS fallback shim** ([`modules/hissycal-widget/src/index.ts`](mobile/modules/hissycal-widget/src/index.ts)):
+  `requireOptionalNativeModule` no-ops everywhere the native side is absent.
+- Fixed along the way: Android edge-to-edge (SDK 57 default) ignores `adjustResize`, hiding the
+  bottom sheets behind the keyboard — `Sheet` now uses `KeyboardAvoidingView behavior="padding"`
+  on both platforms.
+
+#### M2-Android verification *(done 2026-09-09 — emulator E2E)*
+
+1. ✅ Mobile suite 18/18 (new: `buildWidgetSnapshot` depth/done/times case), `tsc` clean.
+2. ✅ Full native build (`expo run:android`, JDK 21 + SDK 36 emulator): app boots, hydrates from
+   the local backend (after adding `10.0.2.2` to `ALLOWED_HOSTS`), Settings shows synced status.
+3. ✅ **Widget pinned via the in-app button** (launcher pin dialog → home screen), rendering the
+   real snapshot: header count, block + indented children, done dimming, times, note dash.
+4. ✅ **＋ button → quick-add sheet** with the now-division pre-selected (Evening at 6:17pm);
+   typed `9pm Tea break` through the widget flow → **widget updated live**: "Tea…" at 9pm
+   appended, header count 4 → 5 (a stale-header artifact of the first installed binary
+   disappeared after reinstall; `updateAll` log-verified writing ids on every state change).
+5. ⏳ On-device (K): same flow on the physical Android phone against hissycal.onrender.com —
+   `cd mobile && npx expo run:android` with the phone plugged in, or an EAS `preview` APK.
 
 ### Phase M3 — Apple Watch app + complication
 

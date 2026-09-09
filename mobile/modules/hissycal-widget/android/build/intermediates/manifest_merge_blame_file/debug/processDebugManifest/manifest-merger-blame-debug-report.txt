@@ -1,0 +1,42 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="expo.modules.hissycalwidget" >
+4
+5    <uses-sdk android:minSdkVersion="24" />
+6
+7    <application>
+7-->/Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:2:3-19:17
+8        <receiver
+8-->/Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:3:5-13:16
+9            android:name="expo.modules.hissycalwidget.HissyCalWidgetProvider"
+9-->/Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:4:9-47
+10            android:exported="false"
+10-->/Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:5:9-33
+11            android:label="HissyCal" >
+11-->/Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:6:9-33
+12            <intent-filter>
+12-->/Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:7:7-9:23
+13                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+13-->/Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:8:9-76
+13-->/Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:8:17-73
+14            </intent-filter>
+15
+16            <meta-data
+16-->/Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:10:7-12:58
+17                android:name="android.appwidget.provider"
+17-->/Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:11:11-52
+18                android:resource="@xml/hissycal_widget_info" />
+18-->/Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:12:11-55
+19        </receiver>
+20
+21        <service
+21-->/Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:15:5-18:68
+22            android:name="expo.modules.hissycalwidget.HissyCalWidgetService"
+22-->/Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:16:9-46
+23            android:exported="false"
+23-->/Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:17:9-33
+24            android:permission="android.permission.BIND_REMOTEVIEWS" />
+24-->/Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:18:9-65
+25    </application>
+26
+27</manifest>

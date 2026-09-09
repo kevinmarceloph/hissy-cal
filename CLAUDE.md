@@ -89,7 +89,12 @@ mobile/src/
   parse.ts            ← quick-add/edit prefix pipeline over shared parsers
   store.ts            ← useCalendarStore: AsyncStorage-first + blob sync (hydrate → debounced PUT → 409 banner)
   components/         ← Sheet, ItemSheet (edit), AddSheet (quick add + hissycal://add), SettingsSheet (URL/token)
-  native/widgetSnapshot.ts ← M2 widget-bridge stub (compact today-document shape)
+  snapshot.ts         ← pure builder of the compact today-document (matches GET /api/today rows)
+  native/widgetSnapshot.ts ← JSON-stringifies the snapshot into the native widget bridge
+modules/hissycal-widget/  ← local Expo module (Android-only): SharedPreferences snapshot bridge +
+                            RemoteViews home-screen widget (list + ＋ → hissycal://add) +
+                            requestPinWidget; JS shim no-ops in Expo Go/iOS. Survives prebuild —
+                            the generated mobile/android/ stays gitignored.
 ```
 
 Run `npm run test` (vitest) and `npx tsc --noEmit` in `mobile/`; dev-run with `npx expo start`

@@ -11,7 +11,8 @@ import type { DropTarget } from './src/drag/logic'
 import AddSheet from './src/components/AddSheet'
 import ItemSheet from './src/components/ItemSheet'
 import SettingsSheet from './src/components/SettingsSheet'
-import { buildWidgetSnapshot, writeWidgetSnapshot } from './src/native/widgetSnapshot'
+import { writeWidgetSnapshot } from './src/native/widgetSnapshot'
+import { buildWidgetSnapshot } from './src/snapshot'
 import { useCalendarStore } from './src/store'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']

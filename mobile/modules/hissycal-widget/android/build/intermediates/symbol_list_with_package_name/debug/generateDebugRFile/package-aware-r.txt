@@ -1,0 +1,14 @@
+expo.modules.hissycalwidget
+drawable widget_add_bg
+drawable widget_bg
+id item_row
+id item_state
+id item_text
+id item_time
+id widget_add
+id widget_date
+id widget_empty
+id widget_list
+layout hissycal_widget
+layout hissycal_widget_item
+xml hissycal_widget_info

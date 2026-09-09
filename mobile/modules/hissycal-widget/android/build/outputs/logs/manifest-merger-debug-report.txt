@@ -1,0 +1,46 @@
+-- Merging decision tree log ---
+manifest
+ADDED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:1:1-20:12
+INJECTED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:1:1-20:12
+	package
+		INJECTED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml
+	xmlns:android
+		ADDED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:1:11-69
+application
+ADDED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:2:3-19:17
+receiver#expo.modules.hissycalwidget.HissyCalWidgetProvider
+ADDED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:3:5-13:16
+	android:label
+		ADDED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:6:9-33
+	android:exported
+		ADDED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:5:9-33
+	android:name
+		ADDED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:4:9-47
+intent-filter#action:name:android.appwidget.action.APPWIDGET_UPDATE
+ADDED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:7:7-9:23
+action#android.appwidget.action.APPWIDGET_UPDATE
+ADDED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:8:9-76
+	android:name
+		ADDED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:8:17-73
+meta-data#android.appwidget.provider
+ADDED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:10:7-12:58
+	android:resource
+		ADDED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:12:11-55
+	android:name
+		ADDED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:11:11-52
+service#expo.modules.hissycalwidget.HissyCalWidgetService
+ADDED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:15:5-18:68
+	android:exported
+		ADDED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:17:9-33
+	android:permission
+		ADDED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:18:9-65
+	android:name
+		ADDED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml:16:9-46
+uses-sdk
+INJECTED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml
+INJECTED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from /Users/kevin/Personal/hissy-cal/.claude/worktrees/happy-beaver-73f323/mobile/modules/hissycal-widget/android/src/main/AndroidManifest.xml

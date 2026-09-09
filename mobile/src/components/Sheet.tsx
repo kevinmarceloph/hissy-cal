@@ -1,6 +1,6 @@
 // Minimal bottom-sheet modal shared by the edit/add/settings surfaces.
 import type { ReactNode } from 'react'
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native'
+import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, View } from 'react-native'
 
 export default function Sheet({ visible, onClose, children }: {
   visible: boolean
@@ -9,7 +9,9 @@ export default function Sheet({ visible, onClose, children }: {
 }) {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
+      {/* 'padding' on BOTH platforms: Android edge-to-edge (SDK 57 default) ignores
+          adjustResize, so without this the sheet sits hidden behind the keyboard. */}
+      <KeyboardAvoidingView behavior="padding" style={styles.fill}>
         <Pressable style={styles.backdrop} onPress={onClose} />
         <View style={styles.sheet}>{children}</View>
       </KeyboardAvoidingView>

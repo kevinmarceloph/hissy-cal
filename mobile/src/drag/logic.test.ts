@@ -189,6 +189,24 @@ describe('parseItemInput', () => {
   })
 })
 
+describe('buildWidgetSnapshot', () => {
+  it('flattens with depth, maps done/cancelled, and carries times/division', async () => {
+    const { buildWidgetSnapshot } = await import('../snapshot')
+    const snap = buildWidgetSnapshot({ items: [
+      item('b', { type: 'block', division: 'morning', startTime: '09:00', children: [
+        item('c', { state: 'done' }),
+        item('x', { state: 'cancelled', children: [item('g')] }),
+      ] }),
+    ] }, 2)
+    expect(snap.items.map(i => [i.id, i.depth, i.done])).toEqual([
+      ['b', 0, false], ['c', 1, true], ['x', 1, true], ['g', 2, false],
+    ])
+    expect(snap.items[0]).toMatchObject({ startTime: '09:00', division: 'morning', type: 'block' })
+    expect(snap.inboxCount).toBe(2)
+    expect(snap.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+})
+
 describe('currentDivisionId', () => {
   it('picks the division whose window contains now', () => {
     expect(currentDivisionId(DIVISIONS, 400)).toBe('morning')

@@ -1,7 +1,8 @@
 // Sync settings: API base URL + shared token (same token the web app uses), stored in
 // AsyncStorage. Saving re-hydrates from the server.
 import { useEffect, useState } from 'react'
-import { Pressable, StyleSheet, Text, TextInput } from 'react-native'
+import { Platform, Pressable, StyleSheet, Text, TextInput } from 'react-native'
+import { isWidgetBridgeAvailable, requestPinWidget } from '../../modules/hissycal-widget/src'
 import type { CalendarStore } from '../store'
 import Sheet from './Sheet'
 
@@ -44,6 +45,11 @@ export default function SettingsSheet({ visible, store, onClose }: {
       <Pressable style={styles.saveBtn} onPress={save}>
         <Text style={styles.saveBtnText}>Save & Sync</Text>
       </Pressable>
+      {Platform.OS === 'android' && isWidgetBridgeAvailable && (
+        <Pressable style={styles.widgetBtn} onPress={() => requestPinWidget()}>
+          <Text style={styles.widgetBtnText}>Add widget to Home Screen</Text>
+        </Pressable>
+      )}
     </Sheet>
   )
 }
@@ -60,4 +66,9 @@ const styles = StyleSheet.create({
     alignItems: 'center', paddingVertical: 12,
   },
   saveBtnText: { color: '#101014', fontSize: 16, fontWeight: '700' },
+  widgetBtn: {
+    backgroundColor: '#24242c', borderRadius: 12,
+    alignItems: 'center', paddingVertical: 12,
+  },
+  widgetBtnText: { color: '#d9d9e0', fontSize: 15, fontWeight: '600' },
 })
