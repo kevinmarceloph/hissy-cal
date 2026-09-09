@@ -1613,6 +1613,20 @@ K reviews each: **port** (rebuild in the new web app), **later** (parity not nee
 - `frontend/` remains the deployed app until the reboot earns the switch (then the Render build
   points at `web/` and `frontend/` retires).
 
+### Groundwork done ahead of the review *(2026-09-09 — feature work waits for K's verdicts)*
+
+- **Band engine lifted to `packages/shared`** (`bandLogic.ts` + `bands.ts`, moved from
+  `mobile/src/`; mobile imports updated, its 18 tests still green, frontend untouched at 450).
+- **[`web/`](web) scaffolded**: Vite + React + TS on `hissycal-shared`, plain-CSS dark tokens
+  matching mobile (no Tailwind, no themes), fresh localStorage keys, `/api` dev proxy
+  (prod will be served same-origin by Django). Renders a **read-only day** — date nav, band
+  headers, block accent bars, state rings, priorities, times, done strikethroughs, inbox count,
+  sync status — via the shared `dayToBands`/`flattenBands` rows, plus a minimal API URL/token
+  settings row. A visible banner marks it read-only pending this review.
+- Verified in the browser against the local backend: hydrated the same blob the mobile app and
+  Android widget show (including items created through the widget flow) and rendered the
+  structure exactly as stored. `npm run build` green; "web dev" added to `.claude/launch.json`.
+
 ---
 
 ## Future

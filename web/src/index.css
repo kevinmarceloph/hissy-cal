@@ -1,0 +1,51 @@
+/* Web reboot design tokens — one designed dark theme (Phase W list, item 19),
+   matching the mobile app's palette. */
+:root {
+  --bg: #101014;
+  --bg-raised: #1a1a20;
+  --bg-input: #24242c;
+  --ink: #f0f0f4;
+  --ink-soft: #d9d9e0;
+  --ink-mute: #8a8a94;
+  --ink-faint: #55555f;
+  --ring: #6b6b76;
+  --accent: #7a9bff;
+  --done: #3fbf7f;
+  --danger: #ff7a6b;
+  --anytime: #8a8a94;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+input {
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg-input);
+  border: none;
+  border-radius: 8px;
+  padding: 8px 10px;
+  outline: none;
+}
+input::placeholder { color: var(--ink-faint); }
