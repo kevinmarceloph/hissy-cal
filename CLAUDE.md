@@ -100,8 +100,9 @@ modules/hissycal-widget/  ← local Expo module (Android + iOS): snapshot bridge
 Run `npm run test` (vitest) and `npx tsc --noEmit` in `mobile/`; dev-run with `npx expo start`
 (Expo Go). `EXPO_PUBLIC_API_URL` / `EXPO_PUBLIC_API_TOKEN` set dev-time sync defaults.
 iOS native builds: `npx expo run:ios` (needs `LANG=en_US.UTF-8` for pod install in
-non-interactive shells). The WidgetKit widget lives in `mobile/targets/widget/` (via
-`@bacons/apple-targets`); `mobile/patches/` + `plugins/withXcode26Fixes.js` carry the Xcode 26.2
+non-interactive shells). The WidgetKit widget lives in `mobile/targets/widget/`, the watch app in `mobile/targets/watch/`
+and its complication in `mobile/targets/watch-widget/` (all via `@bacons/apple-targets`; the
+phone pushes {snapshot, config} to the watch over WCSession); `mobile/patches/` + `plugins/withXcode26Fixes.js` carry the Xcode 26.2
 compatibility fixes for expo-modules-jsi — drop when Expo catches up.
 
 Web reboot (Phase W, `web/`) — fresh Vite + React + TS client on `hissycal-shared`, dark-first,

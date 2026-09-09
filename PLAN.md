@@ -1535,6 +1535,42 @@ dir (which stays gitignored):
 
 ### Phase M3 — Apple Watch app + complication
 
+#### Implementation *(built 2026-09-09 — [`targets/watch/`](mobile/targets/watch), [`targets/watch-widget/`](mobile/targets/watch-widget))*
+
+- **Data path (revised from the original plan):** iPhone↔Watch App Groups don't share, so the
+  phone pushes `{snapshot, config}` as **WCSession application context** (latest-state semantics —
+  ideal for a today-document). `WatchBridge` in the hissycal-widget module pushes on every
+  snapshot/config write and on session activation; the watch's `PhoneLink` receives, persists
+  into the **watch-local** App Group (same group id, distinct container), and reloads
+  complication timelines. No WatchConnectivity needed for the token beyond this same channel.
+- **Watch app** (`watch` target via apple-targets, SwiftUI, watchOS 10+): "N left" title,
+  carousel list (block accent bars + 9am labels, note dashes, tappable rings), tap-to-complete =
+  local flip + `PATCH /api/items/<id>` (M0), ＋ sheet with a `TextField` (native
+  dictation/scribble/QWERTY) → `POST /api/items` into the snapshot's date, appending the
+  server-assigned id locally. Empty states for unsynced/clear days.
+- **Complication** (`watch-widget` target): accessoryRectangular (next ≤2 remaining items +
+  count), accessoryCircular (count ring), accessoryInline (next item text); reads the watch-side
+  App Group snapshot only (zero networking); timeline entries pre-scheduled at each item's
+  `startTime` so "next" advances offline. Bundle id must be prefixed by the watch app's
+  (`….watch.complication`) — the launch-time installer enforces it.
+- **Toolchain notes:** watchOS 26.2 simulator runtime downloaded via
+  `xcodebuild -downloadPlatform watchOS`; watch sim created + paired with the iPhone sim
+  (`simctl pair`). Raw-`xcodebuild` dev loops may drop `ReactNativeDependencies.framework` from
+  the app bundle (RN 0.86 prebuilt-core quirk) — `expo run:ios` embeds it correctly; the manual
+  fix is copying it from `XCFrameworkIntermediates` into `HissyCal.app/Frameworks`.
+
+#### Verification *(2026-09-09 — simulator E2E, tap flows pending)*
+
+1. ✅ Builds green with both targets on first compile; mobile 18/18 + `tsc` unchanged.
+2. ✅ Watch app installed on the paired watch sim (embedded in the phone app's `Watch/` dir).
+3. ✅ **Phone → watch pipeline live:** phone app boot pushed the application context; the watch
+   rendered the real day — "5 left" title, Deep work block with accent + 9am, done item struck —
+   after starting from the "Open HissyCal on your iPhone to sync" empty state.
+4. ⏳ Tap-to-complete + dictation add on the sim need the one-time watch device-access grant in
+   the simulator panel (prompted while K was away); both reuse the PATCH/POST paths already
+   E2E-verified from the iOS widget. Complication placement on a watch face likewise needs taps.
+5. ⏳ On-device: next EAS development build carries the watch app + complication.
+
 - **watchOS app (SwiftUI, target inside the iOS project):** today's items as a flat time-ordered
   list (division shown as a colored section header), tap to toggle done (`PATCH`), quick add via
   dictation/scribble (`POST /api/items` into today). Talks to the backend directly over
