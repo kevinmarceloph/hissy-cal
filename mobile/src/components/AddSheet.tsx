@@ -3,8 +3,7 @@
 // contains "now". Also the target of the hissycal://add deep link (M2 widgets).
 import { useEffect, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
-import { logicalNowMinutes, readDayStartHour, type DivisionConfig } from 'hissycal-shared'
-import { ANYTIME_ID, currentDivisionId } from '../bands'
+import { ANYTIME_ID, currentDivisionId, logicalNowMinutes, readDayStartHour, type DivisionConfig } from 'hissycal-shared'
 import type { CalendarStore } from '../store'
 import Sheet from './Sheet'
 

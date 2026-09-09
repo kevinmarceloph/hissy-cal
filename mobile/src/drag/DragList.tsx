@@ -18,11 +18,10 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated'
 import * as Haptics from 'expo-haptics'
-import { formatTimeCompact } from 'hissycal-shared'
 import {
-  buildCompact, flattenBands, resolveDrop, spanLenAt,
+  buildCompact, flattenBands, formatTimeCompact, resolveDrop, spanLenAt,
   type Band, type DropTarget, type Row,
-} from './logic'
+} from 'hissycal-shared'
 
 export const ROW_H = 48
 const INDENT = 22

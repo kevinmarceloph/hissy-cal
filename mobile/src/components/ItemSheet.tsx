@@ -5,8 +5,8 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import {
   addDaysISO, findItemById, formatTimeCompact, minutesToTime, parseTimeString, todayISO,
   type CalendarItem, type DivisionConfig, type ItemState, type Priority,
+  ANYTIME_ID,
 } from 'hissycal-shared'
-import { ANYTIME_ID } from '../bands'
 import type { CalendarStore } from '../store'
 import Sheet from './Sheet'
 

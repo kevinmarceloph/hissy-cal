@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendarItem } from 'hissycal-shared'
-import { ANYTIME_ID, bandsToDayItems, currentDivisionId, dayToBands } from '../bands'
 import { parseItemInput } from '../parse'
 import {
-  applyBandsDrop, buildCompact, flattenBands, resolveDrop, spanLenAt,
-  type Band,
-} from './logic'
+  ANYTIME_ID, applyBandsDrop, bandsToDayItems, buildCompact, currentDivisionId,
+  dayToBands, flattenBands, resolveDrop, spanLenAt,
+} from 'hissycal-shared'
 
 const item = (id: string, over: Partial<CalendarItem> = {}): CalendarItem => ({
   id, type: 'task', text: id, children: [], state: 'todo', priority: 0, expanded: true, ...over,

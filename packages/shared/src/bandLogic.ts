@@ -1,8 +1,9 @@
-// Pure drag/drop logic over real CalendarItem trees, generalized from the M1a spike.
+// Pure drag/drop logic over CalendarItem trees, generalized from the M1a spike.
 // Operates on "bands" — ordered groups of top-level items (day view: Anytime + each
-// division; inbox view: a single band) — so both screens share one engine. No RN
-// imports: unit-tested with vitest and called from Reanimated worklets.
-import type { CalendarItem, ItemState, ItemType, Priority } from 'hissycal-shared'
+// division; inbox view: a single band) — so every client shares one engine: the mobile
+// app calls it from Reanimated worklets (hence the 'worklet' directives, inert
+// elsewhere) and the web reboot from its pointer-events drag layer.
+import type { CalendarItem, ItemState, ItemType, Priority } from './types'
 
 export interface Band {
   id: string

@@ -11,9 +11,9 @@ import {
   normalizeInboxes, SaveConflictError, setDayStartHourProvider, stripViewState, todayISO,
   type AppState, type CalendarItem, type DivisionConfig, type HistoryLocation,
   type ItemState, type Priority, type ServerState, type SyncDocument, type SyncedSettings,
+  ANYTIME_ID, applyBandsDrop, bandsToDayItems, dayToBands, inboxToBands,
+  type DropTarget,
 } from 'hissycal-shared'
-import { ANYTIME_ID, bandsToDayItems, dayToBands, inboxToBands } from './bands'
-import { applyBandsDrop, type DropTarget } from './drag/logic'
 import { parseItemInput } from './parse'
 
 const STATE_KEY = 'hissycal-mobile-state-v1'

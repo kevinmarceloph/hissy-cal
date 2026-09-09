@@ -1,6 +1,6 @@
 // Mapping between HissyCal day/inbox state and the drag engine's semantics-free bands.
-import type { CalendarItem, DivisionConfig, InboxData } from 'hissycal-shared'
-import type { Band } from './drag/logic'
+import type { CalendarItem, DivisionConfig, InboxData } from './types'
+import type { Band } from './bandLogic'
 
 export const ANYTIME_ID = 'anytime'
 export const ANYTIME_COLOR = '#8a8a94'
