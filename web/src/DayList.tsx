@@ -4,10 +4,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   currentDivisionId, findItemById, formatTimeCompact, logicalNowMinutes,
-  readDayStartHour, todayISO,
+  rangeBetween, readDayStartHour, todayISO,
   type AppState, type Band, type DropTarget, type Row,
 } from 'hissycal-shared'
 import { useBandDrag } from './drag/useBandDrag'
+import SelectionBar from './SelectionBar'
 import type { WebStore } from './store'
 
 function textOf(state: AppState, id: string): string {
@@ -30,6 +31,7 @@ export default function DayList({ store, bands, inboxMode, onOpenSheet }: {
 }) {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
+  const [selected, setSelected] = useState<string[]>([])
   const caretRef = useRef<number | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const skipCommitRef = useRef(false)
@@ -53,6 +55,26 @@ export default function DayList({ store, bands, inboxMode, onOpenSheet }: {
   const isToday = !inboxMode && store.state.selectedDate === todayISO()
   const nowMinutes = logicalNowMinutes(readDayStartHour())
   const currentDiv = isToday ? currentDivisionId(ctx.divisions, nowMinutes) : null
+
+  // W6 multi-select: selection is view state, active iff non-empty. Ids that leave the
+  // visible rows (deleted, day/inbox switched, collapsed away) are pruned so the mode
+  // can't get stuck on invisible items.
+  useEffect(() => {
+    setSelected(sel => {
+      const pruned = sel.filter(id => itemIds.includes(id))
+      return pruned.length === sel.length ? sel : pruned
+    })
+  }, [itemIds])
+
+  // Escape exits the mode (the edit input handles its own Escape first).
+  useEffect(() => {
+    if (selected.length === 0) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !(e.target instanceof HTMLInputElement)) setSelected([])
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [selected.length])
 
   // Refocus on start-edit AND after structural ops remount the input (indent, move,
   // merge…). Plain typing never re-renders the tree (commits happen on boundaries),
@@ -91,6 +113,32 @@ export default function DayList({ store, bands, inboxMode, onOpenSheet }: {
   }
 
   const stopEdit = () => { setEditingId(null); setDraft('') }
+
+  const toggleSelect = (id: string) => {
+    setSelected(sel => sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id])
+  }
+
+  // Modifier-click selection, handled at pointerdown — before an active edit input
+  // blurs — so the edited item can seed the selection ("clicking selected it first").
+  // Shift extends a range from the last-selected anchor; Ctrl/Cmd toggles the item.
+  const modifierSelect = (row: Row, isRange: boolean) => {
+    window.getSelection()?.removeAllRanges() // no native shift-click text selection
+    let seed = selected
+    if (editingId !== null && editingId !== row.id) {
+      skipCommitRef.current = true
+      commitText()
+      stopEdit()
+      if (!seed.includes(editingId)) seed = [...seed, editingId]
+    }
+    if (isRange && seed.length > 0) {
+      const range = rangeBetween(itemIds, seed[seed.length - 1], row.id)
+      setSelected([...new Set([...seed, ...range])])
+    } else if (seed.includes(row.id)) {
+      setSelected(seed.filter(x => x !== row.id))
+    } else {
+      setSelected([...seed, row.id])
+    }
+  }
 
   const editNeighbor = (dir: 'up' | 'down') => {
     if (editingId === null) return
@@ -242,8 +290,20 @@ export default function DayList({ store, bands, inboxMode, onOpenSheet }: {
         <ItemRow
           key={row.id} row={row} store={store} inboxMode={inboxMode}
           dimmed={isPast} rowRef={drag.registerRow(row.id)}
-          onPointerDown={drag.onRowPointerDown(row, index)}
+          onPointerDown={e => {
+            // Modifier-clicks select (at pointerdown, before an edit input blurs) and
+            // never arm a drag; everything else keeps the normal drag/edit path.
+            if ((e.shiftKey || e.ctrlKey || e.metaKey)
+              && !(e.target as HTMLElement).closest('input, button, a')) {
+              e.preventDefault()
+              modifierSelect(row, e.shiftKey)
+              return
+            }
+            drag.onRowPointerDown(row, index)(e)
+          }}
           editing={editingId === row.id} draft={draft} inputRef={inputRef}
+          selected={selected.includes(row.id)} selectMode={selected.length > 0}
+          onToggleSelect={() => toggleSelect(row.id)}
           onStartEdit={caret => startEdit(row, caret)}
           onDraft={setDraft} onKeyDown={onKeyDown} onBlur={onBlur} onPaste={onPaste}
           onOpenSheet={() => onOpenSheet(row.id)}
@@ -253,7 +313,18 @@ export default function DayList({ store, bands, inboxMode, onOpenSheet }: {
   })
   flushGhost()
 
-  return <main>{out}</main>
+  return (
+    <>
+      <main className={selected.length > 0 ? 'selecting' : undefined}>{out}</main>
+      {selected.length > 0 && (
+        <SelectionBar
+          store={store} inboxMode={inboxMode}
+          orderedIds={itemIds.filter(id => selected.includes(id))}
+          onClear={() => setSelected([])}
+        />
+      )}
+    </>
+  )
 }
 
 function formatClock(): string {
@@ -261,7 +332,7 @@ function formatClock(): string {
   return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-function ItemRow({ row, store, inboxMode, dimmed, rowRef, onPointerDown, editing, draft, inputRef, onStartEdit, onDraft, onKeyDown, onBlur, onPaste, onOpenSheet }: {
+function ItemRow({ row, store, inboxMode, dimmed, rowRef, onPointerDown, editing, draft, inputRef, selected, selectMode, onToggleSelect, onStartEdit, onDraft, onKeyDown, onBlur, onPaste, onOpenSheet }: {
   row: Row
   store: WebStore
   inboxMode: boolean
@@ -271,6 +342,9 @@ function ItemRow({ row, store, inboxMode, dimmed, rowRef, onPointerDown, editing
   editing: boolean
   draft: string
   inputRef: React.MutableRefObject<HTMLInputElement | null>
+  selected: boolean
+  selectMode: boolean
+  onToggleSelect: () => void
   onStartEdit: (caret: number | null) => void
   onDraft: (v: string) => void
   onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void
@@ -284,7 +358,7 @@ function ItemRow({ row, store, inboxMode, dimmed, rowRef, onPointerDown, editing
     : row.endTime ? `–${formatTimeCompact(row.endTime)}` : ''
   return (
     <div
-      className={`item-row ${dimmed ? 'band-past' : ''}`}
+      className={`item-row ${dimmed ? 'band-past' : ''} ${selected ? 'item-selected' : ''}`}
       ref={rowRef}
       onPointerDown={onPointerDown}
       style={{ paddingLeft: Math.min(row.depth, 4) * 22 }}
@@ -317,7 +391,13 @@ function ItemRow({ row, store, inboxMode, dimmed, rowRef, onPointerDown, editing
       ) : (
         <span
           className={`text ${row.type === 'block' ? 'text-block' : ''} ${done ? 'text-done' : ''}`}
-          onClick={() => onStartEdit(null)}
+          onClick={e => {
+            // Modifier-clicks were consumed at pointerdown; while a selection is
+            // active a plain click toggles membership, otherwise it opens the edit.
+            if (e.shiftKey || e.ctrlKey || e.metaKey) return
+            if (selectMode) onToggleSelect()
+            else onStartEdit(null)
+          }}
         >
           {row.text || <span className="text-empty">…</span>}
         </span>

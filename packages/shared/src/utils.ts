@@ -247,6 +247,23 @@ export function parseDayTemplate(raw: unknown): CalendarItem[] | null {
   return obj.items.every(isItem) ? (obj.items as CalendarItem[]) : null
 }
 
+// Multi-select bulk ops: drop ids whose ancestor is also selected, so a structural op
+// (move/delete/duplicate) applied per-id never double-applies to a parent and its child.
+// Input order is preserved; ids not found anywhere are kept (the op skips them anyway).
+export function pruneNestedIds(state: AppState, ids: string[]): string[] {
+  const sel = new Set(ids)
+  const nested = new Set<string>()
+  const walk = (items: CalendarItem[], underSelected: boolean) => {
+    for (const it of items) {
+      if (underSelected && sel.has(it.id)) nested.add(it.id)
+      walk(it.children, underSelected || sel.has(it.id))
+    }
+  }
+  for (const day of Object.values(state.days)) walk(day.items, false)
+  for (const ib of state.inboxes) walk(ib.items, false)
+  return ids.filter(id => !nested.has(id))
+}
+
 export function findItemById(items: CalendarItem[], id: string): CalendarItem | null {
   for (const item of items) {
     if (item.id === id) return item

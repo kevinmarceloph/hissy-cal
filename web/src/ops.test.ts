@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { AppState, CalendarItem } from 'hissycal-shared'
 import {
-  applyDayDrop, collectVacuumCandidates, countDivisionUses, createItemAfter,
+  applyDayDrop, bulkDelete, bulkDuplicate, bulkMarkDone, bulkMoveToDate, bulkMoveToInbox,
+  collectVacuumCandidates, countDivisionUses, createItemAfter,
   createItemInBand, createItemsAfter, dedentItem, deleteItem, indentItem, mergeIntoPrev,
   moveItemSibling, moveToDate, moveToInbox, toggleItemState,
   updateItemText, type OpCtx,
 } from './ops'
-import { buildCompact, dayToBands, flattenBands, resolveDrop, spanLenAt } from 'hissycal-shared'
+import { buildCompact, dayToBands, flattenBands, pruneNestedIds, resolveDrop, spanLenAt } from 'hissycal-shared'
 
 const item = (id: string, over: Partial<CalendarItem> = {}): CalendarItem => ({
   id, type: 'task', text: id, children: [], state: 'todo', priority: 0, expanded: true, ...over,
@@ -212,6 +213,63 @@ describe('content ops', () => {
     const moved = s.days['2026-09-10'].items.at(-1)!
     expect(moved.startTime).toBe('09:00')
     expect(moved.division).toBe('evening')
+  })
+})
+
+describe('bulk ops (W6 multi-select)', () => {
+  it('pruneNestedIds drops ids whose ancestor is also selected, keeping order', () => {
+    expect(pruneNestedIds(base(), ['c1', 'b1', 'm1'])).toEqual(['b1', 'm1'])
+    expect(pruneNestedIds(base(), ['c1', 'c2', 'm1'])).toEqual(['c1', 'c2', 'm1'])
+  })
+
+  it('bulkMarkDone marks every id done, including nested ones', () => {
+    const s = bulkMarkDone(base(), ['m1', 'c1', 'i1'])
+    expect(s.days[DATE].items.find(i => i.id === 'm1')!.state).toBe('done')
+    expect(s.days[DATE].items[0].children[0].state).toBe('done')
+    expect(s.inboxes[0].items[0].state).toBe('done')
+  })
+
+  it('bulkMoveToDate moves in the given order, pruning nested selections', () => {
+    const s = bulkMoveToDate(base(), ['m1', 'c1', 'b1', 'e1'], '2026-09-10', 'evening')
+    const moved = s.days['2026-09-10'].items
+    expect(moved.map(i => i.id)).toEqual(['m1', 'b1', 'e1'])
+    expect(moved.every(i => i.division === 'evening')).toBe(true)
+    // c1 rode along inside b1 instead of being extracted
+    expect(moved[1].children.map(c => c.id)).toEqual(['c1', 'c2'])
+    expect(moved[0].history!.at(-1)!.type).toBe('moved')
+    expect(dayIds(s)).toEqual(['m2', 'loose'])
+  })
+
+  it('bulkMoveToInbox clears times + divisions on each moved item', () => {
+    const state = base()
+    state.days[DATE].items[1].startTime = '09:00'
+    const s = bulkMoveToInbox(state, ['m1', 'e1'])
+    const tail = s.inboxes[0].items.slice(-2)
+    expect(tail.map(i => i.id)).toEqual(['m1', 'e1'])
+    expect(tail[0].startTime).toBeUndefined()
+    expect(tail.every(i => i.division === undefined)).toBe(true)
+  })
+
+  it('bulkDelete removes each id once, tolerating nested selections', () => {
+    const s = bulkDelete(base(), ['c2', 'b1', 'i2'])
+    expect(dayIds(s)).toEqual(['m1', 'e1', 'm2', 'loose'])
+    expect(s.inboxes[0].items.map(i => i.id)).toEqual(['i1'])
+  })
+
+  it('bulkDuplicate inserts fresh-id copies right after their originals', () => {
+    const s = bulkDuplicate(base(), ['b1', 'c1', 'm1'])
+    const ids = dayIds(s)
+    expect(ids).toHaveLength(7) // b1 copy + m1 copy; c1 pruned (inside b1)
+    expect(ids[0]).toBe('b1')
+    const b1Copy = s.days[DATE].items[1]
+    expect(b1Copy.id).not.toBe('b1')
+    expect(b1Copy.text).toBe('b1')
+    expect(b1Copy.children.map(c => c.text)).toEqual(['c1', 'c2'])
+    expect(b1Copy.children.every(c => c.id !== 'c1' && c.id !== 'c2')).toBe(true)
+    expect(b1Copy.history!.at(-1)!.type).toBe('created')
+    expect(ids[2]).toBe('m1')
+    expect(s.days[DATE].items[3].text).toBe('m1')
+    expect(s.days[DATE].items[3].id).not.toBe('m1')
   })
 })
 

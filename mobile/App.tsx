@@ -4,10 +4,12 @@ import { StatusBar } from 'expo-status-bar'
 import * as Linking from 'expo-linking'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
-import { dayToBands, inboxToBands, todayISO, type DropTarget } from 'hissycal-shared'
+import { dayToBands, flattenBands, inboxToBands, todayISO, type DropTarget } from 'hissycal-shared'
 import DragList from './src/drag/DragList'
 import AddSheet from './src/components/AddSheet'
 import ItemSheet from './src/components/ItemSheet'
+import RescheduleSheet from './src/components/RescheduleSheet'
+import SelectionBar from './src/components/SelectionBar'
 import SettingsSheet from './src/components/SettingsSheet'
 import { writeWidgetSnapshot } from './src/native/widgetSnapshot'
 import { buildWidgetSnapshot } from './src/snapshot'
@@ -28,6 +30,10 @@ export default function App() {
   const [editId, setEditId] = useState<string | null>(null)
   const [addOpen, setAddOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // W6 multi-select: mode is active iff non-empty (swipe left seeds it, taps toggle).
+  const [selection, setSelection] = useState<string[]>([])
+  // Right-swipe / bulk "Schedule" target: the ids the open reschedule sheet applies to.
+  const [reschedIds, setReschedIds] = useState<string[] | null>(null)
 
   const { state } = store
   const isToday = state.selectedDate === todayISO()
@@ -38,6 +44,30 @@ export default function App() {
     return dayToBands(day?.items ?? [], store.divisionsFor(state.selectedDate))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inboxMode, day, store.activeInbox, state.selectedDate, store.settings])
+
+  // Visible item ids in visual order — bulk actions apply in this order, and ids that
+  // leave the visible rows (deleted, day/inbox switched) are pruned from the selection.
+  const rowOrder = useMemo(() => flattenBands(bands).filter(r => r.kind === 'item').map(r => r.id), [bands])
+  useEffect(() => {
+    setSelection(sel => {
+      const pruned = sel.filter(id => rowOrder.includes(id))
+      return pruned.length === sel.length ? sel : pruned
+    })
+  }, [rowOrder])
+
+  const orderedSelection = useMemo(
+    () => rowOrder.filter(id => selection.includes(id)),
+    [rowOrder, selection],
+  )
+
+  const toggleSelect = useCallback((id: string) => {
+    setSelection(sel => (sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id]))
+  }, [])
+
+  const consumeSelection = useCallback((fn: (ids: string[]) => void) => {
+    fn(orderedSelection)
+    setSelection([])
+  }, [orderedSelection])
 
   const onCommitDrop = useCallback((dragId: string, t: DropTarget) => {
     if (inboxMode) store.applyInboxDrop(dragId, t)
@@ -120,14 +150,44 @@ export default function App() {
             onPressRow={setEditId}
             onToggleState={store.toggleItemState}
             onToggleExpand={store.toggleExpanded}
+            selectedIds={selection}
+            onToggleSelect={toggleSelect}
+            onSwipeRight={id => setReschedIds([id])}
+            onSwipeLeft={id => setSelection([id])}
             emptyHint={inboxMode ? 'Inbox is empty' : 'Nothing scheduled — tap ＋'}
           />
 
-          <Pressable style={styles.fab} onPress={() => setAddOpen(true)}>
-            <Text style={styles.fabText}>+</Text>
-          </Pressable>
+          {selection.length > 0 ? (
+            <SelectionBar
+              count={selection.length}
+              inboxMode={inboxMode}
+              onDone={() => consumeSelection(store.bulkMarkDone)}
+              onSchedule={() => setReschedIds(orderedSelection)}
+              onMove={() => consumeSelection(ids => (
+                inboxMode ? store.bulkMoveToDate(ids, todayISO()) : store.bulkMoveToInbox(ids)
+              ))}
+              onDuplicate={() => consumeSelection(store.bulkDuplicate)}
+              onDelete={() => consumeSelection(store.bulkDelete)}
+              onClear={() => setSelection([])}
+            />
+          ) : (
+            <Pressable style={styles.fab} onPress={() => setAddOpen(true)}>
+              <Text style={styles.fabText}>+</Text>
+            </Pressable>
+          )}
 
           <ItemSheet id={editId} store={store} onClose={() => setEditId(null)} />
+          <RescheduleSheet
+            visible={reschedIds !== null}
+            count={reschedIds?.length ?? 0}
+            divisions={store.divisionsFor(state.selectedDate)}
+            onPick={(date, division) => {
+              if (reschedIds) store.bulkMoveToDate(reschedIds, date, division)
+              setReschedIds(null)
+              setSelection([])
+            }}
+            onClose={() => setReschedIds(null)}
+          />
           <AddSheet visible={addOpen} store={store} inboxMode={inboxMode} onClose={() => setAddOpen(false)} />
           <SettingsSheet visible={settingsOpen} store={store} onClose={() => setSettingsOpen(false)} />
         </SafeAreaView>

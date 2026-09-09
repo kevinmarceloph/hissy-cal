@@ -6,9 +6,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState as RNAppState } from 'react-native'
 import {
-  addDaysISO, appendHistory, applyExpanded, collectExpanded, createStateApi,
-  DEFAULT_DAY_START_HOUR, DEFAULT_DIVISIONS, effectiveDivisions, newId,
-  normalizeInboxes, SaveConflictError, setDayStartHourProvider, stripViewState, todayISO,
+  addDaysISO, appendHistory, applyExpanded, cloneItemsWithNewIds, collectExpanded,
+  createStateApi, DEFAULT_DAY_START_HOUR, DEFAULT_DIVISIONS, effectiveDivisions, newId,
+  normalizeInboxes, pruneNestedIds, SaveConflictError, setDayStartHourProvider,
+  stripViewState, todayISO,
   type AppState, type CalendarItem, type DivisionConfig, type HistoryLocation,
   type ItemState, type Priority, type ServerState, type SyncDocument, type SyncedSettings,
   ANYTIME_ID, applyBandsDrop, bandsToDayItems, dayToBands, inboxToBands,
@@ -64,6 +65,36 @@ function removeEverywhere(state: AppState, id: string): { item: CalendarItem; fr
     if (item) return { item, from: { kind: 'inbox', inboxId: ib.id, inboxName: ib.name } }
   }
   return null
+}
+
+// Clears startTime + division on entry (inbox items have neither); endTime rides along.
+// Mutates the draft; shared by the single-item action and the W6 bulk one.
+function moveOneToInbox(d: AppState, id: string): void {
+  const removed = removeEverywhere(d, id)
+  if (!removed) return
+  const ib = d.inboxes.find(i => i.id === d.activeInboxId) ?? d.inboxes[0]
+  delete removed.item.startTime
+  delete removed.item.division
+  removed.item.history = appendHistory(removed.item.history, {
+    type: 'moved', at: new Date().toISOString(),
+    from: removed.from, to: { kind: 'inbox', inboxId: ib.id, inboxName: ib.name },
+  })
+  ib.items.push(removed.item)
+}
+
+// Re-schedule: move to a day (optionally into a division). Times are preserved.
+function moveOneToDate(d: AppState, id: string, date: string, division?: string): void {
+  const removed = removeEverywhere(d, id)
+  if (!removed) return
+  if (division !== undefined) {
+    if (division === ANYTIME_ID) delete removed.item.division
+    else removed.item.division = division
+  }
+  removed.item.history = appendHistory(removed.item.history, {
+    type: 'moved', at: new Date().toISOString(),
+    from: removed.from, to: { kind: 'day', date, division: removed.item.division },
+  })
+  ;(d.days[date] ??= { items: [] }).items.push(removed.item)
 }
 
 function mutateItem(state: AppState, id: string, fn: (item: CalendarItem) => void): boolean {
@@ -333,36 +364,69 @@ export function useCalendarStore() {
     edit(d => { removeEverywhere(d, id) })
   }, [edit])
 
-  // Clears startTime + division on entry (inbox items have neither); endTime rides along.
   const moveToInbox = useCallback((id: string) => {
-    edit(d => {
-      const removed = removeEverywhere(d, id)
-      if (!removed) return
-      const ib = d.inboxes.find(i => i.id === d.activeInboxId) ?? d.inboxes[0]
-      delete removed.item.startTime
-      delete removed.item.division
-      removed.item.history = appendHistory(removed.item.history, {
-        type: 'moved', at: new Date().toISOString(),
-        from: removed.from, to: { kind: 'inbox', inboxId: ib.id, inboxName: ib.name },
-      })
-      ib.items.push(removed.item)
-    })
+    edit(d => { moveOneToInbox(d, id) })
   }, [edit])
 
-  // Re-schedule: move to a day (optionally into a division). Times are preserved.
   const moveToDate = useCallback((id: string, date: string, division?: string) => {
+    edit(d => { moveOneToDate(d, id, date, division) })
+  }, [edit])
+
+  // ── W6 multi-select bulk actions. Callers pass ids in visual order; structural
+  // ops prune nested selections (a moved/deleted/duplicated parent covers its kids).
+
+  const bulkMarkDone = useCallback((ids: string[]) => {
+    edit(d => { for (const id of ids) mutateItem(d, id, it => { it.state = 'done' }) })
+  }, [edit])
+
+  const bulkMoveToDate = useCallback((ids: string[], date: string, division?: string) => {
+    edit(d => { for (const id of pruneNestedIds(d, ids)) moveOneToDate(d, id, date, division) })
+  }, [edit])
+
+  const bulkMoveToInbox = useCallback((ids: string[]) => {
+    edit(d => { for (const id of pruneNestedIds(d, ids)) moveOneToInbox(d, id) })
+  }, [edit])
+
+  const bulkDelete = useCallback((ids: string[]) => {
+    edit(d => { for (const id of pruneNestedIds(d, ids)) removeEverywhere(d, id) })
+  }, [edit])
+
+  // Each duplicate lands right after its original (children cloned, ids fresh) with a
+  // fresh 'created' history instead of the original's provenance.
+  const bulkDuplicate = useCallback((ids: string[]) => {
     edit(d => {
-      const removed = removeEverywhere(d, id)
-      if (!removed) return
-      if (division !== undefined) {
-        if (division === ANYTIME_ID) delete removed.item.division
-        else removed.item.division = division
+      const findList = (id: string): { list: CalendarItem[]; index: number } | null => {
+        const search = (items: CalendarItem[]): { list: CalendarItem[]; index: number } | null => {
+          const i = items.findIndex(it => it.id === id)
+          if (i >= 0) return { list: items, index: i }
+          for (const it of items) {
+            const deep = search(it.children)
+            if (deep) return deep
+          }
+          return null
+        }
+        for (const day of Object.values(d.days)) {
+          const found = search(day.items)
+          if (found) return found
+        }
+        for (const ib of d.inboxes) {
+          const found = search(ib.items)
+          if (found) return found
+        }
+        return null
       }
-      removed.item.history = appendHistory(removed.item.history, {
-        type: 'moved', at: new Date().toISOString(),
-        from: removed.from, to: { kind: 'day', date, division: removed.item.division },
-      })
-      ;(d.days[date] ??= { items: [] }).items.push(removed.item)
+      const stripHistory = (it: CalendarItem) => {
+        delete it.history
+        it.children.forEach(stripHistory)
+      }
+      for (const id of pruneNestedIds(d, ids)) {
+        const loc = findList(id)
+        if (!loc) continue
+        const copy = cloneItemsWithNewIds([loc.list[loc.index]])[0]
+        stripHistory(copy)
+        copy.history = appendHistory(undefined, { type: 'created', at: new Date().toISOString() })
+        loc.list.splice(loc.index + 1, 0, copy)
+      }
     })
   }, [edit])
 
@@ -425,6 +489,7 @@ export function useCalendarStore() {
     toggleItemState, setItemState, setItemPriority, toggleExpanded,
     updateItemText, setItemTimes, addItem, deleteItem,
     moveToInbox, moveToDate, applyDayDrop, applyInboxDrop, setActiveInbox,
+    bulkMarkDone, bulkMoveToDate, bulkMoveToInbox, bulkDelete, bulkDuplicate,
     saveConfig, resolveConflict, refresh: hydrate,
   }
 }

@@ -4,8 +4,8 @@
 // and the active inbox. Sibling semantics follow the visual grouping (top-level day
 // items grouped by division band, matching the old web's resolveSiblings contract).
 import {
-  appendHistory, applyBandsDrop, bandsToDayItems, dayToBands, findItemById,
-  inboxToBands, newId, parseItemInput,
+  appendHistory, applyBandsDrop, bandsToDayItems, cloneItemsWithNewIds, dayToBands,
+  findItemById, inboxToBands, newId, parseItemInput, pruneNestedIds,
   type AppState, type CalendarItem, type DivisionConfig, type DropTarget,
   type HistoryLocation,
 } from 'hissycal-shared'
@@ -248,8 +248,8 @@ export function deleteItem(state: AppState, ctx: OpCtx, id: string): AppState {
   return s
 }
 
-function mutate(state: AppState, id: string, fn: (item: CalendarItem) => void): AppState {
-  const s = clone(state)
+// Mutates `s` in place; true when the item was found.
+function mutateIn(s: AppState, id: string, fn: (item: CalendarItem) => void): boolean {
   const visit = (items: CalendarItem[]): boolean => {
     for (const it of items) {
       if (it.id === id) { fn(it); return true }
@@ -257,9 +257,14 @@ function mutate(state: AppState, id: string, fn: (item: CalendarItem) => void): 
     }
     return false
   }
-  for (const day of Object.values(s.days)) if (visit(day.items)) return s
-  for (const ib of s.inboxes) if (visit(ib.items)) return s
-  return state
+  for (const day of Object.values(s.days)) if (visit(day.items)) return true
+  for (const ib of s.inboxes) if (visit(ib.items)) return true
+  return false
+}
+
+function mutate(state: AppState, id: string, fn: (item: CalendarItem) => void): AppState {
+  const s = clone(state)
+  return mutateIn(s, id, fn) ? s : state
 }
 
 export function toggleItemState(state: AppState, id: string): AppState {
@@ -310,11 +315,10 @@ function removeEverywhere(s: AppState, id: string): { item: CalendarItem; from: 
   return null
 }
 
-// Clears startTime + division on entry (inbox items carry neither).
-export function moveToInbox(state: AppState, id: string): AppState {
-  const s = clone(state)
+// Clears startTime + division on entry (inbox items carry neither). Mutates `s`.
+function moveOneToInbox(s: AppState, id: string): boolean {
   const removed = removeEverywhere(s, id)
-  if (!removed) return state
+  if (!removed) return false
   const ib = activeInbox(s)
   delete removed.item.startTime
   delete removed.item.division
@@ -323,14 +327,18 @@ export function moveToInbox(state: AppState, id: string): AppState {
     from: removed.from, to: { kind: 'inbox', inboxId: ib.id, inboxName: ib.name },
   })
   ib.items.push(removed.item)
-  return s
+  return true
 }
 
-// Re-schedule: times are preserved (division only when explicitly given).
-export function moveToDate(state: AppState, id: string, date: string, division?: string): AppState {
+export function moveToInbox(state: AppState, id: string): AppState {
   const s = clone(state)
+  return moveOneToInbox(s, id) ? s : state
+}
+
+// Re-schedule: times are preserved (division only when explicitly given). Mutates `s`.
+function moveOneToDate(s: AppState, id: string, date: string, division?: string): boolean {
   const removed = removeEverywhere(s, id)
-  if (!removed) return state
+  if (!removed) return false
   if (division !== undefined) {
     if (division === 'anytime') delete removed.item.division
     else removed.item.division = division
@@ -340,6 +348,78 @@ export function moveToDate(state: AppState, id: string, date: string, division?:
     from: removed.from, to: { kind: 'day', date, division: removed.item.division },
   })
   ;(s.days[date] ??= { items: [] }).items.push(removed.item)
+  return true
+}
+
+export function moveToDate(state: AppState, id: string, date: string, division?: string): AppState {
+  const s = clone(state)
+  return moveOneToDate(s, id, date, division) ? s : state
+}
+
+// ── W6: multi-select bulk ops ────────────────────────────────────────────────
+// Callers pass ids in visual order; structural ops prune nested selections first
+// (moving/deleting/duplicating a parent already covers its children).
+
+export function bulkMarkDone(state: AppState, ids: string[]): AppState {
+  const s = clone(state)
+  for (const id of ids) mutateIn(s, id, it => { it.state = 'done' })
+  return s
+}
+
+export function bulkMoveToDate(state: AppState, ids: string[], date: string, division?: string): AppState {
+  const s = clone(state)
+  for (const id of pruneNestedIds(state, ids)) moveOneToDate(s, id, date, division)
+  return s
+}
+
+export function bulkMoveToInbox(state: AppState, ids: string[]): AppState {
+  const s = clone(state)
+  for (const id of pruneNestedIds(state, ids)) moveOneToInbox(s, id)
+  return s
+}
+
+export function bulkDelete(state: AppState, ids: string[]): AppState {
+  const s = clone(state)
+  for (const id of pruneNestedIds(state, ids)) removeEverywhere(s, id)
+  return s
+}
+
+// Each duplicate lands right after its original (children cloned, every id fresh);
+// the copies carry a fresh 'created' history instead of the original's provenance.
+export function bulkDuplicate(state: AppState, ids: string[]): AppState {
+  const s = clone(state)
+  const findList = (id: string): { list: CalendarItem[]; index: number } | null => {
+    const search = (items: CalendarItem[]): { list: CalendarItem[]; index: number } | null => {
+      const i = items.findIndex(it => it.id === id)
+      if (i >= 0) return { list: items, index: i }
+      for (const it of items) {
+        const deep = search(it.children)
+        if (deep) return deep
+      }
+      return null
+    }
+    for (const day of Object.values(s.days)) {
+      const found = search(day.items)
+      if (found) return found
+    }
+    for (const ib of s.inboxes) {
+      const found = search(ib.items)
+      if (found) return found
+    }
+    return null
+  }
+  const stripHistory = (it: CalendarItem) => {
+    delete it.history
+    it.children.forEach(stripHistory)
+  }
+  for (const id of pruneNestedIds(state, ids)) {
+    const loc = findList(id)
+    if (!loc) continue
+    const copy = cloneItemsWithNewIds([loc.list[loc.index]])[0]
+    stripHistory(copy)
+    copy.history = appendHistory(undefined, { type: 'created', at: new Date().toISOString() })
+    loc.list.splice(loc.index + 1, 0, copy)
+  }
   return s
 }
 

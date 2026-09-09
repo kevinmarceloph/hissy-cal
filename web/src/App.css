@@ -193,3 +193,24 @@ body.dragging .ghost-add { visibility: hidden; }
 .vacuum-path { color: var(--ink-faint); font-size: 12px; margin-top: 4px; }
 .vacuum-text { color: var(--ink); font-size: 16px; font-weight: 600; margin-top: 4px; }
 .vacuum-done { color: var(--ink-soft); font-size: 15px; text-align: center; padding: 18px 0; }
+
+/* W6: multi-select */
+.item-selected,
+.item-selected:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.item-selected .text { color: var(--ink); }
+.selection-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  width: min(640px, calc(100vw - 24px));
+  background: var(--bg-raised);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 14px;
+  padding: 10px 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  z-index: 40;
+}
+.selection-bar .chip-row { flex-wrap: nowrap; }
+.selection-count { color: var(--accent); font-size: 13px; font-weight: 700; flex: none; }
+main.selecting .text { user-select: none; }

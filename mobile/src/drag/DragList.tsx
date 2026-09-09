@@ -29,6 +29,8 @@ const STACK_OFFSET = 9
 const EDGE = 90
 const MAX_SPEED = 14
 const SPRING = { damping: 26, stiffness: 320, mass: 0.7 }
+// W6 Things-style swipes: right = reschedule, left = enter multi-select.
+const SWIPE_TRIGGER = 72
 
 type Ctx = {
   activeStart: SharedValue<number>
@@ -58,10 +60,16 @@ export interface DragListProps {
   onPressRow: (id: string) => void
   onToggleState: (id: string) => void
   onToggleExpand: (id: string) => void
+  // W6 multi-select: mode is active iff selectedIds is non-empty. In mode, text taps
+  // toggle selection and drag/swipe gestures are disabled.
+  selectedIds: string[]
+  onToggleSelect: (id: string) => void
+  onSwipeRight: (id: string) => void // Things: reschedule
+  onSwipeLeft: (id: string) => void  // Things: enter multi-select with this item
   emptyHint?: string
 }
 
-export default function DragList({ bands, onCommitDrop, onPressRow, onToggleState, onToggleExpand, emptyHint }: DragListProps) {
+export default function DragList({ bands, onCommitDrop, onPressRow, onToggleState, onToggleExpand, selectedIds, onToggleSelect, onSwipeRight, onSwipeLeft, emptyHint }: DragListProps) {
   const genRef = useRef(0)
   // Rows carry a render generation: any change to the bands (a drop commit, a sync
   // hydrate, an edit) bumps it, and drag math only applies while the drag's generation
@@ -174,6 +182,8 @@ export default function DragList({ bands, onCommitDrop, onPressRow, onToggleStat
           <RowView
             key={row.id} row={row} index={i} rows={rows} gen={gen} ctx={ctx}
             onPressRow={onPressRow} onToggleState={onToggleState} onToggleExpand={onToggleExpand}
+            selectMode={selectedIds.length > 0} selected={selectedIds.includes(row.id)}
+            onToggleSelect={onToggleSelect} onSwipeRight={onSwipeRight} onSwipeLeft={onSwipeLeft}
           />
         ))}
         {rows.every(r => r.kind === 'division') && !!emptyHint && (
@@ -184,17 +194,23 @@ export default function DragList({ bands, onCommitDrop, onPressRow, onToggleStat
   )
 }
 
-function RowView({ row, index, rows, gen, ctx, onPressRow, onToggleState, onToggleExpand }: {
+function RowView({ row, index, rows, gen, ctx, onPressRow, onToggleState, onToggleExpand, selectMode, selected, onToggleSelect, onSwipeRight, onSwipeLeft }: {
   row: Row; index: number; rows: Row[]; gen: number; ctx: Ctx
   onPressRow: (id: string) => void
   onToggleState: (id: string) => void
   onToggleExpand: (id: string) => void
+  selectMode: boolean
+  selected: boolean
+  onToggleSelect: (id: string) => void
+  onSwipeRight: (id: string) => void
+  onSwipeLeft: (id: string) => void
 }) {
   const span = useMemo(() => (row.kind === 'item' ? spanLenAt(rows, index) : 1), [rows, index, row.kind])
   const compact = useMemo(() => buildCompact(rows, index, span), [rows, index, span])
   const isPinnedTop = row.type === 'block' // blocks are top-level structures
 
   const pan = useMemo(() => Gesture.Pan()
+    .enabled(!selectMode)
     .activateAfterLongPress(230)
     .shouldCancelWhenOutside(false)
     .onStart(() => {
@@ -233,7 +249,50 @@ function RowView({ row, index, rows, gen, ctx, onPressRow, onToggleState, onTogg
       ctx.dragY.value = withSpring(t.slot * ROW_H, SPRING, () => {
         runOnJS(ctx.commit)(row.id, t)
       })
-    }), [index, span, compact, isPinnedTop, row.id, row.depth, gen, ctx])
+    }), [index, span, compact, isPinnedTop, row.id, row.depth, gen, ctx, selectMode])
+
+  // W6 horizontal swipe (races the long-press drag; whichever activates first wins).
+  // The card follows the finger; past the trigger the edge hint lights up and release
+  // fires the action. failOffsetY hands vertical movement to the ScrollView; the
+  // activation offset must stay ≤10 or the scroll view's own pan (~10pt) claims the
+  // touches first and the swipe gets cancelled before it can activate.
+  const swipeX = useSharedValue(0)
+  const swipeArmed = useSharedValue(0) // -1 left, 1 right, 0 none — for the tick haptic
+  const swipe = useMemo(() => Gesture.Pan()
+    .enabled(!selectMode)
+    .activeOffsetX([-10, 10])
+    .failOffsetY([-10, 10])
+    .onUpdate(e => {
+      swipeX.value = e.translationX
+      const armed = e.translationX > SWIPE_TRIGGER ? 1 : e.translationX < -SWIPE_TRIGGER ? -1 : 0
+      if (armed !== swipeArmed.value) {
+        swipeArmed.value = armed
+        if (armed !== 0) runOnJS(ctx.haptic)('tick')
+      }
+    })
+    .onEnd(e => {
+      if (e.translationX > SWIPE_TRIGGER) runOnJS(onSwipeRight)(row.id)
+      else if (e.translationX < -SWIPE_TRIGGER) runOnJS(onSwipeLeft)(row.id)
+    })
+    .onFinalize(() => {
+      swipeArmed.value = 0
+      swipeX.value = withSpring(0, SPRING)
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }), [selectMode, row.id, onSwipeRight, onSwipeLeft, ctx])
+
+  const rowGesture = useMemo(() => Gesture.Race(swipe, pan), [swipe, pan])
+
+  const swipeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: swipeX.value }] }))
+  // The hints occupy exactly the strip the card has vacated (the card itself is
+  // transparent at rest, so a full-width backdrop would bleed through it).
+  const hintScheduleStyle = useAnimatedStyle(() => ({
+    width: Math.max(0, swipeX.value - 6),
+    opacity: swipeX.value > SWIPE_TRIGGER ? 1 : 0.55,
+  }))
+  const hintSelectStyle = useAnimatedStyle(() => ({
+    width: Math.max(0, -swipeX.value - 6),
+    opacity: -swipeX.value > SWIPE_TRIGGER ? 1 : 0.55,
+  }))
 
   const indent = Math.min(row.depth, 4) * INDENT
 
@@ -306,7 +365,7 @@ function RowView({ row, index, rows, gen, ctx, onPressRow, onToggleState, onTogg
         {(row.priority ?? 0) > 0 && (
           <Text style={styles.priority}>{'!'.repeat(row.priority ?? 0)}</Text>
         )}
-        <Pressable style={styles.textPress} onPress={() => onPressRow(row.id)}>
+        <Pressable style={styles.textPress} onPress={() => (selectMode ? onToggleSelect(row.id) : onPressRow(row.id))}>
           <Text
             numberOfLines={1}
             style={[
@@ -328,14 +387,22 @@ function RowView({ row, index, rows, gen, ctx, onPressRow, onToggleState, onTogg
 
   const body = (
     <Animated.View style={[styles.rowOuter, aStyle]}>
-      <Animated.View style={[styles.card, cardStyle]}>{content}</Animated.View>
+      <Animated.View style={[styles.swipeHint, styles.swipeHintSchedule, hintScheduleStyle]}>
+        <Text style={[styles.swipeHintText, styles.swipeHintTextLeft]}>Schedule</Text>
+      </Animated.View>
+      <Animated.View style={[styles.swipeHint, styles.swipeHintSelect, hintSelectStyle]}>
+        <Text style={[styles.swipeHintText, styles.swipeHintTextRight]}>Select</Text>
+      </Animated.View>
+      <Animated.View style={swipeStyle}>
+        <Animated.View style={[styles.card, cardStyle, selected && styles.cardSelected]}>{content}</Animated.View>
+      </Animated.View>
     </Animated.View>
   )
 
   if (row.kind !== 'item') {
     return <Animated.View style={[styles.rowOuter, aStyle]}><View style={styles.card}>{content}</View></Animated.View>
   }
-  return <GestureDetector gesture={pan}>{body}</GestureDetector>
+  return <GestureDetector gesture={rowGesture}>{body}</GestureDetector>
 }
 
 const styles = StyleSheet.create({
@@ -356,6 +423,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 10,
   },
+  cardSelected: {
+    backgroundColor: 'rgba(122,155,255,0.14)',
+    borderWidth: 1,
+    borderColor: '#7a9bff',
+  },
+  swipeHint: {
+    position: 'absolute',
+    top: 3,
+    bottom: 3,
+    borderRadius: 10,
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  swipeHintSchedule: { left: 6, backgroundColor: '#2b3350' },
+  swipeHintSelect: { right: 6, backgroundColor: '#3a2f55' },
+  swipeHintText: { position: 'absolute', top: 12, color: '#d9d9e0', fontSize: 13, fontWeight: '700' },
+  swipeHintTextLeft: { left: 14 },
+  swipeHintTextRight: { right: 14 },
   divisionRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   divisionLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 1.2 },
   divisionRule: { flex: 1, height: StyleSheet.hairlineWidth, opacity: 0.5 },

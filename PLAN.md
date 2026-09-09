@@ -1620,7 +1620,8 @@ the reboot reaches parity worth switching to.
 3. **Future** — Normal/Edit modal editing dropped from the reboot; needs a real rethink.
 4. **Later, Things-style** — multi-select via horizontal drags: **drag right = reschedule, drag
    left = enter multi-select**; bulk actions to mirror: reschedule, move, mark done, set
-   tags/categories, duplicate (deadline/share when those exist).
+   tags/categories, duplicate (deadline/share when those exist). *(✅ shipped as W6 —
+   mobile swipes + web modifier-clicks; see the W6 build stage.)*
 5. **Keep in the edit sheet** — type switching lives there, not a separate menu.
 6. **Port** — reschedule to an arbitrary calendar date.
 7. **Port, desktop-only** — hover quick-actions at the row edge (mobile's equivalents live in
@@ -1729,7 +1730,35 @@ the reboot reaches parity worth switching to.
   - [x] localStorage state confirms `division: 'morning'` on all three roots, nested
         children under the first, `type: 'block'` on the `# ` line; no console errors.
   - [x] `npm run test` (26 passed) and `npm run build` green in `web/`.
-- Later/Future: Things-gesture multi-select (#4), history viewer, Flow, inbox CRUD.
+- **W6 — multi-select & bulk actions, web + mobile (shipped 2026-09-10):** the Things-style
+  item (#4), on both post-reboot clients. Selection is device-local view state (active iff
+  non-empty; pruned when ids leave the visible rows). **Web:** Shift-click on another item's
+  text range-selects from the last-selected anchor — or from the item being edited (handled
+  at `pointerdown` before the input blurs, so the edited item seeds the selection);
+  Ctrl/Cmd-click toggles one item; in mode, plain text clicks toggle membership and Escape
+  exits. **Mobile:** per-row horizontal swipe racing the long-press drag — right opens the
+  re-schedule sheet for that item, left enters multi-select with it selected; in mode taps
+  toggle and drag/swipe disable. Both clients dock a bottom bar (Done / Re-schedule with
+  division / Inbox·Today / Duplicate / Delete-with-confirm / ✕) that consumes the selection
+  in visual order. Bulk ops: `bulkMarkDone`, `bulkMoveToDate`, `bulkMoveToInbox`,
+  `bulkDuplicate` (fresh ids + fresh 'created' history, insert-after-original),
+  `bulkDelete` — web in ops.ts (pure, 6 new tests → suite 38), mobile in store.ts; both
+  route structural ops through the new shared `pruneNestedIds` (a selected parent covers
+  its selected descendants; mark-done deliberately unpruned). Mobile gesture constraint
+  discovered in-sim: the swipe's `activeOffsetX` must stay ≤10pt or the ScrollView's own
+  pan claims the touches and cancels it.
+  #### Verification *(done 2026-09-10 — web dev-server E2E + iOS simulator E2E)*
+  - [x] Web: click item A (edits) → Ctrl-click C → selection {A, C}, edit committed;
+        Shift-click E extends from C → {A, C, E} (B untouched); "3 selected" bar shown.
+  - [x] Web: ✓ Done marked all three done and exited the mode.
+  - [x] Web: Ctrl-click entry with no edit; plain click toggles membership in mode;
+        Re-schedule… → Tomorrow moved both items (visual order kept, divisions + 'moved'
+        history stamped) — localStorage state verified.
+  - [x] Mobile (sim): swipe left → mode + SelectionBar; tap toggles a second item;
+        ✓ Done completed both and exited; swipe right → RescheduleSheet → Tomorrow moved
+        the item with time + division preserved; long-press drag still works alongside.
+  - [x] Suites green: web 38, mobile 18 + tsc, frontend 450, web + frontend builds.
+- Later/Future: history viewer, Flow, inbox CRUD.
 
 ### Original list (for reference)
 
@@ -1913,7 +1942,7 @@ Items in this section are ideas noted during development — not yet planned for
 
 32. **Flow view for the web reboot.** The continuous multi-day scroll (Phase 18) didn't make the reboot's first cut (W verdict #18); rebuild it on the new band engine when day view is solid.
 
-33. **Things-style gesture multi-select (web).** W verdict #4: drag right on a row = reschedule, drag left = enter multi-select; bulk actions: reschedule, move, mark done, set categories, duplicate (deadline/share when those concepts exist).
+33. **Things-style gesture multi-select.** ✅ Shipped as W6 (web click-modifier entry + mobile swipe gestures; bulk reschedule/move/done/duplicate/delete). Remaining ideas: bulk **set categories** (when items carry categories), deadline/share when those concepts exist, and a web horizontal-drag entry gesture to mirror mobile's.
 
 ---
 
