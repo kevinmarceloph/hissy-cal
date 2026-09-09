@@ -246,7 +246,14 @@ export default function DayList({ store, bands, inboxMode, onOpenSheet }: {
           editing={editingId === row.id} draft={draft} inputRef={inputRef}
           onStartEdit={caret => startEdit(row, caret)}
           onDraft={setDraft} onKeyDown={onKeyDown} onBlur={onBlur} onPaste={onPaste}
-          onOpenSheet={() => onOpenSheet(row.id)}
+          onOpenSheet={() => {
+            if (editingId === row.id) {
+              const kept = commitText({ deleteIfEmpty: true })
+              stopEdit()
+              if (!kept) return
+            }
+            onOpenSheet(row.id)
+          }}
         />,
       )
     }
@@ -322,19 +329,17 @@ function ItemRow({ row, store, inboxMode, dimmed, rowRef, onPointerDown, editing
           {row.text || <span className="text-empty">…</span>}
         </span>
       )}
-      {!editing && (
-        <span className="row-actions">
-          {!inboxMode && (
-            <button onMouseDown={e => e.preventDefault()} title="Move to Inbox"
-              onClick={() => store.commit(store.ops.moveToInbox(store.state, row.id))}>Inbox</button>
-          )}
-          {inboxMode && (
-            <button onMouseDown={e => e.preventDefault()} title="Move to Today"
-              onClick={() => store.commit(store.ops.moveToDate(store.state, row.id, todayISO()))}>Today</button>
-          )}
-          <button onMouseDown={e => e.preventDefault()} title="Open sheet" onClick={onOpenSheet}>⋯</button>
-        </span>
-      )}
+      <span className={`row-actions ${editing ? 'row-actions-editing' : ''}`}>
+        {!editing && !inboxMode && (
+          <button onMouseDown={e => e.preventDefault()} title="Move to Inbox"
+            onClick={() => store.commit(store.ops.moveToInbox(store.state, row.id))}>Inbox</button>
+        )}
+        {!editing && inboxMode && (
+          <button onMouseDown={e => e.preventDefault()} title="Move to Today"
+            onClick={() => store.commit(store.ops.moveToDate(store.state, row.id, todayISO()))}>Today</button>
+        )}
+        <button onMouseDown={e => e.preventDefault()} title="Open sheet" onClick={onOpenSheet}>⋯</button>
+      </span>
       {timeLabel && !editing && <span className="time">{timeLabel}</span>}
       {row.childCount > 0 && (
         <button className="chevron" onMouseDown={e => e.preventDefault()}

@@ -94,7 +94,7 @@ header {
 
 /* Hover quick-actions (desktop-only affordance — W verdict #7) */
 .row-actions { display: none; gap: 8px; }
-.item-row:hover .row-actions { display: inline-flex; }
+.item-row:hover .row-actions, .row-actions-editing { display: inline-flex; }
 .row-actions button {
   color: var(--ink-mute); font-size: 11.5px; font-weight: 700;
   background: var(--bg-input); border-radius: 6px; padding: 2px 8px;

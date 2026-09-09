@@ -1729,6 +1729,19 @@ the reboot reaches parity worth switching to.
   - [x] localStorage state confirms `division: 'morning'` on all three roots, nested
         children under the first, `type: 'block'` on the `# ` line; no console errors.
   - [x] `npm run test` (26 passed) and `npm run build` green in `web/`.
+- **W6 — ⋯ menu reachable while editing (shipped 2026-09-10):** the row's ⋯ open-sheet button
+  now also renders during inline editing (forced visible via `row-actions-editing`, not
+  hover-gated, since the pointer may be off-row while typing). Clicking it commits the draft
+  with Escape's semantics (an untouched empty row is deleted, and then no sheet opens), ends
+  the edit, and opens the edit sheet on the committed item. Inbox/Today quick-actions stay
+  hover-only on non-editing rows. Pure UI wiring in `DayList.tsx`/`App.css` — no new ops, so
+  no new op tests.
+  #### Verification *(done 2026-09-10 — dev-server E2E)*
+  - [x] Ghost-add a row, type text → ⋯ visible at the row edge while editing; clicking it
+        commits the text and opens the edit sheet showing the committed draft.
+  - [x] Ghost-add a row, type nothing, click ⋯ → the blank row is deleted, no sheet opens.
+  - [x] Hovering a non-editing row still shows Inbox + ⋯ unchanged; no console errors.
+  - [x] `npm run build` and `npm run test` (26 passed) green in `web/`.
 - Later/Future: Things-gesture multi-select (#4), history viewer, Flow, inbox CRUD.
 
 ### Original list (for reference)
