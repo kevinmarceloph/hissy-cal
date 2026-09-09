@@ -1188,32 +1188,46 @@ A parallel track (separate from the numbered web phases): HissyCal on iOS **and*
 Apple Watch app + complication (quick entry + reduced item management), and home-screen widgets on
 both platforms (today's items + an add button). Backend sync gets a mobile-motivated upgrade in M0.
 
-### Architecture decision — Capacitor shell (recommended), not a UI rewrite
+### Architecture decision — React Native + Expo *(decided 2026-09-09)*
 
 Three candidate shapes were weighed:
 
 | Option | Phone app | Reuse | Verdict |
 |---|---|---|---|
-| **Capacitor shell** ✅ | Existing web UI in a WKWebView/WebView wrapper | ~100% of web UI + store + sync | **Recommended** — the web app is already heavily mobile-tuned (visualViewport keyboard bar, pull-to-refresh, touch drag), and it's localStorage-first + backend-synced, i.e. already offline-capable |
-| React Native + Expo | Rebuild UI in RN; share `types.ts`/`utils.ts`/api client as a TS package | Logic only | Native feel, but re-implements the hard-won editing UX (inline prefixes, TimeField, drag) from scratch; revisit if the WebView ceiling ever hurts |
-| Two native apps (SwiftUI + Compose) | Full rewrites ×2 | None (port time math to Swift **and** Kotlin) | Best OS integration, worst cost + permanent 3-way logic drift |
+| **React Native + Expo** ✅ | Rebuild UI in RN; share `types.ts`/`utils.ts`/api client as a TS package | Logic + one codebase for both phones | **Chosen** — `react-native-gesture-handler` (real native gesture recognizers) + Reanimated worklets (gesture→transform on the UI thread, 120Hz-capable) can plausibly hit the Things drag bar; de-risked by the M1a spike |
+| Capacitor shell | Existing web UI in a WKWebView/WebView wrapper | ~100% of web UI | **Rejected** — its whole advantage was UI reuse, and the mobile-web UX won't be reused (K plans to rework it separately). WebView drag is also structurally unable to hit the snappiness bar: touch events on the JS main thread compete with React renders, WebView rAF is often 60Hz-capped on ProMotion, no `UIGestureRecognizer` arbitration, JS-driven drag auto-scroll, bridge-latency haptics |
+| Two native apps (SwiftUI + Compose) | Full rewrites ×2 | None (port time math to Swift **and** Kotlin) | Highest feel ceiling, but everything ships twice + permanent 3-way logic drift with the web TS. **Fallback if the M1a spike fails:** native iOS-first, Android deferred |
 
-**Key insight:** the framework choice only affects the *phone app shell*. The watch app, the iOS
+*(Flutter was dismissed without a spike: strong perf but zero TS reuse and emulated rather than
+native platform feel.)*
+
+**Key insight:** the framework choice only affects the *phone app*. The watch app, the iOS
 widget, and the Android widget are **native code under every option** (watchOS has no
-RN/web runtime; widgets are WidgetKit/Glance by platform mandate). So the cheapest correct shape is:
-web UI in a Capacitor shell + three small native "today list" surfaces that talk to the backend
-and/or a shared local snapshot.
+RN/web runtime; widgets are WidgetKit/Glance by platform mandate). So the shape is: one Expo app +
+three small native "today list" surfaces that talk to the backend and/or a shared local snapshot.
+
+**The known risk (what M1a exists to burn down):** HissyCal's drag is a *nested tree* with
+cross-band moves — no off-the-shelf sortable list (e.g. `react-native-draggable-flatlist`) covers
+it, so it's custom Reanimated-worklet work, and the last mile of feel (spring curves, pickup lift,
+haptic timing) is hand-tuned rather than free like UIKit.
+
+Repo layout: extract a **`packages/shared`** npm-workspace package — `types.ts`, the pure parts of
+`utils.ts` (time math, prefix/time parsers, `flatDayOrder`), and the api client — imported by both
+`frontend/` and the new `mobile/` Expo app. Vitest suites move with the code they test.
 
 Native-surface plumbing shared by M2/M3:
-- **Snapshot bridge.** A tiny Capacitor plugin `writeWidgetSnapshot(json)`: the web store calls it
+- **Snapshot bridge.** A tiny Expo native module `writeWidgetSnapshot(json)`: the app calls it
   after every successful sync/save with a compact today-document (date, items with id/text/type/
   done/times/division, inbox count). iOS writes to the **App Group** container +
   `WidgetCenter.reloadAllTimelines()`; Android to `SharedPreferences` + Glance update. Widgets render
   offline from the snapshot and never parse the full `AppState`.
-- **Deep links.** `hissycal://add` (quick-add sheet, focused input) and `hissycal://item/<id>`;
-  the web app handles them via the Capacitor App plugin → hash routes.
+- **Deep links.** `hissycal://add` (quick-add sheet, focused input) and `hissycal://item/<id>`,
+  handled by the app's router; used by the widgets' ＋ button.
 - **Token sharing.** The shared API token lives in the app; iOS mirrors it into an App-Group
   Keychain entry (widgets + watch read it), Android into `EncryptedSharedPreferences`.
+- **Native targets in an Expo project:** widget/watch targets live alongside the app via config
+  plugins (`expo-apple-targets` for WidgetKit/watchOS; the Android Glance module in the prebuilt
+  `android/` project). CNG/prebuilt dirs are committed once targets exist.
 
 ### Phase M0 — Backend sync v2: scoped endpoints (server-side small-op merge)
 
@@ -1237,18 +1251,33 @@ the *server* merges into the blob under a row lock, so small ops never conflict:
 Deferred to Stage 1 (unchanged): per-item `updated_at` + auto-merge of full-blob writes,
 revision-based delta pull, push notifications, per-device tokens.
 
-### Phase M1 — Capacitor shell (iOS + Android app)
+### Phase M1a — Drag-feel spike (go/no-go gate)
 
-- Add Capacitor to `frontend/` (`ios/` + `android/` platform dirs, gitignored build output only —
-  platform projects are committed). App id `space.halimuyax.hissycal` (or similar), icons/splash.
-- **Storage hardening:** swap the raw `localStorage` persistence behind a small adapter that uses
-  Capacitor `Preferences` when running native (WebView localStorage can be evicted; backend sync is
-  the real safety net either way).
-- Deep-link quick-add route + the snapshot-bridge plugin skeleton (M2 consumes it).
-- Distribution: TestFlight (needs the **Apple Developer Program, $99/yr** — also required for App
-  Groups + widgets + watch on device) and direct APK install / Play internal testing on Android.
-- Verify: app boots on both simulators/emulators, syncs against hissycal.onrender.com, quick-add
-  deep link opens the sheet.
+A throwaway Expo screen that answers exactly one question: *can Reanimated worklets deliver a
+Things-grade drag on HissyCal's data shape?* Build a nested draggable list (blocks with children,
+2–3 divisions) with: long-press pickup (lift + shadow + haptic), UI-thread drag transform, sibling
+reorder with animated gap-opening, re-parent into/out of a block, cross-band move, drag auto-scroll,
+interruptible spring drop. **Test on the physical iPhone and Android phone, not simulators** —
+feel is the deliverable.
+
+- Go → M1b. No-go → fall back to native iOS-first (SwiftUI), Android deferred; M2/M3 unchanged.
+- Verify: side-by-side against Things on the same device; K makes the call.
+
+### Phase M1b — Expo app build-out (iOS + Android)
+
+- `packages/shared` extraction (workspace package; `frontend` switches its imports; web tests stay
+  green) — can start in parallel with M1a.
+- `mobile/` Expo app: today/Flow-style list, check-off, quick add with the shared prefix parsers,
+  reschedule, inbox, edit text/time. **Mobile-first redesign** — not a port of the web UI (K is
+  reworking the mobile-web UX separately; see Future). Drag interactions from the M1a spike,
+  productionized.
+- Sync: same localStorage-style local-first model backed by `AsyncStorage`/`expo-sqlite` + the
+  existing full-blob GET/PUT with `base_updated_at`; token entry screen; deep-link quick-add route;
+  snapshot-bridge module skeleton (M2 consumes it).
+- Distribution: EAS Build → TestFlight (needs the **Apple Developer Program, $99/yr** — also
+  required for App Groups + widgets + watch on device) and direct APK / Play internal testing.
+- Verify: app on both physical devices syncs against hissycal.onrender.com, edits round-trip with
+  the web app, quick-add deep link opens the sheet.
 
 ### Phase M2 — Home-screen widgets
 
@@ -1282,13 +1311,16 @@ pull, per-item `updated_at` for automatic full-blob merge, push-triggered widget
 
 ### Open decision points
 
-1. **Capacitor vs React Native** — plan assumes Capacitor; say the word if a native-feel rebuild is
-   the actual goal and M1/M2 re-plan around Expo + `packages/shared`.
-2. **Apple Developer Program** ($99/yr) — required from M1 (TestFlight) and hard-required by M2/M3
+1. ~~**Capacitor vs React Native**~~ *Decided 2026-09-09: **RN + Expo**, gated on the M1a drag-feel
+   spike (fallback: native iOS-first). Capacitor rejected — no web-UI reuse planned, and WebView
+   drag can't hit the Things snappiness bar (see the decision table above).*
+2. **Apple Developer Program** ($99/yr) — required from M1b (TestFlight) and hard-required by M2/M3
    (App Groups, widgets, watch on device). Free provisioning only allows 7-day installs, no widgets
    sharing, no TestFlight.
 3. **Watch scope** — plan assumes list + check-off + dictation add; anything more (reschedule,
    inbox browsing) waits until the reduced set proves itself.
+4. **Phone-app v1 feature cut** — M1b lists a starting set (today list, check-off, quick add,
+   reschedule, inbox, edit); trim or grow once the spike verdict is in.
 
 ---
 
@@ -1372,6 +1404,8 @@ Items in this section are ideas noted during development — not yet planned for
 27. **Merging two items that both have children.** Backspace-merge (`mergeIntoPrev`) carries the merged item's children up to the previous item by **naive concatenation** — they're appended after the previous item's existing children at the same level. This is exactly right for the common case (undoing a split, where the previous item is childless), but when *both* items already have children the flattened result may not be what the user wants. Design Qs: should the merged item's children instead **nest under** the previous item's last child, become a labelled group, interleave by `startTime`, or prompt the user to choose? How does it interact with `expanded` state and with block headers (which have no merge today)? Decide a coherent rule and replace the concatenation. *(Carved out when the split/merge child-handling shipped — 2026-06-10.)*
 
 28. **Per-item history / provenance.** ~~A lightweight, append-only log on each item answering "where did this come from"...~~ *Resolved — Phase 21 ships `CalendarItem.history`, a capped provenance log (creation + day/inbox-changing moves + Vacuum) surfaced via the item menu's "History…" row and `ItemHistoryModal`.*
+
+29. **Rework the mobile-web UX.** Once the native mobile app ([Mobile Track](#mobile-track-phases-m0m4--proposed-2026-09-09)) exists, revisit the mobile-web setup (visualViewport keyboard bar, touch drag, pull-to-refresh) — K plans to rework it rather than keep it as-is; the phone app deliberately does **not** reuse it. (Noted 2026-09-09.)
 
 ---
 
