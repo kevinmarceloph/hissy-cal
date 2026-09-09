@@ -299,6 +299,7 @@ function RowView({ row, index, rows, gen, ctx, onPressRow, onToggleState, onTogg
             <View style={[styles.bullet, done && styles.bulletDone, doing && styles.bulletDoing, cancelled && styles.bulletCancelled]}>
               {done && <Text style={styles.bulletCheck}>✓</Text>}
               {cancelled && <Text style={styles.bulletCheck}>×</Text>}
+              {doing && <View style={styles.bulletDot} />}
             </View>
           </Pressable>
         )}
@@ -365,7 +366,9 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   bulletDone: { backgroundColor: '#3fbf7f', borderColor: '#3fbf7f' },
-  bulletDoing: { borderColor: '#e8b84a', borderStyle: 'dashed' },
+  // Doing = a dot in a circle (old-web style, K 2026-09-09)
+  bulletDoing: { borderColor: '#e8b84a' },
+  bulletDot: { width: 9, height: 9, borderRadius: 4.5, backgroundColor: '#e8b84a' },
   bulletCancelled: { borderColor: '#55555f' },
   bulletCheck: { color: '#101014', fontSize: 12, fontWeight: '800', lineHeight: 14 },
   noteDash: { width: 12, height: 2, borderRadius: 1, backgroundColor: '#6b6b76', marginHorizontal: 4 },

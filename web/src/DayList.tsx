@@ -1,0 +1,279 @@
+// The interactive band list: inline editing + the keyboard suite (Enter, Tab/Shift+Tab,
+// Backspace-merge, Cmd+Shift+↑↓, ↑↓ row nav, Escape), check-off, collapse, hover
+// quick-actions, ghost add-rows, and simplified now-indicators.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  currentDivisionId, findItemById, flattenBands, formatTimeCompact, logicalNowMinutes,
+  readDayStartHour, todayISO,
+  type AppState, type Band, type Row,
+} from 'hissycal-shared'
+import type { WebStore } from './store'
+
+function textOf(state: AppState, id: string): string {
+  for (const day of Object.values(state.days)) {
+    const f = findItemById(day.items, id)
+    if (f) return f.text
+  }
+  for (const ib of state.inboxes) {
+    const f = findItemById(ib.items, id)
+    if (f) return f.text
+  }
+  return ''
+}
+
+export default function DayList({ store, bands, inboxMode, onOpenSheet }: {
+  store: WebStore
+  bands: Band[]
+  inboxMode: boolean
+  onOpenSheet: (id: string) => void
+}) {
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [draft, setDraft] = useState('')
+  const caretRef = useRef<number | null>(null)
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const skipCommitRef = useRef(false)
+
+  const ctx = store.ctxFor(store.state.selectedDate)
+  const allRows = useMemo(() => flattenBands(bands), [bands])
+  const itemIds = useMemo(() => allRows.filter(r => r.kind === 'item').map(r => r.id), [allRows])
+
+  // Live clock for the now-indicators (today only).
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => setTick(n => n + 1), 30_000)
+    return () => clearInterval(t)
+  }, [])
+  const isToday = !inboxMode && store.state.selectedDate === todayISO()
+  const nowMinutes = logicalNowMinutes(readDayStartHour())
+  const currentDiv = isToday ? currentDivisionId(ctx.divisions, nowMinutes) : null
+
+  // Refocus on start-edit AND after structural ops remount the input (indent, move,
+  // merge…). Plain typing never re-renders the tree (commits happen on boundaries),
+  // so this doesn't fight the caret during normal input.
+  useEffect(() => {
+    if (editingId === null) return
+    const el = inputRef.current
+    if (!el) return
+    el.focus()
+    if (caretRef.current !== null) {
+      el.setSelectionRange(caretRef.current, caretRef.current)
+      caretRef.current = null
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingId, store.state])
+
+  const startEdit = (row: Row, caret: number | null = null) => {
+    setEditingId(row.id)
+    setDraft(row.text)
+    caretRef.current = caret
+  }
+
+  const findRow = (id: string) => allRows.find(r => r.id === id)
+
+  // Commit the draft. An emptied-out item is deleted (Escape/blur on a blank row).
+  const commitText = (opts: { deleteIfEmpty?: boolean } = {}): boolean => {
+    if (editingId === null) return false
+    const row = findRow(editingId)
+    if (!row) return false
+    if (draft.trim() === '' && row.text === '' && opts.deleteIfEmpty) {
+      store.commit(store.ops.deleteItem(store.state, ctx, editingId))
+      return false
+    }
+    if (draft !== row.text) store.commit(store.ops.updateItemText(store.state, editingId, draft))
+    return true
+  }
+
+  const stopEdit = () => { setEditingId(null); setDraft('') }
+
+  const editNeighbor = (dir: 'up' | 'down') => {
+    if (editingId === null) return
+    const i = itemIds.indexOf(editingId)
+    const ni = dir === 'up' ? i - 1 : i + 1
+    if (ni < 0 || ni >= itemIds.length) return
+    const row = findRow(itemIds[ni])
+    if (row) { skipCommitRef.current = true; commitText(); startEdit(row) }
+  }
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (editingId === null) return
+    const input = e.currentTarget
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      // Commit the draft and open a fresh empty sibling below — one composed commit.
+      const base = store.ops.updateItemText(store.state, editingId, draft)
+      const { state, newId } = store.ops.createItemAfter(base, ctx, editingId)
+      store.commit(state)
+      skipCommitRef.current = true
+      setEditingId(newId)
+      setDraft('')
+      caretRef.current = 0
+    } else if (e.key === 'Tab') {
+      e.preventDefault()
+      const base = store.ops.updateItemText(store.state, editingId, draft)
+      store.commit(e.shiftKey ? store.ops.dedentItem(base, ctx, editingId) : store.ops.indentItem(base, ctx, editingId))
+      caretRef.current = input.selectionStart
+    } else if (e.key === 'Backspace' && input.selectionStart === 0 && input.selectionEnd === 0) {
+      e.preventDefault()
+      if (draft === '') {
+        const i = itemIds.indexOf(editingId)
+        store.commit(store.ops.deleteItem(store.state, ctx, editingId))
+        skipCommitRef.current = true
+        const prev = i > 0 ? findRow(itemIds[i - 1]) : null
+        if (prev) startEdit(prev)
+        else stopEdit()
+      } else {
+        const base = store.ops.updateItemText(store.state, editingId, draft)
+        const merged = store.ops.mergeIntoPrev(base, ctx, editingId)
+        if (merged) {
+          store.commit(merged.state)
+          skipCommitRef.current = true
+          setEditingId(merged.focusId)
+          setDraft(textOf(merged.state, merged.focusId))
+          caretRef.current = merged.caret
+        }
+      }
+    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.metaKey && e.shiftKey) {
+      e.preventDefault()
+      const base = store.ops.updateItemText(store.state, editingId, draft)
+      store.commit(store.ops.moveItemSibling(base, ctx, editingId, e.key === 'ArrowUp' ? 'up' : 'down'))
+      caretRef.current = input.selectionStart
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault()
+      editNeighbor(e.key === 'ArrowUp' ? 'up' : 'down')
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      commitText({ deleteIfEmpty: true })
+      stopEdit()
+    }
+  }
+
+  const onBlur = () => {
+    if (skipCommitRef.current) { skipCommitRef.current = false; return }
+    commitText({ deleteIfEmpty: true })
+    stopEdit()
+  }
+
+  const ghostAdd = (band: Band) => {
+    const target = inboxMode ? 'inbox' : band.id
+    const { state, newId } = store.ops.createItemInBand(store.state, ctx, target)
+    store.commit(state)
+    skipCommitRef.current = true
+    setEditingId(newId)
+    setDraft('')
+    caretRef.current = 0
+  }
+
+  return (
+    <main>
+      {bands.map(band => {
+        const rows = flattenBands([band])
+        const header = rows[0]
+        const itemRows = rows.slice(1)
+        const isCurrent = currentDiv !== null && band.id === currentDiv
+        const isPast = isToday && !inboxMode && band.id !== 'anytime'
+          && (ctx.divisions.find(d => d.id === band.id)?.endMinutes ?? Infinity) <= nowMinutes
+        return (
+          <section key={band.id} className={isPast && !isCurrent ? 'band-past' : undefined}>
+            <div className={`division-row ${isCurrent ? 'division-current' : ''}`}>
+              <span className="division-label" style={{ color: header.color }}>
+                {header.text.toUpperCase()}
+                {isCurrent && <span className="division-clock"> · {formatClock()}</span>}
+              </span>
+              <span className="division-rule" style={{ background: header.color }} />
+            </div>
+            {itemRows.map(row => (
+              <ItemRow
+                key={row.id} row={row} store={store} inboxMode={inboxMode}
+                editing={editingId === row.id} draft={draft} inputRef={inputRef}
+                onStartEdit={caret => startEdit(row, caret)}
+                onDraft={setDraft} onKeyDown={onKeyDown} onBlur={onBlur}
+                onOpenSheet={() => onOpenSheet(row.id)}
+              />
+            ))}
+            <button className="ghost-add" onClick={() => ghostAdd(band)}>＋</button>
+          </section>
+        )
+      })}
+    </main>
+  )
+}
+
+function formatClock(): string {
+  const d = new Date()
+  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+function ItemRow({ row, store, inboxMode, editing, draft, inputRef, onStartEdit, onDraft, onKeyDown, onBlur, onOpenSheet }: {
+  row: Row
+  store: WebStore
+  inboxMode: boolean
+  editing: boolean
+  draft: string
+  inputRef: React.MutableRefObject<HTMLInputElement | null>
+  onStartEdit: (caret: number | null) => void
+  onDraft: (v: string) => void
+  onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void
+  onBlur: () => void
+  onOpenSheet: () => void
+}) {
+  const done = row.state === 'done' || row.state === 'cancelled'
+  const timeLabel = row.startTime
+    ? formatTimeCompact(row.startTime) + (row.endTime ? `–${formatTimeCompact(row.endTime)}` : '')
+    : row.endTime ? `–${formatTimeCompact(row.endTime)}` : ''
+  return (
+    <div className="item-row" style={{ paddingLeft: Math.min(row.depth, 4) * 22 }}>
+      {row.type === 'block' ? (
+        <span className="block-bar" style={{ background: row.color }} />
+      ) : row.type === 'note' ? (
+        <span className="note-dash" />
+      ) : (
+        <button
+          className={`ring ${done ? 'ring-done' : ''} ${row.state === 'doing' ? 'ring-doing' : ''}`}
+          onMouseDown={e => e.preventDefault()}
+          onClick={() => store.commit(store.ops.toggleItemState(store.state, row.id))}
+        >
+          {row.state === 'done' ? '✓' : row.state === 'cancelled' ? '×' : row.state === 'doing' ? <span className="ring-dot" /> : ''}
+        </button>
+      )}
+      {(row.priority ?? 0) > 0 && !editing && <span className="priority">{'!'.repeat(row.priority ?? 0)}</span>}
+      {editing ? (
+        <input
+          ref={inputRef}
+          className={`text-input ${row.type === 'block' ? 'text-block' : ''}`}
+          value={draft}
+          onChange={e => onDraft(e.target.value)}
+          onKeyDown={onKeyDown}
+          onBlur={onBlur}
+          placeholder="task · # block · - note · ! · 3pm"
+        />
+      ) : (
+        <span
+          className={`text ${row.type === 'block' ? 'text-block' : ''} ${done ? 'text-done' : ''}`}
+          onClick={() => onStartEdit(null)}
+        >
+          {row.text || <span className="text-empty">…</span>}
+        </span>
+      )}
+      {!editing && (
+        <span className="row-actions">
+          {!inboxMode && (
+            <button onMouseDown={e => e.preventDefault()} title="Move to Inbox"
+              onClick={() => store.commit(store.ops.moveToInbox(store.state, row.id))}>Inbox</button>
+          )}
+          {inboxMode && (
+            <button onMouseDown={e => e.preventDefault()} title="Move to Today"
+              onClick={() => store.commit(store.ops.moveToDate(store.state, row.id, todayISO()))}>Today</button>
+          )}
+          <button onMouseDown={e => e.preventDefault()} title="Open sheet" onClick={onOpenSheet}>⋯</button>
+        </span>
+      )}
+      {timeLabel && !editing && <span className="time">{timeLabel}</span>}
+      {row.childCount > 0 && (
+        <button className="chevron" onMouseDown={e => e.preventDefault()}
+          onClick={() => store.toggleExpandedLocal(row.id)}>
+          {row.collapsed ? '▸' : '▾'}
+        </button>
+      )}
+    </div>
+  )
+}

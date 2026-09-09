@@ -9,9 +9,12 @@
   --ink-mute: #8a8a94;
   --ink-faint: #55555f;
   --ring: #6b6b76;
-  --accent: #7a9bff;
-  --done: #3fbf7f;
-  --danger: #ff7a6b;
+  /* Neon accents lifted from the old dark palette (W verdict #19): violet primary,
+     electric cyan secondary, emerald done — over a black-ish ground. */
+  --accent: #8b5cf6;
+  --accent-2: #22d3ee;
+  --done: #10b981;
+  --danger: #fb7185;
   --anytime: #8a8a94;
 }
 

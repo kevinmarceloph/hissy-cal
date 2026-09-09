@@ -1,10 +1,8 @@
 // Quick-add / edit input pipeline over the shared prefix parsers: `# - * [x] [.] [ ]`
 // set the type/state, `!`/`!!`/`!!!`/`0!` the priority, and a leading time (`3pm`,
 // `3pm-5pm`, `- 5pm`) the start/end times. Priority and time may appear in either order.
-import {
-  extractPriorityPrefix, extractTimePrefixFromInput, stripPrefix,
-  type ItemState, type ItemType, type Priority,
-} from 'hissycal-shared'
+import { extractPriorityPrefix, extractTimePrefixFromInput, stripPrefix } from './utils'
+import type { ItemState, ItemType, Priority } from './types'
 
 export interface ParsedInput {
   text: string

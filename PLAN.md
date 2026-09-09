@@ -1537,8 +1537,79 @@ the reboot reaches parity worth switching to.
 
 ### The review list — in `frontend/` today, NOT in the clean mobile build
 
-K reviews each: **port** (rebuild in the new web app), **later** (parity not needed at switch), or
-**drop** (retire the concept). Recommendations marked.
+**K's verdicts recorded 2026-09-09** (inline, superseding the original recommendations):
+
+1. **Port +** — inline editing first, plus a right-edge icon per row opening a **desktop edit
+   sheet** (the mobile ItemSheet's evolution, replacing the old ⋯ item menu).
+2. **Port** — keyboard suite is desktop-only; invariant: **keyboard ↔ edit-sheet parity** (every
+   keyboard action reachable from the sheet, and vice versa).
+3. **Future** — Normal/Edit modal editing dropped from the reboot; needs a real rethink.
+4. **Later, Things-style** — multi-select via horizontal drags: **drag right = reschedule, drag
+   left = enter multi-select**; bulk actions to mirror: reschedule, move, mark done, set
+   tags/categories, duplicate (deadline/share when those exist).
+5. **Keep in the edit sheet** — type switching lives there, not a separate menu.
+6. **Port** — reschedule to an arbitrary calendar date.
+7. **Port, desktop-only** — hover quick-actions at the row edge (mobile's equivalents live in
+   its edit sheet).
+8. **Port** — division editing + day-start hour; mobile later gets the same under a settings
+   menu tree.
+9. **Keep under review** — per-day snapshots stay read-supported; the editing story is clunky
+   and gets rethought after division editing lands.
+10. **Port switcher; CRUD later.**
+11. **Port** — categories, editor in the settings menu tree.
+12. **Future** — linked items/chains out of the reboot; nesting suffices for now (data field
+    remains honored/preserved by shared logic).
+13. **Port, reimplemented** — Vacuum becomes a **review modal**, not an inbox dump: for each
+    unfinished past item show its day + ancestry, with **Schedule / Move to Inbox / Already
+    Done / Cancel** (the last two mark the item but leave it on its original day/tree).
+14. **Later** — history viewer.
+15. **Drop** — day template export/import.
+16. **Port, rethought** — now-indicators rebuilt in the mobile interface's spirit of simplicity.
+17. **Simplify** — no more vertical duration lines; accent bars + right-aligned times.
+18. **Future** — Flow view.
+19. **Drop themes** — one dark theme, background stays black-ish, with **neon accents lifted
+    from the old dark palette** (the division colors' emerald/violet/electric-blue family).
+20. **Replace** — the shared band drag engine (pointer-events port), no dnd-kit.
+21. **Drop** — mobile-web accommodations.
+22. **Later** — service worker at deploy time.
+23. **Simplify** — one clean header.
+24. **Drop** — legacy migrations (server normalizes).
+
+### Build stages
+
+- **W1 — interactive day (shipped 2026-09-09):** web store (localStorage-first + blob sync, mirroring
+  mobile's), inline editing + the full keyboard suite, per-row edit sheet (text/type/times/state/
+  priority/reschedule-with-date/move/delete), hover quick-actions, add row, check-off, collapse,
+  inbox switcher (view + switch), conflict banner, simplified now-indicators, neon-accent dark
+  polish.
+
+  *Implementation:* pure structural ops in [`web/src/ops.ts`](web/src/ops.ts) (create-after/
+  in-band, band-aware indent/dedent/sibling-move, merge-into-prev with caret hints, delete,
+  toggle, text via the shared prefix pipeline, move-to-inbox/date with history) — **16 vitest
+  cases**; [`store.ts`](web/src/store.ts) wraps them with the sync contract (dirty-marked
+  debounced PUT, 409 banner, focus refetch); [`DayList.tsx`](web/src/DayList.tsx) does inline
+  editing + keyboard (single composed commit per keystroke-boundary — no stale-state chaining),
+  hover actions, ghost ＋ rows, now-glow current division + live clock + dimmed past bands;
+  [`EditSheet.tsx`](web/src/EditSheet.tsx) is the desktop sheet (verdicts #1/#5/#6). Doing state
+  renders as a **dot-in-circle** (old-web style, per K) on web *and* mobile. `parse.ts` lifted to
+  `packages/shared` alongside the band engine.
+
+  *Verification:* build + 16 web tests + mobile 18 + frontend 450 all green. Browser-driven E2E
+  against the local backend: hydrate ✓, inline edit + commit ✓, Enter-split into a focused new
+  sibling ✓ (via synthetic dispatch — the preview pane's Return injection emits an empty key;
+  real keyboards unaffected, Tab/Escape verified natively), Tab-indent ✓, prefix parse on commit
+  (`8pm` → time) ✓, edit sheet round-trip (Doing chip → dot-in-circle) ✓, PUTs 200 with
+  `synced` status ✓.
+- **W2 — drag:** pointer-events port of the shared band engine (hysteresis, generation guard,
+  gap-opening, spring-feel via transitions).
+- **W3 — settings tree + review modal:** divisions editor + day-start hour, categories editor,
+  the new Vacuum review modal.
+- **W4 — switch-over:** SW/offline shell, Render build points at `web/`, `frontend/` retires.
+- Later/Future: Things-gesture multi-select (#4), history viewer, Flow, inbox CRUD.
+
+### Original list (for reference)
+
+Each item below was reviewed above: **port** / **later** / **drop**.
 
 **A. Editing & interaction**
 1. **Inline in-place editing** (Workflowy-style: click into text, edit inline) vs. mobile's
@@ -1710,7 +1781,15 @@ Items in this section are ideas noted during development — not yet planned for
 
 28. **Per-item history / provenance.** ~~A lightweight, append-only log on each item answering "where did this come from"...~~ *Resolved — Phase 21 ships `CalendarItem.history`, a capped provenance log (creation + day/inbox-changing moves + Vacuum) surfaced via the item menu's "History…" row and `ItemHistoryModal`.*
 
-29. **Rework the mobile-web UX.** Once the native mobile app ([Mobile Track](#mobile-track-phases-m0m4--proposed-2026-09-09)) exists, revisit the mobile-web setup (visualViewport keyboard bar, touch drag, pull-to-refresh) — K plans to rework it rather than keep it as-is; the phone app deliberately does **not** reuse it. (Noted 2026-09-09.)
+29. **Rework the mobile-web UX.** ~~Once the native mobile app exists, revisit the mobile-web setup…~~ *Resolved by the Web Reboot (Phase W): the new `web/` client is desktop-first and the native app owns phones; the old mobile-web accommodations retire with `frontend/`.*
+
+30. **Normal/Edit modal editing, rethought.** Phase 17's vim-style Normal mode was cut from the Web Reboot (W verdict #3) — "it wasn't implemented well and will need more thinking." Redesign from scratch if modal editing returns; Phase 17-B's single-key action ideas fold in here.
+
+31. **Linked items / chains, revisited.** Cut from the Web Reboot (W verdict #12) — nesting suffices for now. The `linked` field and shared chain logic remain in the data model; a future phase decides whether chains return to the UI or the field retires.
+
+32. **Flow view for the web reboot.** The continuous multi-day scroll (Phase 18) didn't make the reboot's first cut (W verdict #18); rebuild it on the new band engine when day view is solid.
+
+33. **Things-style gesture multi-select (web).** W verdict #4: drag right on a row = reschedule, drag left = enter multi-select; bulk actions: reschedule, move, mark done, set categories, duplicate (deadline/share when those concepts exist).
 
 ---
 

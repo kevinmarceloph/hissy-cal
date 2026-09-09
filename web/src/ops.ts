@@ -1,0 +1,292 @@
+// Pure structural operations for the web reboot — the keyboard suite's engine.
+// Each op deep-clones the state, mutates the copy, and returns it (plus focus hints
+// where the caller moves the caret). Ops act on the editing surfaces: the given day
+// and the active inbox. Sibling semantics follow the visual grouping (top-level day
+// items grouped by division band, matching the old web's resolveSiblings contract).
+import {
+  appendHistory, findItemById, newId, parseItemInput,
+  type AppState, type CalendarItem, type DivisionConfig, type HistoryLocation,
+} from 'hissycal-shared'
+
+export interface OpCtx {
+  date: string
+  divisions: DivisionConfig[]
+}
+
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T
+
+function activeInbox(s: AppState) {
+  return s.inboxes.find(i => i.id === s.activeInboxId) ?? s.inboxes[0]
+}
+
+function knownDivision(divisions: DivisionConfig[], d?: string): boolean {
+  return !!d && divisions.some(div => div.id === d)
+}
+
+// Locates `id` on the editing surfaces of the CLONED state. `list` is always the real,
+// mutable array containing the item. For top-level day items, `bandIds` lists the ids
+// of the item's visual band-mates in day-items order (for band-scoped sibling ops).
+interface Loc {
+  item: CalendarItem
+  list: CalendarItem[]
+  index: number
+  parent: CalendarItem | null
+  where: 'day' | 'inbox'
+  bandIds: string[] | null
+}
+
+function locate(s: AppState, ctx: OpCtx, id: string): Loc | null {
+  const day = s.days[ctx.date]
+  const findNested = (items: CalendarItem[], where: 'day' | 'inbox'): Loc | null => {
+    for (const p of items) {
+      const i = p.children.findIndex(c => c.id === id)
+      if (i >= 0) return { item: p.children[i], list: p.children, index: i, parent: p, where, bandIds: null }
+      const deep = findNested(p.children, where)
+      if (deep) return deep
+    }
+    return null
+  }
+  if (day) {
+    const i = day.items.findIndex(it => it.id === id)
+    if (i >= 0) {
+      const item = day.items[i]
+      const inBand = (it: CalendarItem) =>
+        knownDivision(ctx.divisions, item.division)
+          ? it.division === item.division
+          : !knownDivision(ctx.divisions, it.division)
+      return {
+        item, list: day.items, index: i, parent: null, where: 'day',
+        bandIds: day.items.filter(inBand).map(it => it.id),
+      }
+    }
+    const nested = findNested(day.items, 'day')
+    if (nested) return nested
+  }
+  const ib = activeInbox(s)
+  const j = ib.items.findIndex(it => it.id === id)
+  if (j >= 0) return { item: ib.items[j], list: ib.items, index: j, parent: null, where: 'inbox', bandIds: ib.items.map(it => it.id) }
+  return findNested(ib.items, 'inbox')
+}
+
+function blankItem(): CalendarItem {
+  return {
+    id: newId(), type: 'task', text: '', children: [], state: 'todo', priority: 0, expanded: true,
+    history: appendHistory(undefined, { type: 'created', at: new Date().toISOString() }),
+  }
+}
+
+// Enter: a new empty sibling right after `id` (inherits the parent, or the band's
+// division at top level). Returns the new item's id for focus.
+export function createItemAfter(state: AppState, ctx: OpCtx, id: string): { state: AppState; newId: string } {
+  const s = clone(state)
+  const loc = locate(s, ctx, id)
+  if (!loc) return { state, newId: id }
+  const item = blankItem()
+  if (loc.parent === null && loc.where === 'day' && loc.item.division) item.division = loc.item.division
+  loc.list.splice(loc.index + 1, 0, item)
+  return { state: s, newId: item.id }
+}
+
+// The ghost "+" row: a new empty item at the end of a band (day) or the inbox.
+export function createItemInBand(
+  state: AppState, ctx: OpCtx, band: string | 'anytime' | 'inbox',
+): { state: AppState; newId: string } {
+  const s = clone(state)
+  const item = blankItem()
+  if (band === 'inbox') {
+    activeInbox(s).items.push(item)
+  } else {
+    if (band !== 'anytime') item.division = band
+    ;(s.days[ctx.date] ??= { items: [] }).items.push(item)
+  }
+  return { state: s, newId: item.id }
+}
+
+// Tab: the previous visual sibling becomes the parent.
+export function indentItem(state: AppState, ctx: OpCtx, id: string): AppState {
+  const s = clone(state)
+  const loc = locate(s, ctx, id)
+  if (!loc) return state
+  let prev: CalendarItem | undefined
+  if (loc.bandIds) {
+    const bi = loc.bandIds.indexOf(id)
+    if (bi <= 0) return state
+    prev = loc.list.find(it => it.id === loc.bandIds![bi - 1])
+  } else {
+    if (loc.index <= 0) return state
+    prev = loc.list[loc.index - 1]
+  }
+  if (!prev) return state
+  loc.list.splice(loc.list.indexOf(loc.item), 1)
+  prev.children.push(loc.item)
+  prev.expanded = true
+  return s
+}
+
+// Shift+Tab: out one level, landing right after the old parent (inheriting its band).
+export function dedentItem(state: AppState, ctx: OpCtx, id: string): AppState {
+  const s = clone(state)
+  const loc = locate(s, ctx, id)
+  if (!loc || loc.parent === null) return state
+  const parent = loc.parent
+  loc.list.splice(loc.index, 1)
+  const parentLoc = locate(s, ctx, parent.id)
+  if (!parentLoc) return state
+  if (parentLoc.parent === null && parentLoc.where === 'day') {
+    if (parent.division) loc.item.division = parent.division
+    else delete loc.item.division
+  }
+  parentLoc.list.splice(parentLoc.index + 1, 0, loc.item)
+  return s
+}
+
+// Cmd+Shift+↑/↓: swap with the neighboring visual sibling (band-scoped at top level).
+export function moveItemSibling(state: AppState, ctx: OpCtx, id: string, dir: 'up' | 'down'): AppState {
+  const s = clone(state)
+  const loc = locate(s, ctx, id)
+  if (!loc) return state
+  if (loc.bandIds) {
+    const bi = loc.bandIds.indexOf(id)
+    const ni = dir === 'up' ? bi - 1 : bi + 1
+    if (ni < 0 || ni >= loc.bandIds.length) return state
+    const a = loc.list.findIndex(it => it.id === id)
+    const b = loc.list.findIndex(it => it.id === loc.bandIds![ni])
+    ;[loc.list[a], loc.list[b]] = [loc.list[b], loc.list[a]]
+  } else {
+    const ni = dir === 'up' ? loc.index - 1 : loc.index + 1
+    if (ni < 0 || ni >= loc.list.length) return state
+    ;[loc.list[loc.index], loc.list[ni]] = [loc.list[ni], loc.list[loc.index]]
+  }
+  return s
+}
+
+// Backspace at the caret's start: merge into the previous visual sibling — its text
+// gains ours, children concatenate (the common undo-a-split case). Returns the merge
+// target and the caret position (the old text boundary).
+export function mergeIntoPrev(
+  state: AppState, ctx: OpCtx, id: string,
+): { state: AppState; focusId: string; caret: number } | null {
+  const s = clone(state)
+  const loc = locate(s, ctx, id)
+  if (!loc) return null
+  let prev: CalendarItem | undefined
+  if (loc.bandIds) {
+    const bi = loc.bandIds.indexOf(id)
+    if (bi <= 0) return null
+    prev = loc.list.find(it => it.id === loc.bandIds![bi - 1])
+  } else {
+    if (loc.index <= 0) return null
+    prev = loc.list[loc.index - 1]
+  }
+  if (!prev) return null
+  const caret = prev.text.length
+  prev.text = prev.text + loc.item.text
+  prev.children = prev.children.concat(loc.item.children)
+  loc.list.splice(loc.list.indexOf(loc.item), 1)
+  return { state: s, focusId: prev.id, caret }
+}
+
+export function deleteItem(state: AppState, ctx: OpCtx, id: string): AppState {
+  const s = clone(state)
+  const loc = locate(s, ctx, id)
+  if (!loc) return state
+  loc.list.splice(loc.index, 1)
+  return s
+}
+
+function mutate(state: AppState, id: string, fn: (item: CalendarItem) => void): AppState {
+  const s = clone(state)
+  const visit = (items: CalendarItem[]): boolean => {
+    for (const it of items) {
+      if (it.id === id) { fn(it); return true }
+      if (visit(it.children)) return true
+    }
+    return false
+  }
+  for (const day of Object.values(s.days)) if (visit(day.items)) return s
+  for (const ib of s.inboxes) if (visit(ib.items)) return s
+  return state
+}
+
+export function toggleItemState(state: AppState, id: string): AppState {
+  return mutate(state, id, it => {
+    it.state = it.state === 'done' || it.state === 'cancelled' ? 'todo' : 'done'
+  })
+}
+
+export function setItemField(state: AppState, id: string, fn: (item: CalendarItem) => void): AppState {
+  return mutate(state, id, fn)
+}
+
+export function toggleExpanded(state: AppState, id: string): AppState {
+  return mutate(state, id, it => { it.expanded = !(it.expanded !== false) })
+}
+
+// Text commit runs the shared prefix pipeline; absent prefixes leave fields untouched.
+export function updateItemText(state: AppState, id: string, raw: string): AppState {
+  const p = parseItemInput(raw)
+  return mutate(state, id, it => {
+    it.text = p.text
+    if (p.type) it.type = p.type
+    if (p.state) it.state = p.state
+    if (p.priority !== null) it.priority = p.priority
+    if (p.startTime !== undefined) it.startTime = p.startTime
+    if (p.endTime !== undefined) it.endTime = p.endTime
+  })
+}
+
+function removeEverywhere(s: AppState, id: string): { item: CalendarItem; from: HistoryLocation } | null {
+  const removeIn = (items: CalendarItem[]): CalendarItem | null => {
+    const i = items.findIndex(it => it.id === id)
+    if (i >= 0) return items.splice(i, 1)[0]
+    for (const it of items) {
+      const found = removeIn(it.children)
+      if (found) return found
+    }
+    return null
+  }
+  for (const [date, day] of Object.entries(s.days)) {
+    const item = removeIn(day.items)
+    if (item) return { item, from: { kind: 'day', date, division: item.division } }
+  }
+  for (const ib of s.inboxes) {
+    const item = removeIn(ib.items)
+    if (item) return { item, from: { kind: 'inbox', inboxId: ib.id, inboxName: ib.name } }
+  }
+  return null
+}
+
+// Clears startTime + division on entry (inbox items carry neither).
+export function moveToInbox(state: AppState, id: string): AppState {
+  const s = clone(state)
+  const removed = removeEverywhere(s, id)
+  if (!removed) return state
+  const ib = activeInbox(s)
+  delete removed.item.startTime
+  delete removed.item.division
+  removed.item.history = appendHistory(removed.item.history, {
+    type: 'moved', at: new Date().toISOString(),
+    from: removed.from, to: { kind: 'inbox', inboxId: ib.id, inboxName: ib.name },
+  })
+  ib.items.push(removed.item)
+  return s
+}
+
+// Re-schedule: times are preserved (division only when explicitly given).
+export function moveToDate(state: AppState, id: string, date: string, division?: string): AppState {
+  const s = clone(state)
+  const removed = removeEverywhere(s, id)
+  if (!removed) return state
+  if (division !== undefined) {
+    if (division === 'anytime') delete removed.item.division
+    else removed.item.division = division
+  }
+  removed.item.history = appendHistory(removed.item.history, {
+    type: 'moved', at: new Date().toISOString(),
+    from: removed.from, to: { kind: 'day', date, division: removed.item.division },
+  })
+  ;(s.days[date] ??= { items: [] }).items.push(removed.item)
+  return s
+}
+
+export { findItemById }

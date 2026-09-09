@@ -101,8 +101,9 @@ Run `npm run test` (vitest) and `npx tsc --noEmit` in `mobile/`; dev-run with `n
 (Expo Go). `EXPO_PUBLIC_API_URL` / `EXPO_PUBLIC_API_TOKEN` set dev-time sync defaults.
 
 Web reboot (Phase W, `web/`) — fresh Vite + React + TS client on `hissycal-shared`, dark-first,
-no Tailwind/themes, fresh storage keys, no legacy migrations. **Read-only scaffold** until the
-Phase W feature review in PLAN.md lands; `frontend/` stays the deployed app until the reboot
+no Tailwind/themes, fresh storage keys, no legacy migrations. **W1 (interactive day) shipped**:
+pure ops in web/src/ops.ts (vitest: `npm run test`), sync store, inline editing + keyboard
+suite, desktop edit sheet, hover actions; `frontend/` stays the deployed app until the reboot
 earns the switch. Dev: `npm run dev` in `web/` ("web dev" in launch.json; `/api` proxies to a
 local backend on :8000).
 

@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendarItem } from 'hissycal-shared'
-import { parseItemInput } from '../parse'
 import {
   ANYTIME_ID, applyBandsDrop, bandsToDayItems, buildCompact, currentDivisionId,
-  dayToBands, flattenBands, resolveDrop, spanLenAt,
+  dayToBands, flattenBands, parseItemInput, resolveDrop, spanLenAt,
 } from 'hissycal-shared'
 
 const item = (id: string, over: Partial<CalendarItem> = {}): CalendarItem => ({

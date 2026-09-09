@@ -13,8 +13,8 @@ import {
   type ItemState, type Priority, type ServerState, type SyncDocument, type SyncedSettings,
   ANYTIME_ID, applyBandsDrop, bandsToDayItems, dayToBands, inboxToBands,
   type DropTarget,
+  parseItemInput,
 } from 'hissycal-shared'
-import { parseItemInput } from './parse'
 
 const STATE_KEY = 'hissycal-mobile-state-v1'
 const CONFIG_KEY = 'hissycal-mobile-config-v1'
