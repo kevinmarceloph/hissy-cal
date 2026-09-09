@@ -89,6 +89,58 @@ export function createItemAfter(state: AppState, ctx: OpCtx, id: string): { stat
   return { state: s, newId: item.id }
 }
 
+// Indent width of a pasted line's leading whitespace (tab = 4 spaces).
+export function indentWidth(line: string): number {
+  const ws = line.match(/^[\t ]*/)![0]
+  return [...ws].reduce((n, ch) => n + (ch === '\t' ? 4 : 1), 0)
+}
+
+function itemFromLine(raw: string): CalendarItem {
+  const item = blankItem()
+  const p = parseItemInput(raw)
+  item.text = p.text
+  if (p.type) item.type = p.type
+  if (p.state) item.state = p.state
+  if (p.priority !== null) item.priority = p.priority
+  if (p.startTime !== undefined) item.startTime = p.startTime
+  if (p.endTime !== undefined) item.endTime = p.endTime
+  return item
+}
+
+// Multi-line paste: each line becomes an item after `id`, run through the prefix
+// pipeline. Leading whitespace nests deeper lines under the previous shallower one;
+// lines deeper than `anchorWidth` (the pasted first line's indent, whose text was
+// merged into the anchor) become children of the anchor itself. Returns the last
+// created item's id for focus.
+export function createItemsAfter(
+  state: AppState, ctx: OpCtx, id: string, lines: string[], anchorWidth = 0,
+): { state: AppState; lastId: string } {
+  const s = clone(state)
+  const loc = locate(s, ctx, id)
+  if (!loc || lines.length === 0) return { state, lastId: id }
+  const division = loc.parent === null && loc.where === 'day' ? loc.item.division : undefined
+  const roots: CalendarItem[] = []
+  const stack: { width: number; item: CalendarItem }[] = [{ width: anchorWidth, item: loc.item }]
+  let lastId = id
+  for (const line of lines) {
+    const width = indentWidth(line)
+    const item = itemFromLine(line)
+    while (stack.length > 1 && stack[stack.length - 1].width >= width) stack.pop()
+    const top = stack[stack.length - 1]
+    if (stack.length === 1 && width <= top.width) {
+      if (division) item.division = division
+      roots.push(item)
+    } else {
+      top.item.children.push(item)
+      top.item.expanded = true
+    }
+    stack.push({ width, item })
+    lastId = item.id
+  }
+  loc.list.splice(loc.index + 1, 0, ...roots)
+  return { state: s, lastId }
+}
+
 // The ghost "+" row: a new empty item at the end of a band (day) or the inbox.
 export function createItemInBand(
   state: AppState, ctx: OpCtx, band: string | 'anytime' | 'inbox',

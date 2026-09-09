@@ -160,6 +160,36 @@ export default function DayList({ store, bands, inboxMode, onOpenSheet }: {
     stopEdit()
   }
 
+  // Multi-line paste: the first line merges into the draft at the caret; the rest
+  // become new items after this one (indentation nests — see createItemsAfter).
+  const onPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    if (editingId === null) return
+    const pasted = e.clipboardData.getData('text/plain')
+    if (!/[\r\n]/.test(pasted)) return
+    e.preventDefault()
+    const input = e.currentTarget
+    const lines = pasted.split(/\r\n?|\n/).filter(l => l.trim() !== '')
+    if (lines.length === 0) return
+    const selStart = input.selectionStart ?? draft.length
+    const selEnd = input.selectionEnd ?? selStart
+    const [first, ...rest] = lines
+    const merged = draft.slice(0, selStart) + first.trim() + draft.slice(selEnd)
+    if (rest.length === 0) {
+      setDraft(merged)
+      const caret = selStart + first.trim().length
+      requestAnimationFrame(() => input.setSelectionRange(caret, caret))
+      return
+    }
+    const base = store.ops.updateItemText(store.state, editingId, merged)
+    const { state, lastId } = store.ops.createItemsAfter(base, ctx, editingId, rest, store.ops.indentWidth(first))
+    store.commit(state)
+    skipCommitRef.current = true
+    setEditingId(lastId)
+    const lastText = textOf(state, lastId)
+    setDraft(lastText)
+    caretRef.current = lastText.length
+  }
+
   const ghostAdd = (band: Band) => {
     const target = inboxMode ? 'inbox' : band.id
     const { state, newId } = store.ops.createItemInBand(store.state, ctx, target)
@@ -215,7 +245,7 @@ export default function DayList({ store, bands, inboxMode, onOpenSheet }: {
           onPointerDown={drag.onRowPointerDown(row, index)}
           editing={editingId === row.id} draft={draft} inputRef={inputRef}
           onStartEdit={caret => startEdit(row, caret)}
-          onDraft={setDraft} onKeyDown={onKeyDown} onBlur={onBlur}
+          onDraft={setDraft} onKeyDown={onKeyDown} onBlur={onBlur} onPaste={onPaste}
           onOpenSheet={() => onOpenSheet(row.id)}
         />,
       )
@@ -231,7 +261,7 @@ function formatClock(): string {
   return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-function ItemRow({ row, store, inboxMode, dimmed, rowRef, onPointerDown, editing, draft, inputRef, onStartEdit, onDraft, onKeyDown, onBlur, onOpenSheet }: {
+function ItemRow({ row, store, inboxMode, dimmed, rowRef, onPointerDown, editing, draft, inputRef, onStartEdit, onDraft, onKeyDown, onBlur, onPaste, onOpenSheet }: {
   row: Row
   store: WebStore
   inboxMode: boolean
@@ -245,6 +275,7 @@ function ItemRow({ row, store, inboxMode, dimmed, rowRef, onPointerDown, editing
   onDraft: (v: string) => void
   onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void
   onBlur: () => void
+  onPaste: (e: React.ClipboardEvent<HTMLInputElement>) => void
   onOpenSheet: () => void
 }) {
   const done = row.state === 'done' || row.state === 'cancelled'
@@ -280,6 +311,7 @@ function ItemRow({ row, store, inboxMode, dimmed, rowRef, onPointerDown, editing
           onChange={e => onDraft(e.target.value)}
           onKeyDown={onKeyDown}
           onBlur={onBlur}
+          onPaste={onPaste}
           placeholder="task · # block · - note · ! · 3pm"
         />
       ) : (

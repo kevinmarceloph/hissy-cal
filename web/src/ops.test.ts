@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AppState, CalendarItem } from 'hissycal-shared'
 import {
   applyDayDrop, collectVacuumCandidates, countDivisionUses, createItemAfter,
-  createItemInBand, dedentItem, deleteItem, indentItem, mergeIntoPrev,
+  createItemInBand, createItemsAfter, dedentItem, deleteItem, indentItem, mergeIntoPrev,
   moveItemSibling, moveToDate, moveToInbox, toggleItemState,
   updateItemText, type OpCtx,
 } from './ops'
@@ -212,5 +212,59 @@ describe('content ops', () => {
     const moved = s.days['2026-09-10'].items.at(-1)!
     expect(moved.startTime).toBe('09:00')
     expect(moved.division).toBe('evening')
+  })
+})
+
+describe('createItemsAfter (multi-line paste)', () => {
+  it('creates one item per line after the anchor, inheriting its division', () => {
+    const { state, lastId } = createItemsAfter(base(), ctx, 'm1', ['walk dog', 'water plants'])
+    const items = state.days[DATE].items
+    expect(items.map(i => i.text)).toEqual(['b1', 'm1', 'walk dog', 'water plants', 'e1', 'm2', 'loose'])
+    expect(items[2].division).toBe('morning')
+    expect(items[3].division).toBe('morning')
+    expect(lastId).toBe(items[3].id)
+  })
+
+  it('nests indented lines under the previous shallower line', () => {
+    const { state } = createItemsAfter(base(), ctx, 'loose', ['a', '  b', '\tc', '  d', 'e'])
+    const [a, e] = state.days[DATE].items.slice(5)
+    expect(a.text).toBe('a')
+    expect(a.children.map(c => c.text)).toEqual(['b', 'd'])
+    expect(a.children[0].children.map(c => c.text)).toEqual(['c'])
+    expect(e.text).toBe('e')
+    expect(state.days[DATE].items).toHaveLength(7)
+  })
+
+  it('lines deeper than anchorWidth become children of the anchor', () => {
+    const { state, lastId } = createItemsAfter(base(), ctx, 'm1', ['  sub 1', '  sub 2', 'sibling'], 0)
+    const m1 = state.days[DATE].items.find(i => i.id === 'm1')!
+    expect(m1.children.map(c => c.text)).toEqual(['sub 1', 'sub 2'])
+    const sibling = state.days[DATE].items[2]
+    expect(sibling.text).toBe('sibling')
+    expect(sibling.division).toBe('morning')
+    expect(lastId).toBe(sibling.id)
+  })
+
+  it('runs each line through the prefix pipeline', () => {
+    const { state } = createItemsAfter(base(), ctx, 'loose', ['# Deep work', '- a note', '!! urgent', '3pm-4pm meet'])
+    const [block, note, urgent, meet] = state.days[DATE].items.slice(5)
+    expect(block.type).toBe('block')
+    expect(block.text).toBe('Deep work')
+    expect(note.type).toBe('note')
+    expect(urgent.priority).toBe(2)
+    expect(meet.startTime).toBe('15:00')
+    expect(meet.endTime).toBe('16:00')
+  })
+
+  it('creates inbox siblings after an inbox anchor, without divisions', () => {
+    const { state } = createItemsAfter(base(), ctx, 'i1', ['x', 'y'])
+    expect(state.inboxes[0].items.map(i => i.text)).toEqual(['i1', 'x', 'y', 'i2'])
+    expect(state.inboxes[0].items[1].division).toBeUndefined()
+  })
+
+  it('nests inside the anchor parent for nested anchors', () => {
+    const { state } = createItemsAfter(base(), ctx, 'c1', ['mid'])
+    const b1 = state.days[DATE].items[0]
+    expect(b1.children.map(c => c.text)).toEqual(['c1', 'mid', 'c2'])
   })
 })

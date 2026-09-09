@@ -1714,6 +1714,21 @@ the reboot reaches parity worth switching to.
   `/classic`, both asset trees, and sw.js all 200 with the right content; the fresh-origin
   token pickup hydrated same-origin. Backend suite 31 (3 new routing tests + sw tests
   repointed).
+- **W5 — multi-line paste creates multiple items (shipped 2026-09-10):** pasting text with
+  newlines into an inline edit no longer flattens into one item. The first line merges into
+  the draft at the caret; each remaining non-empty line becomes an item after the edited one
+  via the new pure op `createItemsAfter` (ops.ts). Leading whitespace (tab = 4) nests deeper
+  lines under the previous shallower line, and lines deeper than the first line's indent nest
+  under the edited item itself; every line runs the shared prefix pipeline; top-level day
+  items inherit the anchor's division; focus lands at the end of the last created item.
+  Single-line pastes keep native input behavior. 6 op tests (web suite now 26).
+  #### Verification *(done 2026-09-10 — dev-server E2E)*
+  - [x] Paste `Buy groceries\n  milk\n  eggs\nCall dentist\n# Deep work` into a fresh
+        Morning ghost-add row → 3 top-level Morning items ("Buy groceries" with children
+        milk + eggs, "Call dentist", block "Deep work"), focus editing the last one.
+  - [x] localStorage state confirms `division: 'morning'` on all three roots, nested
+        children under the first, `type: 'block'` on the `# ` line; no console errors.
+  - [x] `npm run test` (26 passed) and `npm run build` green in `web/`.
 - Later/Future: Things-gesture multi-select (#4), history viewer, Flow, inbox CRUD.
 
 ### Original list (for reference)
