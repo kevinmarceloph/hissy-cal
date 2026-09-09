@@ -1182,6 +1182,116 @@ HissyCal's data is a **movable nested tree** (`children[]`, with reorder + re-pa
 
 ---
 
+## Mobile Track (Phases M0–M4) — proposed 2026-09-09
+
+A parallel track (separate from the numbered web phases): HissyCal on iOS **and** Android, an
+Apple Watch app + complication (quick entry + reduced item management), and home-screen widgets on
+both platforms (today's items + an add button). Backend sync gets a mobile-motivated upgrade in M0.
+
+### Architecture decision — Capacitor shell (recommended), not a UI rewrite
+
+Three candidate shapes were weighed:
+
+| Option | Phone app | Reuse | Verdict |
+|---|---|---|---|
+| **Capacitor shell** ✅ | Existing web UI in a WKWebView/WebView wrapper | ~100% of web UI + store + sync | **Recommended** — the web app is already heavily mobile-tuned (visualViewport keyboard bar, pull-to-refresh, touch drag), and it's localStorage-first + backend-synced, i.e. already offline-capable |
+| React Native + Expo | Rebuild UI in RN; share `types.ts`/`utils.ts`/api client as a TS package | Logic only | Native feel, but re-implements the hard-won editing UX (inline prefixes, TimeField, drag) from scratch; revisit if the WebView ceiling ever hurts |
+| Two native apps (SwiftUI + Compose) | Full rewrites ×2 | None (port time math to Swift **and** Kotlin) | Best OS integration, worst cost + permanent 3-way logic drift |
+
+**Key insight:** the framework choice only affects the *phone app shell*. The watch app, the iOS
+widget, and the Android widget are **native code under every option** (watchOS has no
+RN/web runtime; widgets are WidgetKit/Glance by platform mandate). So the cheapest correct shape is:
+web UI in a Capacitor shell + three small native "today list" surfaces that talk to the backend
+and/or a shared local snapshot.
+
+Native-surface plumbing shared by M2/M3:
+- **Snapshot bridge.** A tiny Capacitor plugin `writeWidgetSnapshot(json)`: the web store calls it
+  after every successful sync/save with a compact today-document (date, items with id/text/type/
+  done/times/division, inbox count). iOS writes to the **App Group** container +
+  `WidgetCenter.reloadAllTimelines()`; Android to `SharedPreferences` + Glance update. Widgets render
+  offline from the snapshot and never parse the full `AppState`.
+- **Deep links.** `hissycal://add` (quick-add sheet, focused input) and `hissycal://item/<id>`;
+  the web app handles them via the Capacitor App plugin → hash routes.
+- **Token sharing.** The shared API token lives in the app; iOS mirrors it into an App-Group
+  Keychain entry (widgets + watch read it), Android into `EncryptedSharedPreferences`.
+
+### Phase M0 — Backend sync v2: scoped endpoints (server-side small-op merge)
+
+Why: with a fleet of writers (web, two phones, watch, two widgets) the whole-blob PUT +
+`base_updated_at` guard turns every quick action into a potential 409 + manual banner, and forces
+tiny clients (watch, widget timeline providers) to download the entire state. This phase is
+**"Stage 0.75"** of the [Collaboration & sync evolution](#collaboration--sync-evolution) — it keeps
+the blob as the source of truth (no Stage 1 row-normalization yet) but adds endpoints whose writes
+the *server* merges into the blob under a row lock, so small ops never conflict:
+
+- `GET /api/today?date=YYYY-MM-DD` → the compact today-document (same shape as the widget snapshot).
+  Cheap enough for a widget timeline refresh or a watch fetch.
+- `POST /api/items` → quick-add `{ text, date?, division?, startTime?, inbox? }`; server appends to
+  the day's top level (or the active inbox), assigns a UUID, returns it. No `base_updated_at` needed.
+- `PATCH /api/items/<id>` → `{ done?, text?, startTime?, endTime? }`; server finds the item anywhere
+  in the tree and mutates in place. Enough for check-off from watch/widget.
+- All three use `select_for_update()` on the singleton row; the existing full-blob GET/PUT (web +
+  phone app) is unchanged, and `updated_at` still advances so full clients detect the change.
+- Django tests for each endpoint (append targets, tree-deep PATCH, concurrent-op serialization).
+
+Deferred to Stage 1 (unchanged): per-item `updated_at` + auto-merge of full-blob writes,
+revision-based delta pull, push notifications, per-device tokens.
+
+### Phase M1 — Capacitor shell (iOS + Android app)
+
+- Add Capacitor to `frontend/` (`ios/` + `android/` platform dirs, gitignored build output only —
+  platform projects are committed). App id `space.halimuyax.hissycal` (or similar), icons/splash.
+- **Storage hardening:** swap the raw `localStorage` persistence behind a small adapter that uses
+  Capacitor `Preferences` when running native (WebView localStorage can be evicted; backend sync is
+  the real safety net either way).
+- Deep-link quick-add route + the snapshot-bridge plugin skeleton (M2 consumes it).
+- Distribution: TestFlight (needs the **Apple Developer Program, $99/yr** — also required for App
+  Groups + widgets + watch on device) and direct APK install / Play internal testing on Android.
+- Verify: app boots on both simulators/emulators, syncs against hissycal.onrender.com, quick-add
+  deep link opens the sheet.
+
+### Phase M2 — Home-screen widgets
+
+- **iOS (WidgetKit, SwiftUI):** medium + large families listing today's remaining items (time,
+  text, done state, division color dot) from the App-Group snapshot with `GET /api/today` as
+  refresh fallback; timeline entries scheduled at each item's `startTime` so "what's next" advances
+  without polling. iOS 17 interactive `Button(intent:)` toggles done via `PATCH` (AppIntent);
+  a ＋ button deep-links to `hissycal://add`.
+- **Android (Glance/Kotlin):** same list + ＋ button (PendingIntent → deep link); WorkManager
+  periodic refresh + immediate update whenever the app writes a snapshot.
+- Verify: widget renders after a fresh sync, check-off round-trips to the web app, add button lands
+  in the quick-add sheet.
+
+### Phase M3 — Apple Watch app + complication
+
+- **watchOS app (SwiftUI, target inside the iOS project):** today's items as a flat time-ordered
+  list (division shown as a colored section header), tap to toggle done (`PATCH`), quick add via
+  dictation/scribble (`POST /api/items` into today). Talks to the backend directly over
+  `URLSession`; token arrives via `WatchConnectivity` from the phone once.
+- **Complications (WidgetKit accessory families):** `accessoryRectangular` = next 1–2 items with
+  times; `accessoryCircular`/`accessoryCorner` = remaining-count ring; `accessoryInline` = next item
+  text. Timeline entries pre-scheduled at item start times; background refresh re-fetches
+  `/api/today` periodically. Tap opens the watch app.
+- Verify: complication advances at an item's start time; dictated quick-add appears on web.
+
+### Phase M4 (optional) — sync polish
+
+Promote pieces of Stage 1 as the fleet grows: monotonic `revision` + `GET /api/state?since=` delta
+pull, per-item `updated_at` for automatic full-blob merge, push-triggered widget refresh
+(APNs/FCM). Only if M0's server-side merge proves insufficient in practice.
+
+### Open decision points
+
+1. **Capacitor vs React Native** — plan assumes Capacitor; say the word if a native-feel rebuild is
+   the actual goal and M1/M2 re-plan around Expo + `packages/shared`.
+2. **Apple Developer Program** ($99/yr) — required from M1 (TestFlight) and hard-required by M2/M3
+   (App Groups, widgets, watch on device). Free provisioning only allows 7-day installs, no widgets
+   sharing, no TestFlight.
+3. **Watch scope** — plan assumes list + check-off + dictation add; anything more (reschedule,
+   inbox browsing) waits until the reduced set proves itself.
+
+---
+
 ## Future
 
 Items in this section are ideas noted during development — not yet planned for implementation. Review before starting each new phase.
