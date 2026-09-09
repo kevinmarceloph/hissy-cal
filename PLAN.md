@@ -1251,6 +1251,42 @@ the *server* merges into the blob under a row lock, so small ops never conflict:
 Deferred to Stage 1 (unchanged): per-item `updated_at` + auto-merge of full-blob writes,
 revision-based delta pull, push notifications, per-device tokens.
 
+#### Implementation *(built 2026-09-09)*
+
+- [`backend/state/blob.py`](backend/state/blob.py) — pure helpers over the stored blob:
+  `normalize` (None/legacy `holdingItems` → the current `{days, inboxes}` shape, fixed
+  `inbox-default` id mirroring the shared `normalizeInboxes`; the legacy key is consumed, never
+  written back), `default_date` (server-local today honoring the synced `dayStartHour` — callers
+  should still pass `?date=`, the server clock isn't the user's), `flatten_items` (depth-first
+  compact rows with `parentId`/`depth`; `done` = state `done` **or** `cancelled`), `find_item`
+  (tree-wide, days + inboxes), `new_item` (server-assigned `item-<uuid4>`, `created` history
+  entry, no view-state fields).
+- [`backend/state/views.py`](backend/state/views.py) — `TodayView` (read-only),
+  `ItemsView.post` and `ItemView.patch` each wrap read-modify-write in
+  `transaction.atomic()` + `select_for_update().get_or_create` on the singleton row, so
+  concurrent small ops serialize instead of clobbering. POST validates non-empty `text` (400),
+  returns `201 {id, updated_at}`; PATCH applies only the keys present (`done` ↔ state mapping,
+  explicit `state` wins; `null` start/end clears), `404` on unknown id. The full-blob GET/PUT
+  is untouched.
+- **Documented friction (by design at Stage 0.75):** a scoped write advances `updated_at`, so a
+  full-blob client holding an older base gets a 409 on its next PUT and resolves via **Load
+  latest** — the widget's item is never silently clobbered (pinned by a test). Stage 1's
+  per-item merge removes that banner; M0 removes conflicts only for the *small-op* writers.
+
+#### Verification *(done 2026-09-09)*
+
+1. ✅ `python backend/manage.py test state` — **28 tests green** (12 existing + 16 new: auth on
+   all three routes, empty-state today, tree-position flatten + done/cancelled mapping, day
+   filtering, legacy-holding inbox count, POST creating the row from nothing / appending / inbox
+   targeting / legacy normalization / 400s, PATCH deep-nested + inbox reach / state-vs-done
+   precedence / time clearing / 404, and the stale-full-PUT-409-after-scoped-write interaction).
+2. ✅ **Live E2E (local Django + iOS Simulator):** `GET /api/today` returned the seeded day
+   flattened with `parentId`/`depth`; `POST /api/items` (`"From the widget"`, afternoon, 16:30)
+   returned a server id; `PATCH {done:true}` flipped it; a second `/api/today` showed it done —
+   and the **mobile app hydrated it into the Afternoon band** (checked, struck through, 4:30pm),
+   demonstrating the widget → backend → app loop end-to-end.
+3. ✅ Deployed via merge to `main` (auto-deploy); prod routes respond (401 without the token).
+
 ### Phase M1a — Drag-feel spike (go/no-go gate)
 
 A throwaway Expo screen that answers exactly one question: *can Reanimated worklets deliver a

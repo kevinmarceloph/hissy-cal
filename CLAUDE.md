@@ -101,6 +101,9 @@ Backend (Phase 9, `backend/`):
 backend/
   config/               ← settings.py (env-driven, WhiteNoise + SPA serving), urls.py (api + SPA catch-all), wsgi.py
   state/                ← CalendarState model (JSON blob), StateView (GET/PUT /api/state), SharedTokenAuthentication
+                          + M0 scoped endpoints: TodayView (GET /api/today), ItemsView (POST /api/items),
+                          ItemView (PATCH /api/items/<id>) — server-side merge into the blob under
+                          select_for_update; pure blob helpers in state/blob.py
   requirements.txt
 render.yaml             ← Render single-service blueprint (Django serves built SPA + API + Postgres)
 ```
