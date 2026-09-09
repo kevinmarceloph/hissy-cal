@@ -74,6 +74,9 @@ packages/shared/src/
   types.ts     ← the data model (CalendarItem, DayData, AppState, …) — moved verbatim from frontend
   utils.ts     ← time math, prefix/time parsers, tree + visual-order helpers, newId (Hermes-safe), view-state eviction, setDayStartHourProvider seam
   api.ts       ← createStateApi({baseUrl, token}) — the blob-sync client + SyncDocument/SaveConflictError
+  bandLogic.ts ← the band drag engine (flatten/span/compact, resolveDrop, applyBandsDrop) — worklet-safe, all clients share it
+  bands.ts     ← day/inbox ↔ band mapping (Anytime band ALWAYS emitted — drop-commit layout invariant)
+  parse.ts     ← quick-add/edit prefix pipeline (type/priority/time in either order)
 ```
 
 `frontend/src/types.ts` and `frontend/src/utils.ts` are re-export shims (web-only CSS/localStorage
@@ -83,10 +86,7 @@ Mobile app (M1b, `mobile/`) — Expo/React Native client, dark-first, reduced su
 
 ```
 mobile/src/
-  drag/logic.ts       ← band-based drop semantics over CalendarItem trees (pure, worklet-safe; vitest)
-  drag/DragList.tsx   ← worklet drag engine (M1a spike productionized: hysteresis, generation guard, post-render retirement)
-  bands.ts            ← day/inbox ↔ band mapping; Anytime band ALWAYS emitted (drop-commit layout invariant)
-  parse.ts            ← quick-add/edit prefix pipeline over shared parsers
+  drag/DragList.tsx   ← worklet drag UI over the shared band engine (M1a spike productionized: hysteresis, generation guard, post-render retirement)
   store.ts            ← useCalendarStore: AsyncStorage-first + blob sync (hydrate → debounced PUT → 409 banner)
   components/         ← Sheet, ItemSheet (edit), AddSheet (quick add + hissycal://add), SettingsSheet (URL/token)
   snapshot.ts         ← pure builder of the compact today-document (matches GET /api/today rows)
