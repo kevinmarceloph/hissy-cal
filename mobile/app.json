@@ -12,7 +12,13 @@
       "supportsTablet": false,
       "bundleIdentifier": "space.halimuyax.hissycal",
       "infoPlist": {
-        "CADisableMinimumFrameDurationOnPhone": true
+        "CADisableMinimumFrameDurationOnPhone": true,
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.space.halimuyax.hissycal"
+        ]
       }
     },
     "android": {
@@ -32,6 +38,10 @@
       "eas": {
         "projectId": "5cc8c674-8770-4bfd-895a-291affd0b0c5"
       }
-    }
+    },
+    "plugins": [
+      "@bacons/apple-targets",
+      "./plugins/withXcode26Fixes.js"
+    ]
   }
 }

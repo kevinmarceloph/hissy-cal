@@ -91,7 +91,7 @@ mobile/src/
   components/         ← Sheet, ItemSheet (edit), AddSheet (quick add + hissycal://add), SettingsSheet (URL/token)
   snapshot.ts         ← pure builder of the compact today-document (matches GET /api/today rows)
   native/widgetSnapshot.ts ← JSON-stringifies the snapshot into the native widget bridge
-modules/hissycal-widget/  ← local Expo module (Android-only): SharedPreferences snapshot bridge +
+modules/hissycal-widget/  ← local Expo module (Android + iOS): snapshot bridge (SharedPreferences / App Group + WidgetCenter reload) +
                             RemoteViews home-screen widget (list + ＋ → hissycal://add) +
                             requestPinWidget; JS shim no-ops in Expo Go/iOS. Survives prebuild —
                             the generated mobile/android/ stays gitignored.
@@ -99,6 +99,10 @@ modules/hissycal-widget/  ← local Expo module (Android-only): SharedPreference
 
 Run `npm run test` (vitest) and `npx tsc --noEmit` in `mobile/`; dev-run with `npx expo start`
 (Expo Go). `EXPO_PUBLIC_API_URL` / `EXPO_PUBLIC_API_TOKEN` set dev-time sync defaults.
+iOS native builds: `npx expo run:ios` (needs `LANG=en_US.UTF-8` for pod install in
+non-interactive shells). The WidgetKit widget lives in `mobile/targets/widget/` (via
+`@bacons/apple-targets`); `mobile/patches/` + `plugins/withXcode26Fixes.js` carry the Xcode 26.2
+compatibility fixes for expo-modules-jsi — drop when Expo catches up.
 
 Web reboot (Phase W, `web/`) — fresh Vite + React + TS client on `hissycal-shared`, dark-first,
 no Tailwind/themes, fresh storage keys, no legacy migrations. **W1 (interactive day) shipped**:

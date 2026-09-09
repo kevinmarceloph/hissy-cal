@@ -21,6 +21,13 @@ class HissycalWidgetModule : Module() {
       HissyCalWidgetProvider.updateAll(context)
     }
 
+    // {apiUrl, token} — parity with iOS; a future refresh worker will use it.
+    Function("writeWidgetConfig") { json: String ->
+      val context = appContext.reactContext ?: return@Function
+      context.getSharedPreferences("hissycal_widget", Context.MODE_PRIVATE)
+        .edit().putString("config", json).commit()
+    }
+
     Function("requestPinWidget") {
       val context = appContext.reactContext ?: return@Function false
       val manager = AppWidgetManager.getInstance(context)

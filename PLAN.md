@@ -1456,6 +1456,44 @@ Expo SDK 57 / RN 0.86 / Reanimated 4.5 / gesture-handler 2.32 + expo-haptics, ru
 - Verify: widget renders after a fresh sync, check-off round-trips to the web app, add button lands
   in the quick-add sheet.
 
+#### M2-iOS implementation *(built 2026-09-09 — shipped)*
+
+- **Snapshot bridge, iOS side** ([`modules/hissycal-widget/ios/`](mobile/modules/hissycal-widget/ios)):
+  the same local Expo module gains an apple platform — `writeWidgetSnapshot` lands the compact
+  today-document in the **App Group** (`group.space.halimuyax.hissycal`) `UserDefaults` +
+  `WidgetCenter.reloadAllTimelines()`; `writeWidgetConfig` stores `{apiUrl, token}` for the
+  widget's own API calls (App Group defaults for now — Keychain is a hardening TODO). The mobile
+  store pushes config on boot/load/save; Android stores it too for a future refresh worker.
+- **WidgetKit target** via `@bacons/apple-targets` ([`targets/widget/`](mobile/targets/widget)):
+  SwiftUI medium/large widget — header `EEE, MMM d · N left` + ＋ (`Link` → `hissycal://add`),
+  item rows with depth indent, block bars / note dashes / **interactive check-off rings**
+  (iOS 17 `Button(intent:)` → `ToggleItemIntent`: flips the local snapshot instantly, best-effort
+  `PATCH /api/items/<id>`, reloads timelines), done rows dimmed + struck. Timeline: single entry,
+  refresh ~30 min (app writes dominate freshness). App Group entitlement on app + extension.
+- **Xcode 26.2 toolchain fixes** (SDK 57 not yet compatible): `patches/expo-modules-jsi` via
+  patch-package (constructor `SWIFT_RETURNS_RETAINED` annotations the new clang rejects, plus
+  `@unchecked Sendable` boxes for call-scoped pointers crossing `assumeIsolated` — the new Swift
+  treats those captures as `sending`), and
+  [`plugins/withXcode26Fixes.js`](mobile/plugins/withXcode26Fixes.js) (Podfile post_install
+  pinning that pod's strict-concurrency; kept for prebuild reproducibility). `pod install` needs
+  a UTF-8 locale (`LANG=en_US.UTF-8`) in non-interactive shells. Drop both patches when Expo
+  ships Xcode 26 support.
+
+#### M2-iOS verification *(done 2026-09-09 — simulator E2E, full input driving)*
+
+1. ✅ Local build green (`xcodebuild` Debug sim; widget `.appex` embedded), mobile 18/18 + `tsc`.
+2. ✅ Dev build runs, hydrates, and writes **both** App Group keys (inspected the group
+   container plist: full snapshot + config).
+3. ✅ Widget added via the real home-screen flow (jiggle → Edit → Add Widget → gallery search) —
+   preview rendered **live data** ("Wed, Sep 9 · 6 left"), pinned as medium.
+4. ✅ **Interactive check-off:** tapped a task ring on the widget → instant visual flip
+   (✓ + strikethrough, count 6→5) and `PATCH /api/items/t-mob-1 → 200` in the backend log; the
+   app showed the item done on next foreground.
+5. ✅ **＋ button** deep-linked into the app's quick-add sheet with the now-division
+   (Evening, 10:25pm) pre-selected.
+6. ⏳ On-device (K): EAS development build already installed — App Groups ride the entitlement,
+   so the next `eas build -p ios --profile development` carries the widget.
+
 #### M2-Android implementation *(built 2026-09-09 — [`mobile/modules/hissycal-widget/`](mobile/modules/hissycal-widget))*
 
 A **local Expo native module** (autolinked from `mobile/modules/`; Android-only platform config, so

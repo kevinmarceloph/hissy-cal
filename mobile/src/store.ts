@@ -15,6 +15,7 @@ import {
   type DropTarget,
   parseItemInput,
 } from 'hissycal-shared'
+import { writeWidgetConfigNative } from '../modules/hissycal-widget/src'
 
 const STATE_KEY = 'hissycal-mobile-state-v1'
 const CONFIG_KEY = 'hissycal-mobile-config-v1'
@@ -154,6 +155,7 @@ export function useCalendarStore() {
           const c = JSON.parse(rawConfig) as Partial<MobileConfig>
           configRef.current = { apiUrl: c.apiUrl || DEFAULT_API_URL, token: c.token ?? '' }
           setConfig(configRef.current)
+          writeWidgetConfigNative(JSON.stringify(configRef.current))
         }
         if (rawSync) serverUpdatedAtRef.current = (JSON.parse(rawSync) as { updatedAt: string | null }).updatedAt
         if (rawState) {
@@ -163,6 +165,7 @@ export function useCalendarStore() {
         const rawSettings = await AsyncStorage.getItem(STATE_KEY + ':settings')
         if (rawSettings) setSettings(JSON.parse(rawSettings) as SyncedSettings)
       } catch {}
+      writeWidgetConfigNative(JSON.stringify(configRef.current))
       setBooted(true)
       hydrate()
     })()
@@ -385,6 +388,7 @@ export function useCalendarStore() {
 
   const saveConfig = useCallback(async (next: MobileConfig) => {
     configRef.current = next
+    writeWidgetConfigNative(JSON.stringify(next))
     setConfig(next)
     await AsyncStorage.setItem(CONFIG_KEY, JSON.stringify(next)).catch(() => {})
     hydratedRef.current = false

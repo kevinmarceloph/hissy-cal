@@ -4,6 +4,7 @@ import { requireOptionalNativeModule } from 'expo-modules-core'
 
 type NativeModule = {
   writeWidgetSnapshot(json: string): void
+  writeWidgetConfig(json: string): void
   requestPinWidget(): boolean
 }
 
@@ -11,6 +12,11 @@ const native = requireOptionalNativeModule<NativeModule>('HissycalWidget')
 
 export function writeWidgetSnapshotNative(json: string): void {
   native?.writeWidgetSnapshot(json)
+}
+
+// {apiUrl, token} for the widget's own API calls (iOS interactive check-off).
+export function writeWidgetConfigNative(json: string): void {
+  native?.writeWidgetConfig(json)
 }
 
 // Asks the launcher to pin the HissyCal widget (Android 8+). Returns false when
