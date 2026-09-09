@@ -133,6 +133,44 @@ describe('applyDrop', () => {
   })
 })
 
+describe('commit layout invariant (flash-free drop)', () => {
+  // DragList's post-commit render swaps drag math for idle math (top = index *
+  // ROW_H) in the same frame. That is only flicker-free because re-flattening
+  // after applyDrop puts the dragged header at exactly `slot` (children right
+  // after) and every other row at its compact index shifted by the insertion —
+  // i.e. idle layout == the positions the drop springs landed on. Pin that.
+  const drops: Array<{ id: string; rawSlot: (compact: ReturnType<typeof buildCompact>) => number; wantDepth: number }> = [
+    // task across bands to top level
+    { id: 't-email', rawSlot: c => c.findIndex(r => r.id === 't-dinner') + 1, wantDepth: 0 },
+    // task into a block (forced first child)
+    { id: 't-walk', rawSlot: c => c.findIndex(r => r.id === 'b-routine') + 1, wantDepth: 0 },
+    // child outdented at the end of its run
+    { id: 't-journal', rawSlot: c => c.findIndex(r => r.id === 't-stretch') + 1, wantDepth: 0 },
+    // block with subtree across bands
+    { id: 'b-routine', rawSlot: c => c.findIndex(r => r.id === 't-read') + 1, wantDepth: 0 },
+  ]
+
+  for (const { id, rawSlot, wantDepth } of drops) {
+    it(`lands every row at its idle position after dropping ${id}`, () => {
+      const i = idx(id)
+      const span = spanLenAt(rows, i)
+      const compact = buildCompact(rows, i, span)
+      const isParent = rows[i].type === 'block'
+      const t = resolveDrop(compact, rawSlot(compact), wantDepth, isParent)
+      const newRows = flatten(applyDrop(SAMPLE, id, t))
+      expect(newRows.length).toBe(rows.length)
+      // dragged header at slot, its subtree contiguous after it
+      expect(newRows.findIndex(r => r.id === id)).toBe(t.slot)
+      for (let k = 1; k < span; k++) expect(newRows[t.slot + k].id).toBe(rows[i + k].id)
+      // every non-dragged row at its compact index + insertion shift
+      compact.forEach((r, j) => {
+        const expected = j >= t.slot ? j + span : j
+        expect(newRows.findIndex(x => x.id === r.id)).toBe(expected)
+      })
+    })
+  }
+})
+
 describe('drag round-trip (frame-callback math)', () => {
   it('picking up and dropping in place is a no-op', () => {
     const i = idx('t-email')

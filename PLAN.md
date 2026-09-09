@@ -1286,28 +1286,39 @@ Expo SDK 57 / RN 0.86 / Reanimated 4.5 / gesture-handler 2.32 + expo-haptics, ru
   gap at the resolved slot; the card's left edge springs to the resolved depth's indent
   (re-parent preview); drop springs into the gap and fans children back out. Haptics: medium impact
   on pickup, selection tick on slot change, light impact on drop.
-- [`src/logic.test.ts`](mobile-spike/src/logic.test.ts) — 17 vitest cases over the pure logic
+- [`src/logic.test.ts`](mobile-spike/src/logic.test.ts) — 21 vitest cases over the pure logic
   (spans, slot clamping, every depth rule, cross-division resolution, subtree-intact moves,
-  no-op round-trip, input immutability). `npm run test` in `mobile-spike/`.
+  no-op round-trip, input immutability, commit-layout invariant). `npm run test` in `mobile-spike/`.
+- **Drop-commit flash fix (render-generation guard).** Device testing surfaced a one-frame flash
+  at drop where rows briefly swapped: `commit` resets the drag shared values synchronously but
+  React's re-render with the new order lands a frame later, so rows repainted at *stale* drag
+  positions in between. Fix: a generation counter bumped on every commit (`genRef`/`genSV`) —
+  styles apply drag math only when the generation the drag started in matches the rendered rows,
+  so the first post-commit render deterministically uses idle layout (`top = index * ROW_H`).
+  That's flicker-free because idle layout equals the sprung landing positions exactly: the dragged
+  header re-flattens to precisely `slot`, its subtree contiguously after, and every other row to
+  its compact index shifted by the insertion — an invariant pinned by the four
+  "commit layout invariant" tests.
 - Throwaway by design: self-contained model (`SpikeItem`, two levels), sample data, no shared
   package, no persistence. A Reset button restores the sample.
 
-#### Verification *(in progress)*
+#### Verification *(done 2026-09-09 — verdict: GO)*
 
-1. ✅ `npm run test` in `mobile-spike/` — 17 vitest cases green; `npx tsc --noEmit` clean.
+1. ✅ `npm run test` in `mobile-spike/` — 21 vitest cases green; `npx tsc --noEmit` clean.
 2. ✅ Rendered in Expo Go on the iOS Simulator (iPhone 17 Pro, iOS 26.3): bundle clean, division
    headers / block accent bars + count chips / indented children all correct; safe-area fix
    confirmed (switched deprecated RN `SafeAreaView` → `react-native-safe-area-context`).
-3. ⏳ **Simulated drag verification blocked on host setup:** the Simulator MCP tooling needs
-   `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` (needs password) before
-   touch injection / live panel work. Until then drags can't be driven headlessly.
-4. ⏳ **The actual gate — K on physical devices:** `cd mobile-spike && npx expo start`, scan the QR
-   in Expo Go on the iPhone and the Android phone. Judge side-by-side against Things: pickup
-   latency + haptic, gap-opening reorder, drag-right/left re-parent into/out of a block
-   (watch the card's indent preview), cross-band move, edge auto-scroll, drop spring.
-   *ProMotion caveat:* if the drag looks 60Hz-capped in Expo Go, do a dev build with
-   `CADisableMinimumFrameDurationOnPhone` before ruling no-go.
-5. ⏳ Go/no-go recorded here; go → M1b, no-go → native iOS-first fallback.
+3. ✅ **The gate — K's hands-on verdict: "this interface is good enough" → GO.** One defect found
+   in testing: a brief flash at drop swapping the dragged item's text with the drop zone's —
+   root-caused (stale drag positions repainted for a frame between the shared-value reset and
+   React's re-render) and fixed with the render-generation guard above; regression pinned by the
+   commit-layout-invariant tests, and the fixed bundle re-verified loading clean in Expo Go.
+4. *(Simulator note: headless touch injection / the live panel need a one-time
+   `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` on this Mac — drags were
+   judged on device instead. ProMotion reminder for M1b: Expo Go may cap at 60Hz; a dev build
+   with `CADisableMinimumFrameDurationOnPhone` unlocks 120Hz.)*
+
+**M1a complete → proceed to M1b** (Expo app build-out + `packages/shared` extraction).
 
 ### Phase M1b — Expo app build-out (iOS + Android)
 

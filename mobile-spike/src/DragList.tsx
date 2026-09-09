@@ -2,7 +2,7 @@
 // Rows are absolutely positioned; during a drag no React render happens at all —
 // pickup, gap-opening, re-parent preview, auto-scroll, and the drop spring run on
 // the UI thread. React state is only touched once, on commit.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
@@ -47,6 +47,7 @@ type Ctx = {
   targetSV: SharedValue<DropTarget | null>
   draggedIsParent: SharedValue<boolean>
   startDepth: SharedValue<number>
+  genSV: SharedValue<number>
   haptic: (k: 'pick' | 'tick' | 'drop') => void
   commit: (dragId: string, t: DropTarget) => void
 }
@@ -72,6 +73,12 @@ export default function DragList({ initial }: { initial: Division[] }) {
   const startDepth = useSharedValue(0)
   const viewportH = useSharedValue(0)
   const contentHSV = useSharedValue(0)
+  // Render generation, bumped on every commit. Styles apply drag math only when
+  // the generation the drag started in matches the rendered rows — so the first
+  // post-commit render deterministically uses idle layout (which equals the
+  // sprung landing positions exactly) instead of flashing stale drag positions.
+  const genSV = useSharedValue(0)
+  const genRef = useRef(0)
 
   const scrollRef = useAnimatedRef<Animated.ScrollView>()
   const onScroll = useAnimatedScrollHandler(e => { scrollY.value = e.contentOffset.y })
@@ -86,6 +93,7 @@ export default function DragList({ initial }: { initial: Division[] }) {
   }, [])
 
   const commit = useCallback((dragId: string, t: DropTarget) => {
+    genRef.current += 1
     setDivs(d => applyDrop(d, dragId, t))
     activeStart.value = -1
     activeSpan.value = 0
@@ -97,7 +105,7 @@ export default function DragList({ initial }: { initial: Division[] }) {
 
   const ctx: Ctx = useMemo(() => ({
     activeStart, activeSpan, dragY, transY, transX, scrollY, scrollY0, slot, depthSV,
-    stackT, dropping, compactSV, targetSV, draggedIsParent, startDepth, haptic, commit,
+    stackT, dropping, compactSV, targetSV, draggedIsParent, startDepth, genSV, haptic, commit,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [haptic, commit])
 
@@ -140,14 +148,17 @@ export default function DragList({ initial }: { initial: Division[] }) {
         contentContainerStyle={{ height: contentH }}
       >
         {rows.map((row, i) => (
-          <RowView key={row.id} row={row} index={i} rows={rows} ctx={ctx} />
+          <RowView key={row.id} row={row} index={i} rows={rows} gen={genRef.current} ctx={ctx} />
         ))}
       </Animated.ScrollView>
     </View>
   )
 }
 
-function RowView({ row, index, rows, ctx }: { row: Row; index: number; rows: Row[]; ctx: Ctx }) {
+function RowView(
+  { row, index, rows, gen, ctx }:
+  { row: Row; index: number; rows: Row[]; gen: number; ctx: Ctx },
+) {
   const span = useMemo(
     () => (row.kind === 'item' ? spanLenAt(rows, index) : 1),
     [rows, index, row.kind],
@@ -159,6 +170,7 @@ function RowView({ row, index, rows, ctx }: { row: Row; index: number; rows: Row
     .activateAfterLongPress(220)
     .shouldCancelWhenOutside(false)
     .onStart(() => {
+      ctx.genSV.value = gen
       ctx.activeStart.value = index
       ctx.activeSpan.value = span
       ctx.transY.value = 0
@@ -193,12 +205,13 @@ function RowView({ row, index, rows, ctx }: { row: Row; index: number; rows: Row
       ctx.dragY.value = withSpring(t.slot * ROW_H, SPRING, () => {
         runOnJS(ctx.commit)(row.id, t)
       })
-    }), [index, span, compact, isParent, row.id, row.depth, ctx])
+    }), [index, span, compact, isParent, row.id, row.depth, gen, ctx])
 
   const aStyle = useAnimatedStyle(() => {
     const a = ctx.activeStart.value
     const spanN = ctx.activeSpan.value
-    const inSpan = a >= 0 && index >= a && index < a + spanN
+    const active = a >= 0 && ctx.genSV.value === gen
+    const inSpan = active && index >= a && index < a + spanN
     if (inSpan) {
       const k = index - a
       const mix = ROW_H + (STACK_OFFSET - ROW_H) * ctx.stackT.value
@@ -211,11 +224,11 @@ function RowView({ row, index, rows, ctx }: { row: Row; index: number; rows: Row
         elevation: 8 * ctx.stackT.value,
       }
     }
-    const j = a >= 0 && index > a ? index - spanN : index
-    const gap = a >= 0 && ctx.slot.value >= 0 && j >= ctx.slot.value ? spanN * ROW_H : 0
+    const j = active && index > a ? index - spanN : index
+    const gap = active && ctx.slot.value >= 0 && j >= ctx.slot.value ? spanN * ROW_H : 0
     const top = j * ROW_H + gap
     return {
-      top: a >= 0 ? withSpring(top, SPRING) : top,
+      top: active ? withSpring(top, SPRING) : top,
       left: row.depth * INDENT,
       zIndex: 0,
       transform: [{ scale: 1 }],
@@ -226,7 +239,8 @@ function RowView({ row, index, rows, ctx }: { row: Row; index: number; rows: Row
 
   const cardStyle = useAnimatedStyle(() => {
     const a = ctx.activeStart.value
-    const inSpan = a >= 0 && index >= a && index < a + ctx.activeSpan.value
+    const active = a >= 0 && ctx.genSV.value === gen
+    const inSpan = active && index >= a && index < a + ctx.activeSpan.value
     const t = inSpan ? ctx.stackT.value : 0
     return { backgroundColor: interpolateColor(t, [0, 1], ['rgba(44,44,54,0)', 'rgba(48,48,60,1)']) }
   })
