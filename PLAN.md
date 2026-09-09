@@ -1701,7 +1701,19 @@ the reboot reaches parity worth switching to.
   the API; the review showed "1 of 2" oldest-first, Schedule-Today landed one on today with its
   division preserved, Move-to-Inbox bumped the header count, and the clean-slate state closed
   it out — all with `synced` status.
-- **W4 — switch-over:** SW/offline shell, Render build points at `web/`, `frontend/` retires.
+- **W4 — switch-over (shipped 2026-09-10):** production now serves the reboot at `/` with the
+  classic interface kept at **`/classic`** (linked from the new Settings panel). Mechanics:
+  both apps build on Render (`web/` base `/static/app/`, `frontend/` base `/static/classic/`),
+  collected into namespaced static prefixes so nothing collides; two no-store shell views in
+  `config/urls.py` (deploys switch everyone at once) with the catch-all excluding
+  `api|static|classic`; `/sw.js` now serves a **kill-switch worker** from `web/public/` that
+  wipes the classic offline shell's caches, unregisters, and reloads returning visitors onto
+  the new app (classic's own registration of it is a harmless self-unregistering no-op). The
+  new app inherits the classic token (`hissycal-api-token`) on first run so existing users
+  land signed in. Verified locally in prod mode (collectstatic + Django): `/`, deep links,
+  `/classic`, both asset trees, and sw.js all 200 with the right content; the fresh-origin
+  token pickup hydrated same-origin. Backend suite 31 (3 new routing tests + sw tests
+  repointed).
 - Later/Future: Things-gesture multi-select (#4), history viewer, Flow, inbox CRUD.
 
 ### Original list (for reference)

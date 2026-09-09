@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-HissyCal is a frontend-only calendar POC (React + TypeScript + Vite + Tailwind + dnd-kit). State persists to `localStorage`. No backend. Code lives in `frontend/`.
+HissyCal is a local-first calendar: the **deployed web app lives in `web/`** (React + TS + Vite on `hissycal-shared` — the Phase W reboot), with the pre-reboot interface (`frontend/`, Tailwind + dnd-kit) kept reachable at `/classic`. A Django backend (`backend/`) syncs the state blob; native mobile apps + widgets + watch live in `mobile/`.
 
 - [`SPEC.md`](SPEC.md) — product model (core concepts, data model, architecture decisions)
 - [`PLAN.md`](PLAN.md) — implementation phases, roadmap, future items, vision
@@ -16,7 +16,7 @@ The Django backend lives in `backend/` (Phase 9). It's optional for frontend wor
 
 ## Deployment & ops
 
-Deployed live at **https://hissycal.onrender.com** — Render single service (Django serves the built SPA + `/api` + Postgres), service `srv-d8d3edcm0tmc73dgj37g`, **auto-deploys on push to `main`**. Config in [`render.yaml`](render.yaml); full guide in [DEPLOY.md](DEPLOY.md).
+Deployed live at **https://hissycal.onrender.com** — Render single service (Django serves the `web/` SPA at `/`, the classic `frontend/` at `/classic`, `/api`, + Postgres), service `srv-d8d3edcm0tmc73dgj37g`, **auto-deploys on push to `main`**. Config in [`render.yaml`](render.yaml); full guide in [DEPLOY.md](DEPLOY.md).
 
 - Manage with the official **Render CLI** (`render`, installed via Homebrew). Auth is a one-time `render login` (device flow); the active workspace is **K's workspace** (`tea-d8d3cte8bjmc739o3clg`). **Always pass `-o text` (or `json`) and `--confirm`** — bare commands panic without a TTY (they default to interactive mode).
   - **Deploy status:** `render deploys list srv-d8d3edcm0tmc73dgj37g -o text --confirm | head`
@@ -110,8 +110,8 @@ no Tailwind/themes, fresh storage keys, no legacy migrations. **W1–W3 shipped*
 web/src/ops.ts (vitest: `npm run test`), sync store, inline editing + keyboard suite, desktop
 edit sheet, hover actions, pointer drag on the shared band engine (drag/useBandDrag.ts),
 settings tree (SettingsPanel.tsx: divisions/categories/day-start), Vacuum review modal
-(VacuumModal.tsx); `frontend/` stays the deployed app until the reboot
-earns the switch. Dev: `npm run dev` in `web/` ("web dev" in launch.json; `/api` proxies to a
+(VacuumModal.tsx). **W4: `web/` is the deployed app** (built with base /static/app/); classic
+stays at /classic (base /static/classic/); /sw.js is the kill-switch worker in web/public/; Dev: `npm run dev` in `web/` ("web dev" in launch.json; `/api` proxies to a
 local backend on :8000).
 
 Backend (Phase 9, `backend/`):

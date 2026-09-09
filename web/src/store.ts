@@ -38,7 +38,14 @@ export function useWebStore() {
     return { ...cached, inboxes: normalizeInboxes(cached), selectedDate: todayISO(DEFAULT_DAY_START_HOUR) }
   })
   const [settings, setSettings] = useState<SyncedSettings | null>(() => loadJSON<SyncedSettings>(STATE_KEY + ':settings'))
-  const [config, setConfig] = useState<WebConfig>(() => loadJSON<WebConfig>(CONFIG_KEY) ?? { apiUrl: '', token: '' })
+  const [config, setConfig] = useState<WebConfig>(() => {
+    const stored = loadJSON<WebConfig>(CONFIG_KEY)
+    if (stored) return stored
+    // W4 switchover nicety: inherit the classic interface's token (same origin) so
+    // existing users land signed in. New key from then on; classic remains untouched.
+    const legacyToken = localStorage.getItem('hissycal-api-token') ?? ''
+    return { apiUrl: '', token: legacyToken }
+  })
   const [status, setStatus] = useState<SyncStatus>('local')
   const [conflict, setConflict] = useState<ServerState | null>(null)
 

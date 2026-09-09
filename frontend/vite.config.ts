@@ -9,7 +9,7 @@ import react from '@vitejs/plugin-react'
 // falls back to the Vite defaults when unset.
 export default defineConfig(({ command }) => ({
   plugins: [react()],
-  base: command === 'build' ? '/static/' : '/',
+  base: command === 'build' ? '/static/classic/' : '/',
   server: { port: Number(process.env.PORT) || 5173 },
   preview: { port: Number(process.env.PORT) || 4173 },
 }))

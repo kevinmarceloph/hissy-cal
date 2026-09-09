@@ -297,24 +297,62 @@ class ScopedApiTests(APITestCase):
 
 
 class ServiceWorkerRouteTests(TestCase):
-    """The offline app-shell SW must be served from the origin root (/sw.js), not /static/,
-    so its control scope covers the whole app — and without auth, since the browser fetches
-    it unauthenticated."""
+    """/sw.js must be served from the origin root (scope covers the whole app), without
+    auth, and — since W4 — from the NEW app's dist (it's the kill-switch worker that
+    retires the classic offline shell)."""
 
     def test_serves_sw_from_root_with_js_mime_and_scope_header(self):
         with tempfile.TemporaryDirectory() as d:
-            (Path(d) / "sw.js").write_text("// sw\n")
-            with override_settings(FRONTEND_DIST=Path(d)):
+            (Path(d) / "sw.js").write_text("// kill-switch\n")
+            with override_settings(WEB_DIST=Path(d)):
                 res = self.client.get("/sw.js")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res["Content-Type"], "text/javascript")
         self.assertEqual(res["Service-Worker-Allowed"], "/")
-        self.assertEqual(b"".join(res.streaming_content), b"// sw\n")
+        self.assertEqual(b"".join(res.streaming_content), b"// kill-switch\n")
 
     def test_missing_sw_is_404_not_spa_shell(self):
         # The route must not fall through to the SPA catch-all (which would 200 the HTML shell
         # under a JS content-type and break SW registration).
         with tempfile.TemporaryDirectory() as d:
-            with override_settings(FRONTEND_DIST=Path(d)):
+            with override_settings(WEB_DIST=Path(d)):
                 res = self.client.get("/sw.js")
         self.assertEqual(res.status_code, 404)
+
+
+class SpaRoutingTests(TestCase):
+    """W4: the primary app serves at / (and any non-API deep link); the classic
+    interface stays reachable at /classic. Shells are no-store so deploys switch
+    everyone immediately."""
+
+    def _dists(self):
+        d = tempfile.TemporaryDirectory()
+        web = Path(d.name) / "web"
+        classic = Path(d.name) / "classic"
+        web.mkdir()
+        classic.mkdir()
+        (web / "index.html").write_text("<html>NEW APP</html>")
+        (classic / "index.html").write_text("<html>CLASSIC</html>")
+        return d, web, classic
+
+    def test_root_and_deep_links_serve_the_new_app(self):
+        d, web, classic = self._dists()
+        with d, override_settings(WEB_DIST=web, FRONTEND_DIST=classic):
+            for url in ("/", "/some/deep/link"):
+                res = self.client.get(url)
+                self.assertEqual(res.status_code, 200, url)
+                self.assertIn(b"NEW APP", b"".join(res.streaming_content))
+                self.assertEqual(res["Cache-Control"], "no-store")
+
+    def test_classic_serves_the_old_interface(self):
+        d, web, classic = self._dists()
+        with d, override_settings(WEB_DIST=web, FRONTEND_DIST=classic):
+            for url in ("/classic", "/classic/", "/classic/anything"):
+                res = self.client.get(url)
+                self.assertEqual(res.status_code, 200, url)
+                self.assertIn(b"CLASSIC", b"".join(res.streaming_content))
+
+    def test_api_and_static_do_not_fall_through_to_the_shell(self):
+        d, web, classic = self._dists()
+        with d, override_settings(WEB_DIST=web, FRONTEND_DIST=classic):
+            self.assertEqual(self.client.get("/api/state").status_code, 401)  # auth, not HTML

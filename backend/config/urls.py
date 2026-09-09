@@ -1,18 +1,18 @@
 from django.conf import settings
 from django.http import FileResponse, Http404
 from django.urls import include, path, re_path
-from django.views.generic import TemplateView
 
 
 def service_worker(request):
-    """Serve the offline app-shell service worker from the origin root.
+    """Serve the service worker from the origin root.
 
-    A service worker only controls URLs beneath its own path, so sw.js must live at /sw.js
-    (not /static/sw.js, where WhiteNoise serves the rest of the built bundle) for its scope to
-    cover the whole app. The file ships in the Vite build output (frontend/public/sw.js →
-    dist/sw.js). `no-cache` keeps the browser revalidating it so a new deploy's SW is picked up.
+    A service worker only controls URLs beneath its own path, so sw.js must live at
+    /sw.js for its scope to cover the whole app. Since W4 this is the KILL-SWITCH
+    worker shipped with the new app (web/public/sw.js → dist/sw.js): the retired
+    frontend's offline shell would otherwise keep serving old cached pages to
+    returning visitors. `no-cache` keeps browsers revalidating it.
     """
-    path_on_disk = settings.FRONTEND_DIST / "sw.js"
+    path_on_disk = settings.WEB_DIST / "sw.js"
     if not path_on_disk.exists():
         raise Http404("sw.js")
     resp = FileResponse(open(path_on_disk, "rb"), content_type="text/javascript")
@@ -21,10 +21,31 @@ def service_worker(request):
     return resp
 
 
+def _spa_index(dist):
+    """SPA shells are served fresh (no-store) so a deploy switches everyone at once;
+    the hashed assets under /static/ carry the long-lived caching instead."""
+    path_on_disk = dist / "index.html"
+    if not path_on_disk.exists():
+        raise Http404("index.html")
+    resp = FileResponse(open(path_on_disk, "rb"), content_type="text/html")
+    resp["Cache-Control"] = "no-store"
+    return resp
+
+
+def spa(request):
+    """The primary app (web/, W4)."""
+    return _spa_index(settings.WEB_DIST)
+
+
+def classic(request):
+    """The pre-reboot interface, kept reachable at /classic."""
+    return _spa_index(settings.FRONTEND_DIST)
+
+
 urlpatterns = [
     path("api/", include("state.urls")),
     path("sw.js", service_worker),
-    # SPA fallback: any non-API, non-static route returns the built index.html so the
-    # client app can boot. Only effective when frontend/dist has been built (prod).
-    re_path(r"^(?!api/|static/).*$", TemplateView.as_view(template_name="index.html")),
+    re_path(r"^classic(?:/.*)?$", classic),
+    # SPA fallback: any non-API, non-static route serves the primary app's shell.
+    re_path(r"^(?!api/|static/|classic).*$", spa),
 ]

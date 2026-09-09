@@ -5,7 +5,8 @@ import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 # Vite build output; Django serves it as the SPA shell + static assets in prod.
-FRONTEND_DIST = BASE_DIR.parent / "frontend" / "dist"
+FRONTEND_DIST = BASE_DIR.parent / "frontend" / "dist"   # the classic interface (W4: at /classic)
+WEB_DIST = BASE_DIR.parent / "web" / "dist"             # the primary app (W4: at /)
 
 # SECRET_KEY is overridden in prod via env; the fallback only keeps local/test runnable.
 SECRET_KEY = os.environ.get("SECRET_KEY", "dev-insecure-key-do-not-use-in-prod")
@@ -38,7 +39,7 @@ TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
         # Serve the built index.html as the SPA shell when it exists (prod build).
-        "DIRS": [FRONTEND_DIST] if FRONTEND_DIST.exists() else [],
+        "DIRS": [],
         "APP_DIRS": True,
         "OPTIONS": {"context_processors": []},
     },
@@ -64,8 +65,13 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 # WhiteNoise doesn't know the PWA manifest extension; serve it with the spec MIME so browsers
 # honor the install metadata (otherwise it's application/octet-stream → rejected by some).
 WHITENOISE_MIMETYPES = {".webmanifest": "application/manifest+json"}
-# Collect the built SPA (index.html + hashed assets) into STATIC_ROOT for WhiteNoise.
-STATICFILES_DIRS = [FRONTEND_DIST] if FRONTEND_DIST.exists() else []
+# Collect both built SPAs into STATIC_ROOT for WhiteNoise, namespaced so their files
+# never collide: the primary app under /static/app/, the classic one under
+# /static/classic/ (each Vite build uses the matching `base`).
+STATICFILES_DIRS = [
+    *([("app", WEB_DIST)] if WEB_DIST.exists() else []),
+    *([("classic", FRONTEND_DIST)] if FRONTEND_DIST.exists() else []),
+]
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},

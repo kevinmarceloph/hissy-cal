@@ -140,6 +140,7 @@ export default function SettingsPanel({ store, onClose, onOpenVacuum }: {
         </section>
 
         <div className="chip-row sheet-footer">
+          <a className="chip" href="/classic">Open classic interface</a>
           <button className="chip" onClick={onClose}>Cancel</button>
           <span style={{ flex: 1 }} />
           <button className="chip chip-primary" onClick={saveSettings}>Save settings</button>
