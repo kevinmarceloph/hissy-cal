@@ -1347,6 +1347,66 @@ Expo SDK 57 / RN 0.86 / Reanimated 4.5 / gesture-handler 2.32 + expo-haptics, ru
 - Verify: app on both physical devices syncs against hissycal.onrender.com, edits round-trip with
   the web app, quick-add deep link opens the sheet.
 
+#### Implementation *(built 2026-09-09)*
+
+**Stage 1 — [`packages/shared`](packages/shared)** (pure TS source, no build step; consumed via
+`file:` deps by both apps — Vite's esbuild and Metro's babel each transpile it directly):
+- `types.ts` verbatim; `utils.ts` minus the web-bound bits (React CSS styles, `divisionBg`,
+  localStorage prefs read); the sync client as **`createStateApi({ baseUrl, token })`** — the web
+  binds Vite env + localStorage, mobile binds its settings.
+- Platform seams: `setDayStartHourProvider()` (web registers the localStorage prefs read, so
+  `todayISO()` keeps its old default everywhere) and a Hermes-safe UUID fallback in `newId`.
+- `frontend/src/{types,utils}.ts` became re-export shims — no import churn across ~30 files;
+  `api/state.ts` keeps its exact call surface. Build + all 450 web tests green unchanged.
+
+**Stage 2 — [`mobile/`](mobile)** (Expo SDK 57, dark-first, single screen + sheets):
+- [`src/drag/logic.ts`](mobile/src/drag/logic.ts) — the spike's drop semantics generalized to real
+  `CalendarItem` trees over **bands** (semantics-free groups: day = Anytime + divisions, inbox =
+  one band, so both views share the engine). Full-depth rendering; spans = visible subtree; outline
+  slot rules (never split parent/children, never orphan the next row) with **drop depth capped at
+  {0,1}** for v1; blocks pinned top-level; no "into" a collapsed parent.
+- [`src/bands.ts`](mobile/src/bands.ts) — day↔bands mapping. Division stamping happens only on the
+  dragged item (Anytime clears it); untouched items keep unknown-division fields verbatim.
+  **Anytime is always emitted** — the commit-layout-invariant test caught that a header appearing/
+  disappearing with its contents would shift every row at drop-commit (the M1a flash class).
+- [`src/drag/DragList.tsx`](mobile/src/drag/DragList.tsx) — the M1a engine with all three
+  flash fixes (hysteresis, generation guard — now bumped on *every* bands change, so a mid-drag
+  sync hydrate degrades gracefully — and post-render retirement), plus real row content: tappable
+  state ring (done ✓ / doing dashed / cancelled ×), priority `!`s, compact time labels, collapse
+  chevron, note dashes, block accent bars.
+- [`src/store.ts`](mobile/src/store.ts) — local-first AsyncStorage + the web's sync contract:
+  boot loads cache then hydrates (GET), edits mark-dirty → debounced 1.2s PUT with
+  `base_updated_at`, 409 → **Load latest / Keep mine** banner, foreground refetch only when no
+  edits are pending, PUTs paused until a successful hydrate (a stale device can't clobber the
+  server), and `settings` echoed verbatim so a mobile save never drops the web's division config.
+  Actions: toggle/set state, priority, text edit + quick add through the shared prefix pipeline
+  ([`src/parse.ts`](mobile/src/parse.ts) — type/priority/time in either order), times, delete,
+  move-to-inbox (clears `startTime`+`division`, history entry), re-schedule (times preserved,
+  history entry), day/inbox drag commits, expanded as local-only view state.
+- App shell: date header (‹ › nav + tap-for-today), Inbox toggle, settings sheet (API URL + token;
+  `EXPO_PUBLIC_API_URL`/`_TOKEN` as dev defaults), quick-add sheet (destination chips defaulting
+  to the division whose window contains now), edit sheet (text/times/state/priority/re-schedule/
+  move/delete), `hissycal://add` deep link, widget-snapshot stub
+  ([`src/native/widgetSnapshot.ts`](mobile/src/native/widgetSnapshot.ts)) rewritten natively in M2.
+- 17 vitest cases ([`src/drag/logic.test.ts`](mobile/src/drag/logic.test.ts)): band mapping,
+  depth rules, division stamping, subtree moves, the commit layout invariant, parse pipeline.
+
+#### Verification *(in progress)*
+
+1. ✅ `npm run test` — mobile 17/17; frontend 450/450 unchanged post-extraction; both `tsc` clean.
+2. ✅ **E2E against a real backend (iOS Simulator + local Django):** seeded the blob over the API,
+   app cold-start hydrated it — synced **settings divisions** replaced the defaults, Anytime band
+   showed the loose task, block rendered with accent/time-range/children (priority `!!`, done row
+   checked + struck), note dash, `!` + `3pm` on the afternoon task.
+3. ✅ Deep link (`…/--/add` in Expo Go ≙ `hissycal://add` in a real build) opened the quick-add
+   sheet, input focused, **Afternoon chip pre-selected** (now ∈ its synced window).
+4. ⏳ Touch flows (drag, check-off, sheets) verifiable in-sim only after
+   `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`; on-device: run
+   `cd mobile && npx expo start`, scan QR in Expo Go on both phones, point Settings at
+   hissycal.onrender.com + the shared token, and confirm edits round-trip with the web app.
+5. ⏳ EAS Build → TestFlight/APK once the Apple Developer Program membership exists (M2/M3 need it
+   regardless); `eas.json` committed.
+
 ### Phase M2 — Home-screen widgets
 
 - **iOS (WidgetKit, SwiftUI):** medium + large families listing today's remaining items (time,

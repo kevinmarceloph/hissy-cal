@@ -66,6 +66,35 @@ src/
     AddItemRow.tsx      ← "add item" row
 ```
 
+Shared core (M1b, `packages/shared/`) — platform-neutral TS source (no build step), consumed via
+`file:` dependencies by `frontend/` and `mobile/`:
+
+```
+packages/shared/src/
+  types.ts     ← the data model (CalendarItem, DayData, AppState, …) — moved verbatim from frontend
+  utils.ts     ← time math, prefix/time parsers, tree + visual-order helpers, newId (Hermes-safe), view-state eviction, setDayStartHourProvider seam
+  api.ts       ← createStateApi({baseUrl, token}) — the blob-sync client + SyncDocument/SaveConflictError
+```
+
+`frontend/src/types.ts` and `frontend/src/utils.ts` are re-export shims (web-only CSS/localStorage
+helpers stay there), so component imports never changed.
+
+Mobile app (M1b, `mobile/`) — Expo/React Native client, dark-first, reduced surface:
+
+```
+mobile/src/
+  drag/logic.ts       ← band-based drop semantics over CalendarItem trees (pure, worklet-safe; vitest)
+  drag/DragList.tsx   ← worklet drag engine (M1a spike productionized: hysteresis, generation guard, post-render retirement)
+  bands.ts            ← day/inbox ↔ band mapping; Anytime band ALWAYS emitted (drop-commit layout invariant)
+  parse.ts            ← quick-add/edit prefix pipeline over shared parsers
+  store.ts            ← useCalendarStore: AsyncStorage-first + blob sync (hydrate → debounced PUT → 409 banner)
+  components/         ← Sheet, ItemSheet (edit), AddSheet (quick add + hissycal://add), SettingsSheet (URL/token)
+  native/widgetSnapshot.ts ← M2 widget-bridge stub (compact today-document shape)
+```
+
+Run `npm run test` (vitest) and `npx tsc --noEmit` in `mobile/`; dev-run with `npx expo start`
+(Expo Go). `EXPO_PUBLIC_API_URL` / `EXPO_PUBLIC_API_TOKEN` set dev-time sync defaults.
+
 Backend (Phase 9, `backend/`):
 
 ```
