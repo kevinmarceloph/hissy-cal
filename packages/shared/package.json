@@ -1,0 +1,8 @@
+{
+  "name": "hissycal-shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Platform-neutral HissyCal core: data model types, time math, prefix/time parsers, visual-order helpers, and the sync API client factory. Pure TypeScript source (no build step) consumed by frontend/ (Vite) and mobile/ (Metro).",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts"
+}
