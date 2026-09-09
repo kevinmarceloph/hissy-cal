@@ -1289,16 +1289,25 @@ Expo SDK 57 / RN 0.86 / Reanimated 4.5 / gesture-handler 2.32 + expo-haptics, ru
 - [`src/logic.test.ts`](mobile-spike/src/logic.test.ts) — 21 vitest cases over the pure logic
   (spans, slot clamping, every depth rule, cross-division resolution, subtree-intact moves,
   no-op round-trip, input immutability, commit-layout invariant). `npm run test` in `mobile-spike/`.
-- **Drop-commit flash fix (render-generation guard).** Device testing surfaced a one-frame flash
-  at drop where rows briefly swapped: `commit` resets the drag shared values synchronously but
-  React's re-render with the new order lands a frame later, so rows repainted at *stale* drag
-  positions in between. Fix: a generation counter bumped on every commit (`genRef`/`genSV`) —
-  styles apply drag math only when the generation the drag started in matches the rendered rows,
-  so the first post-commit render deterministically uses idle layout (`top = index * ROW_H`).
-  That's flicker-free because idle layout equals the sprung landing positions exactly: the dragged
-  header re-flattens to precisely `slot`, its subtree contiguously after, and every other row to
-  its compact index shifted by the insertion — an invariant pinned by the four
-  "commit layout invariant" tests.
+- **Drop "text-swap flash" fixes (three parts).** Device testing surfaced a brief flash at drop
+  where the dragged item and a neighbor row appeared to swap. Frame-by-frame analysis of a screen
+  recording (ffmpeg/AVFoundation frame extraction) showed the dominant cause: the thumb's final
+  micro-movement on release flipped the resolved slot one row past the *visible* gap (the gap
+  animation lags the slot by a spring), so the card and the neighbor sprang past each other in
+  opposite directions — with the neighbor vanishing behind the opaque card. Fixes:
+  1. **Slot hysteresis** — the raw slot only changes once the card moves 0.15 rows past a
+     boundary, so a release-instant flicker can't retarget; the drop always lands in the gap the
+     user sees.
+  2. **Render-generation guard** (`genRef`/`genSV`, bumped per commit) — styles apply drag math
+     only when the drag's generation matches the rendered rows, so the first post-commit render
+     deterministically uses idle layout (`top = index * ROW_H`). Flicker-free because idle layout
+     equals the sprung landing positions exactly (dragged header re-flattens to precisely `slot`,
+     subtree contiguous, every other row shifted by the insertion) — pinned by the four
+     "commit layout invariant" tests.
+  3. **Post-render retirement** — `commit` no longer resets the drag shared values synchronously
+     (the old rows still on screen would repaint at stale idle indexes for a frame); a
+     `useEffect` on the new rows resets them after the re-render, guarded by the generation so a
+     freshly started drag is never clobbered.
 - Throwaway by design: self-contained model (`SpikeItem`, two levels), sample data, no shared
   package, no persistence. A Reset button restores the sample.
 
@@ -1309,10 +1318,12 @@ Expo SDK 57 / RN 0.86 / Reanimated 4.5 / gesture-handler 2.32 + expo-haptics, ru
    headers / block accent bars + count chips / indented children all correct; safe-area fix
    confirmed (switched deprecated RN `SafeAreaView` → `react-native-safe-area-context`).
 3. ✅ **The gate — K's hands-on verdict: "this interface is good enough" → GO.** One defect found
-   in testing: a brief flash at drop swapping the dragged item's text with the drop zone's —
-   root-caused (stale drag positions repainted for a frame between the shared-value reset and
-   React's re-render) and fixed with the render-generation guard above; regression pinned by the
-   commit-layout-invariant tests, and the fixed bundle re-verified loading clean in Expo Go.
+   in testing: a brief flash at drop swapping the dragged item's text with the drop zone's. A
+   first fix (generation guard alone) didn't clear it on device; K's screen recording, analyzed
+   frame-by-frame, showed the release-instant slot flip past the visible gap as the dominant
+   cause — fixed with the three-part fix above (hysteresis + generation guard + post-render
+   retirement); regression pinned by the commit-layout-invariant tests, bundle re-verified
+   loading clean in Expo Go.
 4. *(Simulator note: headless touch injection / the live panel need a one-time
    `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` on this Mac — drags were
    judged on device instead. ProMotion reminder for M1b: Expo Go may cap at 60Hz; a dev build

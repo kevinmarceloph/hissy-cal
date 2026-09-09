@@ -40,6 +40,7 @@ type Ctx = {
   scrollY: SharedValue<number>
   scrollY0: SharedValue<number>
   slot: SharedValue<number>
+  rawSlot: SharedValue<number>
   depthSV: SharedValue<number>
   stackT: SharedValue<number>
   dropping: SharedValue<number>
@@ -64,6 +65,7 @@ export default function DragList({ initial }: { initial: Division[] }) {
   const scrollY = useSharedValue(0)
   const scrollY0 = useSharedValue(0)
   const slot = useSharedValue(-1)
+  const rawSlot = useSharedValue(-1)
   const depthSV = useSharedValue(0)
   const stackT = useSharedValue(0)
   const dropping = useSharedValue(0)
@@ -92,19 +94,32 @@ export default function DragList({ initial }: { initial: Division[] }) {
     else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
   }, [])
 
+  // Commit only bumps the generation and lands the new order. The drag shared
+  // values are NOT reset here: until React's re-render mounts, the old rows are
+  // still on screen and must keep their (landed) drag positions — resetting
+  // early made them repaint at stale idle indexes for a frame (visible flash).
   const commit = useCallback((dragId: string, t: DropTarget) => {
     genRef.current += 1
     setDivs(d => applyDrop(d, dragId, t))
-    activeStart.value = -1
-    activeSpan.value = 0
-    slot.value = -1
-    dropping.value = 0
-    targetSV.value = null
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Retire the finished drag only after the post-drop render is in. The new
+  // rows already ignore the stale drag values via the generation guard, so this
+  // is invisible; the guard also protects a drag begun in the new generation.
+  useEffect(() => {
+    if (genSV.value === genRef.current) return
+    activeStart.value = -1
+    activeSpan.value = 0
+    slot.value = -1
+    rawSlot.value = -1
+    dropping.value = 0
+    targetSV.value = null
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [divs])
+
   const ctx: Ctx = useMemo(() => ({
-    activeStart, activeSpan, dragY, transY, transX, scrollY, scrollY0, slot, depthSV,
+    activeStart, activeSpan, dragY, transY, transX, scrollY, scrollY0, slot, rawSlot, depthSV,
     stackT, dropping, compactSV, targetSV, draggedIsParent, startDepth, genSV, haptic, commit,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [haptic, commit])
@@ -132,7 +147,16 @@ export default function DragList({ initial }: { initial: Division[] }) {
     const compact = compactSV.value
     if (compact.length === 0) return
     const wantDepth = Math.max(0, Math.min(1, startDepth.value + Math.round(transX.value / INDENT)))
-    const t = resolveDrop(compact, Math.round(y / ROW_H), wantDepth, draggedIsParent.value)
+    // Slot hysteresis: keep the current raw slot until the card decisively
+    // crosses a row boundary (0.15 rows past it). Without this, the thumb's
+    // final micro-movement on release could flip the target one row past the
+    // visible gap, making the drop land where a neighbor row still was — the
+    // two then springed past each other (the neighbor hidden behind the opaque
+    // card), which read as a text-swap flash.
+    let raw = rawSlot.value
+    if (y < (raw - 0.65) * ROW_H || y > (raw + 0.65) * ROW_H) raw = Math.round(y / ROW_H)
+    rawSlot.value = raw
+    const t = resolveDrop(compact, raw, wantDepth, draggedIsParent.value)
     if (slot.value >= 0 && t.slot !== slot.value) runOnJS(haptic)('tick')
     slot.value = t.slot
     depthSV.value = t.depth
@@ -181,6 +205,7 @@ function RowView(
       ctx.draggedIsParent.value = isParent
       ctx.startDepth.value = row.depth
       ctx.dropping.value = 0
+      ctx.rawSlot.value = index
       const t0 = resolveDrop(compact, index, row.depth, isParent)
       ctx.slot.value = t0.slot
       ctx.depthSV.value = t0.depth
