@@ -1528,6 +1528,93 @@ pull, per-item `updated_at` for automatic full-blob merge, push-triggered widget
 
 ---
 
+## Web Reboot (Phase W) — proposed 2026-09-09, scoping under review
+
+A fresh web client in a **new `web/` folder**, built the way `mobile/` was: on `hissycal-shared`,
+band-based, dark-first, minimal surface — deliberately reconsidering the cruft the current
+`frontend/` accumulated over 22 phases. `frontend/` keeps running (and deploying) untouched until
+the reboot reaches parity worth switching to.
+
+### The review list — in `frontend/` today, NOT in the clean mobile build
+
+K reviews each: **port** (rebuild in the new web app), **later** (parity not needed at switch), or
+**drop** (retire the concept). Recommendations marked.
+
+**A. Editing & interaction**
+1. **Inline in-place editing** (Workflowy-style: click into text, edit inline) vs. mobile's
+   edit-sheet. *(Recommend: port — it's the soul of the desktop experience; sheets are a
+   touch-screen compromise.)*
+2. **The keyboard suite**: Enter=new item, Tab/Shift+Tab indent/outdent (cross-band indent
+   block), Backspace empty-delete + merge-with-prev, Cmd+Delete, Cmd+Shift+↑↓ sibling move,
+   ↑↓ row nav, →/← into the time field, Cmd+Enter/Escape. *(Recommend: port — desktop-defining.)*
+3. **Normal/Edit modal editing** (Phase 17 vim-style cursor + planned single-key actions).
+   *(Recommend: review — port only if K actually uses Normal mode.)*
+4. **Multi-select + bulk actions** (range select, bulk move/priority/menu ops). *(Recommend:
+   later — add when the need resurfaces.)*
+5. **Type switching via menu** (mobile is prefix-only). *(Recommend: drop — prefixes suffice.)*
+6. **Reschedule to an arbitrary calendar/text date** (mobile: fixed chips Today/Tomorrow/+2/+7).
+   *(Recommend: port — a date field is cheap and needed for real planning.)*
+7. **RowQuickActions hover buttons** (Move to Inbox/Today, Re-schedule at row edge).
+   *(Recommend: port in some form — hover affordances are what desktop has that touch doesn't.)*
+
+**B. Structure & organization**
+8. **Division editing** (add/remove/reorder/rename/recolor/time windows) + **day-start hour** —
+   mobile only *reads* the synced config. *(Recommend: port — something must own this config;
+   today only the old web can edit it.)*
+9. **Per-day division snapshots** (Phase 14 copy-on-write on in-place edits). *(Recommend:
+   review — keep read support (shared handles it), but consider dropping the *editing* of
+   historical days' windows.)*
+10. **Multiple inboxes** (create/rename/delete/switch; mobile shows the active one only).
+    *(Recommend: port the switcher; CRUD can be later.)*
+11. **Categories** (prefix-shortcode pills + settings editor). *(Recommend: review — K knows
+    whether pills earned their keep.)*
+12. **Linked items / chains** (`+ `/`0+ `, elder-locking, chain moves). *(Recommend: review —
+    powerful but niche; shared logic exists either way.)*
+13. **Vacuum** (sweep unfinished items from past days into the inbox). *(Recommend: port —
+    small, and it's the akrasia workflow.)*
+14. **Item history viewer** (Phase 21 modal; both clients *write* history). *(Recommend: later.)*
+15. **Day template export/import** (JSON file round-trip). *(Recommend: later.)*
+
+**C. Time & visuals**
+16. **Now-indicators**: current division highlight + live clock label, current block/item tint,
+    past-division stripes. *(Recommend: port — the "day-calendar feel" was hard-won.)*
+17. **Timeline column + duration lines / block connector visuals**. *(Recommend: simplify —
+    mobile's accent-bar + right-aligned times read cleaner than the full line system; Future #6's
+    duration-proportional floor stays future.)*
+18. **Flow view** (continuous multi-day scroll). *(Recommend: later — day view first, Flow once
+    the new engine is solid.)*
+19. **Themes (default/dark/soft + ThemePicker + per-theme effects)** — K-flagged cruft.
+    *(Recommend: drop — ship one designed dark theme like mobile, add a light twin later if
+    missed; kills themes.css, divisionBg alpha vars, per-theme stripes.)*
+
+**D. Platform plumbing**
+20. **dnd-kit + SplitDropZone beside/inside drag** — Future #7 already wanted this rethought.
+    *(Recommend: drop — replace with the band drag engine from mobile (pointer-events version of
+    the M1a worklet design: hysteresis, generation guard, gap-opening).)*
+21. **Mobile-web accommodations**: EditKeyboardBar/visualViewport hack, pull-to-refresh, touch
+    drag tuning. *(Recommend: drop — the native app now owns phones; new web is desktop-first,
+    responsive but not touch-optimized.)*
+22. **Service worker / offline app shell**. *(Recommend: later — local-first localStorage already
+    covers the common offline case; re-add the SW when the reboot deploys.)*
+23. **Responsive header + overflow ⋯ menu + sidebar resize**. *(Recommend: simplify — one clean
+    header, fixed sidebar.)*
+24. **Legacy migrations**: `hissycal-state-v8` key chain, `holdingItems` read-compat.
+    *(Recommend: drop from the client — the M0 server now normalizes legacy blobs; new web
+    starts at a fresh storage key and the current sync shape.)*
+
+### Architecture (settled unless K objects)
+
+- New **`web/`**: Vite + React + TS on `hissycal-shared`, dark tokens matching mobile; Tailwind
+  optional (lean toward plain CSS tokens for the reboot's size).
+- **Band engine shared**: mobile's pure band/drop logic (`flattenBands`/`resolveDrop`/
+  `applyBandsDrop` + day↔band mapping) moves from `mobile/src/` into `packages/shared` so web and
+  mobile literally share drag semantics; web adds a pointer-events drag layer over it.
+- Same blob-sync contract via `createStateApi`; fresh localStorage keys; no migration code.
+- `frontend/` remains the deployed app until the reboot earns the switch (then the Render build
+  points at `web/` and `frontend/` retires).
+
+---
+
 ## Future
 
 Items in this section are ideas noted during development — not yet planned for implementation. Review before starting each new phase.
