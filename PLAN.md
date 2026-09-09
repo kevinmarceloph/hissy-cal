@@ -1263,6 +1263,52 @@ feel is the deliverable.
 - Go → M1b. No-go → fall back to native iOS-first (SwiftUI), Android deferred; M2/M3 unchanged.
 - Verify: side-by-side against Things on the same device; K makes the call.
 
+#### Implementation *(built 2026-09-09 — [`mobile-spike/`](mobile-spike))*
+
+Expo SDK 57 / RN 0.86 / Reanimated 4.5 / gesture-handler 2.32 + expo-haptics, runnable in
+**Expo Go** (no dev build needed): `cd mobile-spike && npx expo start`, scan the QR on each phone.
+
+- [`src/logic.ts`](mobile-spike/src/logic.ts) — all drag semantics as **pure, worklet-safe
+  functions** (no RN imports): `flatten` (divisions → uniform row list, depth 0/1),
+  `spanLenAt`/`buildCompact` (a dragged block carries its contiguous child rows; slot math runs
+  against the list minus that span), `resolveDrop` (slot from drag-y, depth from drag-x, with
+  structural rules: only depth 0 after a division header; forced first-child between a block header
+  and its children; mid-children-run stays a child; outdent only at the end of a run; dragged
+  blocks pinned to depth 0, snapping to the nearest valid slot; resolves destination division +
+  sibling index), `applyDrop` (immutable tree commit).
+- [`src/DragList.tsx`](mobile-spike/src/DragList.tsx) — the feel. Rows absolutely positioned;
+  **zero React renders during a drag** (state is touched once, on drop-commit). Per-row
+  `Gesture.Pan().activateAfterLongPress(220)`; a `useFrameCallback` worklet recomputes finger
+  position (translation + scroll delta, so auto-scroll keeps working with a still finger), drives
+  edge auto-scroll via `scrollTo`, and re-resolves the target each frame. Pickup = spring-driven
+  `stackT`: card materializes (bg fade-in, scale 1.03, shadow), a block's children collapse into a
+  Things-style pile under the header (9pt offsets, count chip); siblings spring apart to open the
+  gap at the resolved slot; the card's left edge springs to the resolved depth's indent
+  (re-parent preview); drop springs into the gap and fans children back out. Haptics: medium impact
+  on pickup, selection tick on slot change, light impact on drop.
+- [`src/logic.test.ts`](mobile-spike/src/logic.test.ts) — 17 vitest cases over the pure logic
+  (spans, slot clamping, every depth rule, cross-division resolution, subtree-intact moves,
+  no-op round-trip, input immutability). `npm run test` in `mobile-spike/`.
+- Throwaway by design: self-contained model (`SpikeItem`, two levels), sample data, no shared
+  package, no persistence. A Reset button restores the sample.
+
+#### Verification *(in progress)*
+
+1. ✅ `npm run test` in `mobile-spike/` — 17 vitest cases green; `npx tsc --noEmit` clean.
+2. ✅ Rendered in Expo Go on the iOS Simulator (iPhone 17 Pro, iOS 26.3): bundle clean, division
+   headers / block accent bars + count chips / indented children all correct; safe-area fix
+   confirmed (switched deprecated RN `SafeAreaView` → `react-native-safe-area-context`).
+3. ⏳ **Simulated drag verification blocked on host setup:** the Simulator MCP tooling needs
+   `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` (needs password) before
+   touch injection / live panel work. Until then drags can't be driven headlessly.
+4. ⏳ **The actual gate — K on physical devices:** `cd mobile-spike && npx expo start`, scan the QR
+   in Expo Go on the iPhone and the Android phone. Judge side-by-side against Things: pickup
+   latency + haptic, gap-opening reorder, drag-right/left re-parent into/out of a block
+   (watch the card's indent preview), cross-band move, edge auto-scroll, drop spring.
+   *ProMotion caveat:* if the drag looks 60Hz-capped in Expo Go, do a dev build with
+   `CADisableMinimumFrameDurationOnPhone` before ruling no-go.
+5. ⏳ Go/no-go recorded here; go → M1b, no-go → native iOS-first fallback.
+
 ### Phase M1b — Expo app build-out (iOS + Android)
 
 - `packages/shared` extraction (workspace package; `frontend` switches its imports; web tests stay
