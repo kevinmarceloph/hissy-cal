@@ -29,6 +29,7 @@ Deployed live at **https://hissycal.onrender.com** — Render single service (Dj
   - **Logs:** `render logs -r srv-d8d3edcm0tmc73dgj37g --limit 100 -o text --confirm`
   - **Manual deploy + wait** (rarely needed — normally just push to `main`): `render deploys create srv-d8d3edcm0tmc73dgj37g --wait --confirm -o text`. Inspecting/setting service env vars is dashboard- or raw-API-only (`https://api.render.com/v1/`).
 - The render build uses `npm install` (not `npm ci`) to tolerate transitive optional-dep lock drift.
+- **The service's live build command is the pre-W4 one** (render.yaml's blueprint sync isn't applying, and `render services update --build-command` silently no-ops on the yaml-owned field). The `web/` build therefore rides frontend's npm **`prebuild` hook** (frontend/package.json), which the old command's `npm run build` triggers. If the blueprint sync is ever fixed in the dashboard, web builds twice (idempotent) — the hook can then be dropped.
 
 ## Architecture
 
