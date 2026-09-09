@@ -216,7 +216,7 @@ describe('content ops', () => {
   })
 })
 
-describe('bulk ops (W6 multi-select)', () => {
+describe('bulk ops (W7 multi-select)', () => {
   it('pruneNestedIds drops ids whose ancestor is also selected, keeping order', () => {
     expect(pruneNestedIds(base(), ['c1', 'b1', 'm1'])).toEqual(['b1', 'm1'])
     expect(pruneNestedIds(base(), ['c1', 'c2', 'm1'])).toEqual(['c1', 'c2', 'm1'])

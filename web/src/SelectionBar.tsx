@@ -1,4 +1,4 @@
-// W6: the multi-select action bar — fixed to the bottom while a selection is active.
+// W7: the multi-select action bar — fixed to the bottom while a selection is active.
 // Every action consumes the whole selection (in visual order) and exits the mode.
 import { useState } from 'react'
 import { addDaysISO, todayISO } from 'hissycal-shared'

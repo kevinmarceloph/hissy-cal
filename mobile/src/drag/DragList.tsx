@@ -29,7 +29,7 @@ const STACK_OFFSET = 9
 const EDGE = 90
 const MAX_SPEED = 14
 const SPRING = { damping: 26, stiffness: 320, mass: 0.7 }
-// W6 Things-style swipes: right = reschedule, left = enter multi-select.
+// W7 Things-style swipes: right = reschedule, left = enter multi-select.
 const SWIPE_TRIGGER = 72
 
 type Ctx = {
@@ -60,7 +60,7 @@ export interface DragListProps {
   onPressRow: (id: string) => void
   onToggleState: (id: string) => void
   onToggleExpand: (id: string) => void
-  // W6 multi-select: mode is active iff selectedIds is non-empty. In mode, text taps
+  // W7 multi-select: mode is active iff selectedIds is non-empty. In mode, text taps
   // toggle selection and drag/swipe gestures are disabled.
   selectedIds: string[]
   onToggleSelect: (id: string) => void
@@ -251,7 +251,7 @@ function RowView({ row, index, rows, gen, ctx, onPressRow, onToggleState, onTogg
       })
     }), [index, span, compact, isPinnedTop, row.id, row.depth, gen, ctx, selectMode])
 
-  // W6 horizontal swipe (races the long-press drag; whichever activates first wins).
+  // W7 horizontal swipe (races the long-press drag; whichever activates first wins).
   // The card follows the finger; past the trigger the edge hint lights up and release
   // fires the action. failOffsetY hands vertical movement to the ScrollView; the
   // activation offset must stay ≤10 or the scroll view's own pan (~10pt) claims the

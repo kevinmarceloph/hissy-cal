@@ -1,4 +1,4 @@
-// W6: the multi-select action bar, docked at the bottom while a selection is active.
+// W7: the multi-select action bar, docked at the bottom while a selection is active.
 // Every action consumes the whole selection (visual order) and exits the mode.
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 

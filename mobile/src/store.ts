@@ -68,7 +68,7 @@ function removeEverywhere(state: AppState, id: string): { item: CalendarItem; fr
 }
 
 // Clears startTime + division on entry (inbox items have neither); endTime rides along.
-// Mutates the draft; shared by the single-item action and the W6 bulk one.
+// Mutates the draft; shared by the single-item action and the W7 bulk one.
 function moveOneToInbox(d: AppState, id: string): void {
   const removed = removeEverywhere(d, id)
   if (!removed) return
@@ -372,7 +372,7 @@ export function useCalendarStore() {
     edit(d => { moveOneToDate(d, id, date, division) })
   }, [edit])
 
-  // ── W6 multi-select bulk actions. Callers pass ids in visual order; structural
+  // ── W7 multi-select bulk actions. Callers pass ids in visual order; structural
   // ops prune nested selections (a moved/deleted/duplicated parent covers its kids).
 
   const bulkMarkDone = useCallback((ids: string[]) => {

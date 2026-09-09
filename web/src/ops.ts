@@ -356,7 +356,7 @@ export function moveToDate(state: AppState, id: string, date: string, division?:
   return moveOneToDate(s, id, date, division) ? s : state
 }
 
-// ── W6: multi-select bulk ops ────────────────────────────────────────────────
+// ── W7: multi-select bulk ops ────────────────────────────────────────────────
 // Callers pass ids in visual order; structural ops prune nested selections first
 // (moving/deleting/duplicating a parent already covers its children).
 

@@ -30,7 +30,7 @@ export default function App() {
   const [editId, setEditId] = useState<string | null>(null)
   const [addOpen, setAddOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  // W6 multi-select: mode is active iff non-empty (swipe left seeds it, taps toggle).
+  // W7 multi-select: mode is active iff non-empty (swipe left seeds it, taps toggle).
   const [selection, setSelection] = useState<string[]>([])
   // Right-swipe / bulk "Schedule" target: the ids the open reschedule sheet applies to.
   const [reschedIds, setReschedIds] = useState<string[] | null>(null)

@@ -1,4 +1,4 @@
-// W6: standalone reschedule sheet — the target of a right-swipe on a row and of the
+// W7: standalone reschedule sheet — the target of a right-swipe on a row and of the
 // multi-select bar's "Schedule" action. Picks a day (chips) + an optional division.
 import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'

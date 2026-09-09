@@ -94,7 +94,7 @@ header {
 
 /* Hover quick-actions (desktop-only affordance — W verdict #7) */
 .row-actions { display: none; gap: 8px; }
-.item-row:hover .row-actions { display: inline-flex; }
+.item-row:hover .row-actions, .row-actions-editing { display: inline-flex; }
 .row-actions button {
   color: var(--ink-mute); font-size: 11.5px; font-weight: 700;
   background: var(--bg-input); border-radius: 6px; padding: 2px 8px;
@@ -194,7 +194,7 @@ body.dragging .ghost-add { visibility: hidden; }
 .vacuum-text { color: var(--ink); font-size: 16px; font-weight: 600; margin-top: 4px; }
 .vacuum-done { color: var(--ink-soft); font-size: 15px; text-align: center; padding: 18px 0; }
 
-/* W6: multi-select */
+/* W7: multi-select */
 .item-selected,
 .item-selected:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .item-selected .text { color: var(--ink); }
