@@ -1674,10 +1674,33 @@ the reboot reaches parity worth switching to.
   real keyboards unaffected, Tab/Escape verified natively), Tab-indent ✓, prefix parse on commit
   (`8pm` → time) ✓, edit sheet round-trip (Doing chip → dot-in-circle) ✓, PUTs 200 with
   `synced` status ✓.
-- **W2 — drag:** pointer-events port of the shared band engine (hysteresis, generation guard,
-  gap-opening, spring-feel via transitions).
-- **W3 — settings tree + review modal:** divisions editor + day-start hour, categories editor,
-  the new Vacuum review modal.
+- **W2 — drag (shipped 2026-09-09):** pointer-events port of the shared band engine in
+  [`web/src/drag/useBandDrag.ts`](web/src/drag/useBandDrag.ts). Flow layout stays intact (FLIP
+  style): rows are measured once at pickup (so variable heights work), non-active rows open the
+  gap with CSS-transitioned transforms, the dragged span follows the pointer with a depth-indent
+  preview, and the drop glides into the gap before ONE commit — the same flash-free scheme as
+  M1a (slot hysteresis on measured boundaries, a bands-identity guard cancels cleanly if a sync
+  lands mid-drag, and a one-shot click swallow stops a drag from doubling as a click). Drop
+  application went into ops (`applyDayDrop`/`applyInboxDrop`, band-engine invariant test).
+  Edge auto-scroll included; DayList renders the engine's flat rows so indices always match.
+  *Browser-verified:* within-band reorder, and a drag-right cross-band re-parent that landed an
+  item as a block's first child with priority/time intact — plus the found-and-fixed post-drag
+  click leak.
+- **W3 — settings tree + review modal (shipped 2026-09-09):**
+  [`SettingsPanel`](web/src/SettingsPanel.tsx) — Sync (URL/token/status), day-start hour,
+  **divisions editor** (color/name/window fields accepting extended `24:00` notation, reorder,
+  add; deleting a division in use asks first — never silently reassigns, per the UX-defaults
+  feedback), **categories editor**, and the Review entry with a live count. Division/category
+  edits apply as one synced-settings commit (`store.updateSettings` rides the normal PUT).
+  [`VacuumModal`](web/src/VacuumModal.tsx) — verdict #13's reimagined Vacuum: unfinished past
+  tasks (notes excluded), oldest first, one at a time with day + ancestry breadcrumb and four
+  fates: **Schedule** (Today/Tomorrow/calendar date), **Move to Inbox**, **Already Done**,
+  **Cancel** (the last two mark in place, leaving day/tree untouched), plus Skip.
+  `collectVacuumCandidates`/`countDivisionUses` in ops with tests (web suite now 20).
+  *Browser-verified:* panel rendered the synced division config; seeded two past-day items via
+  the API; the review showed "1 of 2" oldest-first, Schedule-Today landed one on today with its
+  division preserved, Move-to-Inbox bumped the header count, and the clean-slate state closed
+  it out — all with `synced` status.
 - **W4 — switch-over:** SW/offline shell, Render build points at `web/`, `frontend/` retires.
 - Later/Future: Things-gesture multi-select (#4), history viewer, Flow, inbox CRUD.
 

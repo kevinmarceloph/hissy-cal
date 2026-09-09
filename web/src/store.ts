@@ -184,6 +184,12 @@ export function useWebStore() {
 
   const activeInbox = state.inboxes.find(i => i.id === state.activeInboxId) ?? state.inboxes[0]
 
+  // W3: settings edits sync like content (they ride the same PUT payload).
+  const updateSettings = useCallback((next: SyncedSettings) => {
+    dirtyRef.current = true
+    setSettings(next)
+  }, [])
+
   return {
     state, settings, config, status, conflict, activeInbox,
     divisionsFor, ctxFor, commit, ops,
@@ -192,6 +198,7 @@ export function useWebStore() {
     goToday: () => setState(prev => ({ ...prev, selectedDate: todayISO() })),
     setActiveInbox: (id: string) => setState(prev => ({ ...prev, activeInboxId: id })),
     toggleExpandedLocal: (id: string) => setState(prev => ops.toggleExpanded(prev, id)), // view state: no PUT
+    updateSettings,
     saveConfig, resolveConflict, refresh: hydrate,
   }
 }

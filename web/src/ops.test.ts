@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { AppState, CalendarItem } from 'hissycal-shared'
 import {
-  createItemAfter, createItemInBand, dedentItem, deleteItem, indentItem,
-  mergeIntoPrev, moveItemSibling, moveToDate, moveToInbox, toggleItemState,
+  applyDayDrop, collectVacuumCandidates, countDivisionUses, createItemAfter,
+  createItemInBand, dedentItem, deleteItem, indentItem, mergeIntoPrev,
+  moveItemSibling, moveToDate, moveToInbox, toggleItemState,
   updateItemText, type OpCtx,
 } from './ops'
+import { buildCompact, dayToBands, flattenBands, resolveDrop, spanLenAt } from 'hissycal-shared'
 
 const item = (id: string, over: Partial<CalendarItem> = {}): CalendarItem => ({
   id, type: 'task', text: id, children: [], state: 'todo', priority: 0, expanded: true, ...over,
@@ -127,6 +129,55 @@ describe('mergeIntoPrev', () => {
 
   it('returns null at the band start', () => {
     expect(mergeIntoPrev(base(), ctx, 'b1')).toBeNull()
+  })
+})
+
+describe('applyDayDrop (W2)', () => {
+  it('commits a resolved band drop: cross-band move stamps the division', () => {
+    const state = base()
+    const bands = dayToBands(state.days[DATE].items, DIVISIONS)
+    const rows = flattenBands(bands)
+    const i = rows.findIndex(r => r.id === 'm1')
+    const span = spanLenAt(rows, i)
+    const compact = buildCompact(rows, i, span)
+    const slot = compact.findIndex(r => r.id === 'e1') + 1
+    const t = resolveDrop(compact, slot, 0, false)
+    const next = applyDayDrop(state, ctx, 'm1', t)
+    const moved = next.days[DATE].items.find(it => it.id === 'm1')!
+    expect(moved.division).toBe('evening')
+    // normalized to visual order: m1 right after e1
+    const ids = next.days[DATE].items.map(it => it.id)
+    expect(ids.indexOf('m1')).toBe(ids.indexOf('e1') + 1)
+  })
+})
+
+describe('collectVacuumCandidates / countDivisionUses (W3)', () => {
+  it('collects unfinished past tasks with day + ancestry, oldest first', () => {
+    const state = base()
+    state.days['2026-09-07'] = { items: [
+      item('old1', { state: 'done' }),
+      item('old2', { type: 'block', children: [item('oldChild')] }),
+    ] }
+    state.days['2026-09-08'] = { items: [item('old3', { state: 'doing' })] }
+    const out = collectVacuumCandidates(state, DATE)
+    expect(out.map(c => c.id)).toEqual(['oldChild', 'old3'])
+    expect(out[0].path).toEqual(['old2'])
+    expect(out[0].date).toBe('2026-09-07')
+  })
+
+  it('ignores notes, done, cancelled, and current/future days', () => {
+    const state = base()
+    state.days['2026-09-08'] = { items: [
+      item('n', { type: 'note' }),
+      item('c', { state: 'cancelled' }),
+    ] }
+    expect(collectVacuumCandidates(state, DATE)).toEqual([])
+  })
+
+  it('counts division references across days', () => {
+    const state = base()
+    state.days['2026-09-08'] = { items: [item('x', { division: 'morning' })] }
+    expect(countDivisionUses(state, 'morning')).toBe(4) // b1, m1, m2 + x
   })
 })
 

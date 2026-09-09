@@ -4,8 +4,10 @@
 // and the active inbox. Sibling semantics follow the visual grouping (top-level day
 // items grouped by division band, matching the old web's resolveSiblings contract).
 import {
-  appendHistory, findItemById, newId, parseItemInput,
-  type AppState, type CalendarItem, type DivisionConfig, type HistoryLocation,
+  appendHistory, applyBandsDrop, bandsToDayItems, dayToBands, findItemById,
+  inboxToBands, newId, parseItemInput,
+  type AppState, type CalendarItem, type DivisionConfig, type DropTarget,
+  type HistoryLocation,
 } from 'hissycal-shared'
 
 export interface OpCtx {
@@ -287,6 +289,60 @@ export function moveToDate(state: AppState, id: string, date: string, division?:
   })
   ;(s.days[date] ??= { items: [] }).items.push(removed.item)
   return s
+}
+
+// W2: commit a resolved band-engine drop (same semantics as mobile's store).
+export function applyDayDrop(state: AppState, ctx: OpCtx, dragId: string, t: DropTarget): AppState {
+  const s = clone(state)
+  const day = s.days[ctx.date]
+  if (!day) return state
+  const bands = dayToBands(day.items, ctx.divisions)
+  day.items = bandsToDayItems(applyBandsDrop(bands, dragId, t), t.parentId ? null : dragId)
+  return s
+}
+
+export function applyInboxDrop(state: AppState, dragId: string, t: DropTarget): AppState {
+  const s = clone(state)
+  const ib = activeInbox(s)
+  ib.items = applyBandsDrop(inboxToBands(ib), dragId, t)[0].items
+  return s
+}
+
+// W3 (#13): unfinished items on days strictly before `beforeDate`, oldest first, with
+// their day + ancestry text path — feed for the Vacuum review modal. Notes and
+// done/cancelled items are not up for review; blocks review only when unfinished
+// children exist beneath them (the children themselves are listed, not the block).
+export interface VacuumCandidate {
+  id: string
+  date: string
+  text: string
+  path: string[] // ancestor texts, outermost first
+}
+
+export function collectVacuumCandidates(state: AppState, beforeDate: string): VacuumCandidate[] {
+  const out: VacuumCandidate[] = []
+  const dates = Object.keys(state.days).filter(d => d < beforeDate).sort()
+  for (const date of dates) {
+    const walk = (items: CalendarItem[], path: string[]) => {
+      for (const it of items) {
+        if (it.type === 'task' && it.state !== 'done' && it.state !== 'cancelled') {
+          out.push({ id: it.id, date, text: it.text, path })
+        }
+        walk(it.children, [...path, it.text])
+      }
+    }
+    walk(state.days[date].items, [])
+  }
+  return out
+}
+
+// W3: division deletion support — how many items (across all days) reference it.
+export function countDivisionUses(state: AppState, divisionId: string): number {
+  let n = 0
+  for (const day of Object.values(state.days)) {
+    for (const it of day.items) if (it.division === divisionId) n++
+  }
+  return n
 }
 
 export { findItemById }

@@ -105,7 +105,7 @@ header {
   display: block; width: 100%; text-align: left;
   color: transparent; font-size: 14px; padding: 3px 8px; border-radius: 8px;
 }
-section:hover .ghost-add { color: var(--ink-faint); }
+main:hover .ghost-add { color: var(--ink-faint); }
 .ghost-add:hover { color: var(--accent); background: rgba(255, 255, 255, 0.03); }
 
 .empty { color: var(--ink-faint); text-align: center; padding: 60px 0; }
@@ -147,3 +147,49 @@ section:hover .ghost-add { color: var(--ink-faint); }
 /* Doing = a dot in a circle (old-web style, K 2026-09-09) */
 .ring-doing { border-style: solid; border-color: #e8b84a; }
 .ring-dot { width: 9px; height: 9px; border-radius: 50%; background: #e8b84a; display: block; }
+
+/* ── W2: pointer drag over the band engine ── */
+body.dragging { user-select: none; cursor: grabbing; }
+body.dragging .ghost-add { visibility: hidden; }
+.drag-shift { transition: transform 150ms ease-out; }
+.drag-card, .drag-card-child {
+  position: relative;
+  z-index: 30;
+  transition: none;
+  background: var(--bg-raised);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+.drag-card { transform-origin: left center; }
+.drag-card-child { z-index: 29; opacity: 0.95; }
+
+/* ── W3: settings tree + vacuum review ── */
+.settings-sheet { max-height: 80vh; overflow-y: auto; }
+.settings-title { margin: 0; font-size: 17px; }
+.settings-section {
+  margin: 8px 0 6px; font-size: 11.5px; font-weight: 700;
+  letter-spacing: 1px; color: var(--ink-mute); text-transform: uppercase;
+}
+.settings-row-line { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
+.settings-row-line input[type="color"] {
+  width: 26px; height: 26px; padding: 0; border-radius: 6px; background: none; border: none; cursor: pointer;
+}
+.settings-name { flex: 1; padding: 6px 8px; }
+.settings-short { width: 56px; padding: 6px 8px; }
+.settings-time { width: 62px; padding: 6px 6px; font-size: 13px; text-align: center; }
+.settings-dash { color: var(--ink-faint); }
+.settings-icon {
+  color: var(--ink-mute); background: var(--bg-input);
+  width: 24px; height: 24px; border-radius: 6px; font-size: 13px;
+}
+.settings-icon:hover { color: var(--ink); }
+.settings-danger:hover { color: var(--danger); }
+.settings-select { background: var(--bg-input); color: var(--ink); border: none; border-radius: 8px; padding: 7px 10px; }
+
+.vacuum-sheet { gap: 14px; }
+.vacuum-progress { color: var(--ink-mute); font-size: 12.5px; font-weight: 600; }
+.vacuum-card { background: var(--bg-input); border-radius: 10px; padding: 14px; }
+.vacuum-date { color: var(--accent-2); font-size: 12px; font-weight: 700; letter-spacing: 0.5px; }
+.vacuum-path { color: var(--ink-faint); font-size: 12px; margin-top: 4px; }
+.vacuum-text { color: var(--ink); font-size: 16px; font-weight: 600; margin-top: 4px; }
+.vacuum-done { color: var(--ink-soft); font-size: 15px; text-align: center; padding: 18px 0; }

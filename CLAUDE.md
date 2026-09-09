@@ -106,9 +106,11 @@ phone pushes {snapshot, config} to the watch over WCSession); `mobile/patches/` 
 compatibility fixes for expo-modules-jsi — drop when Expo catches up.
 
 Web reboot (Phase W, `web/`) — fresh Vite + React + TS client on `hissycal-shared`, dark-first,
-no Tailwind/themes, fresh storage keys, no legacy migrations. **W1 (interactive day) shipped**:
-pure ops in web/src/ops.ts (vitest: `npm run test`), sync store, inline editing + keyboard
-suite, desktop edit sheet, hover actions; `frontend/` stays the deployed app until the reboot
+no Tailwind/themes, fresh storage keys, no legacy migrations. **W1–W3 shipped**: pure ops in
+web/src/ops.ts (vitest: `npm run test`), sync store, inline editing + keyboard suite, desktop
+edit sheet, hover actions, pointer drag on the shared band engine (drag/useBandDrag.ts),
+settings tree (SettingsPanel.tsx: divisions/categories/day-start), Vacuum review modal
+(VacuumModal.tsx); `frontend/` stays the deployed app until the reboot
 earns the switch. Dev: `npm run dev` in `web/` ("web dev" in launch.json; `/api` proxies to a
 local backend on :8000).
 

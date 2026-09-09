@@ -3,10 +3,11 @@
 // quick-actions, ghost add-rows, and simplified now-indicators.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  currentDivisionId, findItemById, flattenBands, formatTimeCompact, logicalNowMinutes,
+  currentDivisionId, findItemById, formatTimeCompact, logicalNowMinutes,
   readDayStartHour, todayISO,
-  type AppState, type Band, type Row,
+  type AppState, type Band, type DropTarget, type Row,
 } from 'hissycal-shared'
+import { useBandDrag } from './drag/useBandDrag'
 import type { WebStore } from './store'
 
 function textOf(state: AppState, id: string): string {
@@ -34,7 +35,13 @@ export default function DayList({ store, bands, inboxMode, onOpenSheet }: {
   const skipCommitRef = useRef(false)
 
   const ctx = store.ctxFor(store.state.selectedDate)
-  const allRows = useMemo(() => flattenBands(bands), [bands])
+  const onCommitDrop = (dragId: string, t: DropTarget) => {
+    store.commit(inboxMode
+      ? store.ops.applyInboxDrop(store.state, dragId, t)
+      : store.ops.applyDayDrop(store.state, ctx, dragId, t))
+  }
+  const drag = useBandDrag({ bands, onCommit: onCommitDrop })
+  const allRows = drag.rows
   const itemIds = useMemo(() => allRows.filter(r => r.kind === 'item').map(r => r.id), [allRows])
 
   // Live clock for the now-indicators (today only).
@@ -163,39 +170,60 @@ export default function DayList({ store, bands, inboxMode, onOpenSheet }: {
     caretRef.current = 0
   }
 
-  return (
-    <main>
-      {bands.map(band => {
-        const rows = flattenBands([band])
-        const header = rows[0]
-        const itemRows = rows.slice(1)
-        const isCurrent = currentDiv !== null && band.id === currentDiv
-        const isPast = isToday && !inboxMode && band.id !== 'anytime'
-          && (ctx.divisions.find(d => d.id === band.id)?.endMinutes ?? Infinity) <= nowMinutes
-        return (
-          <section key={band.id} className={isPast && !isCurrent ? 'band-past' : undefined}>
-            <div className={`division-row ${isCurrent ? 'division-current' : ''}`}>
-              <span className="division-label" style={{ color: header.color }}>
-                {header.text.toUpperCase()}
-                {isCurrent && <span className="division-clock"> · {formatClock()}</span>}
-              </span>
-              <span className="division-rule" style={{ background: header.color }} />
-            </div>
-            {itemRows.map(row => (
-              <ItemRow
-                key={row.id} row={row} store={store} inboxMode={inboxMode}
-                editing={editingId === row.id} draft={draft} inputRef={inputRef}
-                onStartEdit={caret => startEdit(row, caret)}
-                onDraft={setDraft} onKeyDown={onKeyDown} onBlur={onBlur}
-                onOpenSheet={() => onOpenSheet(row.id)}
-              />
-            ))}
-            <button className="ghost-add" onClick={() => ghostAdd(band)}>＋</button>
-          </section>
-        )
-      })}
-    </main>
-  )
+  // Band status for header styling (dim past, glow current).
+  const bandStatus = (bandId: string) => {
+    const isCurrent = currentDiv !== null && bandId === currentDiv
+    const isPast = isToday && !inboxMode && bandId !== 'anytime' && !isCurrent
+      && (ctx.divisions.find(d => d.id === bandId)?.endMinutes ?? Infinity) <= nowMinutes
+    return { isCurrent, isPast }
+  }
+
+  // Render the engine's flat rows directly (indices must match the drag engine's),
+  // inserting each band's ghost-add row right before the next band header.
+  const out: React.ReactNode[] = []
+  let currentBand: Band | null = null
+  const flushGhost = () => {
+    if (currentBand) {
+      const band = currentBand
+      out.push(<button key={`ghost-${band.id}`} className="ghost-add" onClick={() => ghostAdd(band)}>＋</button>)
+    }
+  }
+  drag.rows.forEach((row, index) => {
+    if (row.kind === 'division') {
+      flushGhost()
+      currentBand = bands.find(b => b.id === row.id) ?? null
+      const { isCurrent, isPast } = bandStatus(row.id)
+      out.push(
+        <div
+          key={row.id}
+          ref={drag.registerRow(row.id)}
+          className={`division-row ${isCurrent ? 'division-current' : ''} ${isPast ? 'band-past' : ''}`}
+        >
+          <span className="division-label" style={{ color: row.color }}>
+            {row.text.toUpperCase()}
+            {isCurrent && <span className="division-clock"> · {formatClock()}</span>}
+          </span>
+          <span className="division-rule" style={{ background: row.color }} />
+        </div>,
+      )
+    } else {
+      const { isPast } = bandStatus(row.bandId)
+      out.push(
+        <ItemRow
+          key={row.id} row={row} store={store} inboxMode={inboxMode}
+          dimmed={isPast} rowRef={drag.registerRow(row.id)}
+          onPointerDown={drag.onRowPointerDown(row, index)}
+          editing={editingId === row.id} draft={draft} inputRef={inputRef}
+          onStartEdit={caret => startEdit(row, caret)}
+          onDraft={setDraft} onKeyDown={onKeyDown} onBlur={onBlur}
+          onOpenSheet={() => onOpenSheet(row.id)}
+        />,
+      )
+    }
+  })
+  flushGhost()
+
+  return <main>{out}</main>
 }
 
 function formatClock(): string {
@@ -203,10 +231,13 @@ function formatClock(): string {
   return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-function ItemRow({ row, store, inboxMode, editing, draft, inputRef, onStartEdit, onDraft, onKeyDown, onBlur, onOpenSheet }: {
+function ItemRow({ row, store, inboxMode, dimmed, rowRef, onPointerDown, editing, draft, inputRef, onStartEdit, onDraft, onKeyDown, onBlur, onOpenSheet }: {
   row: Row
   store: WebStore
   inboxMode: boolean
+  dimmed: boolean
+  rowRef: (el: HTMLElement | null) => void
+  onPointerDown: (e: React.PointerEvent) => void
   editing: boolean
   draft: string
   inputRef: React.MutableRefObject<HTMLInputElement | null>
@@ -221,7 +252,12 @@ function ItemRow({ row, store, inboxMode, editing, draft, inputRef, onStartEdit,
     ? formatTimeCompact(row.startTime) + (row.endTime ? `–${formatTimeCompact(row.endTime)}` : '')
     : row.endTime ? `–${formatTimeCompact(row.endTime)}` : ''
   return (
-    <div className="item-row" style={{ paddingLeft: Math.min(row.depth, 4) * 22 }}>
+    <div
+      className={`item-row ${dimmed ? 'band-past' : ''}`}
+      ref={rowRef}
+      onPointerDown={onPointerDown}
+      style={{ paddingLeft: Math.min(row.depth, 4) * 22 }}
+    >
       {row.type === 'block' ? (
         <span className="block-bar" style={{ background: row.color }} />
       ) : row.type === 'note' ? (

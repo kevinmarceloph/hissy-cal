@@ -5,7 +5,9 @@ import './App.css'
 import { dayToBands, inboxToBands, todayISO } from 'hissycal-shared'
 import DayList from './DayList'
 import EditSheet from './EditSheet'
-import { useWebStore, type WebConfig } from './store'
+import SettingsPanel from './SettingsPanel'
+import VacuumModal from './VacuumModal'
+import { useWebStore } from './store'
 
 function formatDate(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number)
@@ -17,6 +19,7 @@ export default function App() {
   const [inboxMode, setInboxMode] = useState(false)
   const [sheetId, setSheetId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [vacuumOpen, setVacuumOpen] = useState(false)
   const [inboxPickerOpen, setInboxPickerOpen] = useState(false)
 
   const { state } = store
@@ -69,7 +72,6 @@ export default function App() {
         </div>
       )}
 
-      {settingsOpen && <SettingsRow config={store.config} onSave={c => { store.saveConfig(c); setSettingsOpen(false) }} />}
 
       {store.status === 'error' && (
         <div className="banner banner-warn">
@@ -90,20 +92,15 @@ export default function App() {
       <DayList store={store} bands={bands} inboxMode={inboxMode} onOpenSheet={setSheetId} />
 
       <EditSheet id={sheetId} store={store} onClose={() => setSheetId(null)} />
+      {settingsOpen && (
+        <SettingsPanel
+          store={store}
+          onClose={() => setSettingsOpen(false)}
+          onOpenVacuum={() => { setSettingsOpen(false); setVacuumOpen(true) }}
+        />
+      )}
+      {vacuumOpen && <VacuumModal store={store} onClose={() => setVacuumOpen(false)} />}
     </div>
   )
 }
 
-function SettingsRow({ config, onSave }: { config: WebConfig; onSave: (c: WebConfig) => void }) {
-  const [apiUrl, setApiUrl] = useState(config.apiUrl)
-  const [token, setToken] = useState(config.token)
-  return (
-    <div className="settings-row">
-      <input value={apiUrl} onChange={e => setApiUrl(e.target.value)} placeholder="API URL (empty = same origin)" />
-      <input value={token} onChange={e => setToken(e.target.value)} placeholder="API token" type="password" />
-      <button className="save" onClick={() => onSave({ apiUrl: apiUrl.trim().replace(/\/$/, ''), token: token.trim() })}>
-        Save
-      </button>
-    </div>
-  )
-}
