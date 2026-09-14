@@ -36,7 +36,7 @@ def save(session, obj, data):
     session.flush()
 
 
-@router.get("/state")
+@router.api_route("/state", methods=["GET", "HEAD"])
 def get_state():
     """GET /api/state — the whole AppState blob + its concurrency stamp."""
     with db.SessionLocal() as session:
@@ -83,7 +83,7 @@ async def put_state(request: Request):
 # clients detect the change (their next stale PUT 409s into "Load latest").
 
 
-@router.get("/today")
+@router.api_route("/today", methods=["GET", "HEAD"])
 def get_today(date: str | None = None):
     """GET /api/today[?date=YYYY-MM-DD] — the compact today-document.
 

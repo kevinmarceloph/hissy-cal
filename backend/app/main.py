@@ -40,7 +40,9 @@ def create_app() -> FastAPI:
             )
         return response
 
-    @app.get("/sw.js")
+    # Render's health checker probes HEAD / — Django served HEAD implicitly, FastAPI
+    # needs it declared, hence api_route(GET, HEAD) on the page routes.
+    @app.api_route("/sw.js", methods=["GET", "HEAD"])
     def service_worker():
         """Serve the service worker from the origin root.
 
@@ -63,7 +65,7 @@ def create_app() -> FastAPI:
     app.mount("/static/app", StaticFiles(directory=config.WEB_DIST, check_dir=False))
     app.mount("/static/classic", StaticFiles(directory=config.FRONTEND_DIST, check_dir=False))
 
-    @app.get("/{path:path}")
+    @app.api_route("/{path:path}", methods=["GET", "HEAD"])
     def spa(path: str):
         """SPA fallback: any non-API, non-static route serves the primary app's shell;
         /classic serves the pre-reboot interface."""

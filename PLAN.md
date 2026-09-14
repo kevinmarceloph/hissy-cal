@@ -1924,6 +1924,15 @@ Known small behavior change: the server-side default date for a date-less `GET /
 now uses the server's local clock (UTC on Render) instead of Django's implicit
 `America/Chicago`; callers are documented to pass their own `?date=` anyway.
 
+**Deploy incident (fixed same day):** the first deploy served 500s — a2wsgi's
+`ASGIMiddleware` starts its event-loop thread in `__init__`, and Render's gunicorn
+preloads the app in the master, so forked workers scheduled every request onto a loop
+whose thread died in the fork (hang → 30s WORKER TIMEOUT → 500). Reproduced locally with
+`gunicorn --preload`; fixed by creating the bridge lazily per worker PID in
+`config/wsgi.py`. Also: FastAPI doesn't implicitly serve HEAD like Django did, and
+Render's health checker probes `HEAD /` — page + API GET routes now declare
+`methods=["GET", "HEAD"]`.
+
 **E2E verification (B1):**
 - [x] `backend/tests` pytest suite green — all 29 Django-era tests ported + 3 new (unknown-API-404, static cache headers, webmanifest MIME): 32 passed
 - [x] Prod-path smoke on Python 3.14 venv: `manage.py migrate` + `collectstatic` shims run; `gunicorn config.wsgi` (a2wsgi) boots; 401 without/with wrong token; PUT→GET round-trip; quick-add + `/api/today` rows; stale PUT → 409; `X-API-Key` accepted; timestamps in DRF `…Z` format
