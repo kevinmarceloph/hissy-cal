@@ -9,7 +9,10 @@ export default defineConfig(({ command }) => ({
   // Served by Django/WhiteNoise in production under /static/app/ (W4); the old
   // interface lives at /static/classic/ and is reachable at /classic.
   base: command === 'build' ? '/static/app/' : '/',
+  // PORT is honored so concurrent agents/worktrees can each run their own dev server
+  // on a free port (assigned by the preview harness via launch.json `autoPort`).
   server: {
+    port: Number(process.env.PORT) || 5173,
     proxy: {
       '/api': 'http://127.0.0.1:8000',
     },

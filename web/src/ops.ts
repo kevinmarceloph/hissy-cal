@@ -78,12 +78,47 @@ function blankItem(): CalendarItem {
 }
 
 // Enter: a new empty sibling right after `id` (inherits the parent, or the band's
-// division at top level). Returns the new item's id for focus.
+// division at top level, and the anchor's type — a note's sibling is a note; blocks
+// spawn plain tasks). Returns the new item's id for focus.
 export function createItemAfter(state: AppState, ctx: OpCtx, id: string): { state: AppState; newId: string } {
   const s = clone(state)
   const loc = locate(s, ctx, id)
   if (!loc) return { state, newId: id }
   const item = blankItem()
+  item.type = loc.item.type === 'block' ? 'task' : loc.item.type
+  if (loc.parent === null && loc.where === 'day' && loc.item.division) item.division = loc.item.division
+  loc.list.splice(loc.index + 1, 0, item)
+  return { state: s, newId: item.id }
+}
+
+// Enter at the very start of a non-empty item: a new empty sibling above, leaving the
+// current item (text + children) intact and pushed down. Blocks get a task above.
+export function createItemBefore(state: AppState, ctx: OpCtx, id: string): { state: AppState; newId: string } {
+  const s = clone(state)
+  const loc = locate(s, ctx, id)
+  if (!loc) return { state, newId: id }
+  const item = blankItem()
+  item.type = loc.item.type === 'block' ? 'task' : loc.item.type
+  if (loc.parent === null && loc.where === 'day' && loc.item.division) item.division = loc.item.division
+  loc.list.splice(loc.index, 0, item)
+  return { state: s, newId: item.id }
+}
+
+// Enter mid-text: the current item keeps `before` (run through the prefix pipeline);
+// the suffix becomes a new sibling right after, adopting the current item's children —
+// the text that moved down keeps its subtree. Returns the new item's id for focus.
+export function splitItem(
+  state: AppState, ctx: OpCtx, id: string, before: string, after: string,
+): { state: AppState; newId: string } {
+  const s = updateItemText(state, id, before)
+  if (s === state) return { state, newId: id }
+  const loc = locate(s, ctx, id)
+  if (!loc) return { state, newId: id }
+  const item = blankItem()
+  item.type = loc.item.type
+  item.text = after
+  item.children = loc.item.children
+  loc.item.children = []
   if (loc.parent === null && loc.where === 'day' && loc.item.division) item.division = loc.item.division
   loc.list.splice(loc.index + 1, 0, item)
   return { state: s, newId: item.id }

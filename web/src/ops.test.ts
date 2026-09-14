@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { AppState, CalendarItem } from 'hissycal-shared'
 import {
   applyDayDrop, bulkDelete, bulkDuplicate, bulkMarkDone, bulkMoveToDate, bulkMoveToInbox,
-  collectVacuumCandidates, countDivisionUses, createItemAfter,
+  collectVacuumCandidates, countDivisionUses, createItemAfter, createItemBefore,
   createItemInBand, createItemsAfter, dedentItem, deleteItem, indentItem, mergeIntoPrev,
-  moveItemSibling, moveToDate, moveToInbox, toggleItemState,
+  moveItemSibling, moveToDate, moveToInbox, splitItem, toggleItemState,
   updateItemText, type OpCtx,
 } from './ops'
 import { buildCompact, dayToBands, flattenBands, pruneNestedIds, resolveDrop, spanLenAt } from 'hissycal-shared'
@@ -67,6 +67,66 @@ describe('createItemAfter / createItemInBand', () => {
     expect(state.days[DATE].items.at(-1)!.division).toBeUndefined()
     ;({ state, newId } = createItemInBand(base(), ctx, 'inbox'))
     expect(state.inboxes[0].items.at(-1)!.id).toBe(newId)
+  })
+})
+
+describe('createItemBefore', () => {
+  it('inserts an empty sibling above, inheriting division and type', () => {
+    const state = base()
+    state.days[DATE].items[1].type = 'note'
+    const { state: s, newId } = createItemBefore(state, ctx, 'm1')
+    expect(dayIds(s)[1]).toBe(newId)
+    const created = s.days[DATE].items[1]
+    expect(created.text).toBe('')
+    expect(created.type).toBe('note')
+    expect(created.division).toBe('morning')
+    expect(dayIds(s)[2]).toBe('m1')
+  })
+
+  it('a block gets a plain task above, and the block keeps its children', () => {
+    const { state: s, newId } = createItemBefore(base(), ctx, 'b1')
+    expect(dayIds(s)[0]).toBe(newId)
+    expect(s.days[DATE].items[0].type).toBe('task')
+    expect(s.days[DATE].items[1].children.map(c => c.id)).toEqual(['c1', 'c2'])
+  })
+
+  it('inserts inside the same parent for nested items', () => {
+    const { state: s, newId } = createItemBefore(base(), ctx, 'c2')
+    expect(s.days[DATE].items[0].children.map(c => c.id)).toEqual(['c1', newId, 'c2'])
+  })
+})
+
+describe('splitItem', () => {
+  it('keeps the prefix on the original and moves suffix + children to the new sibling', () => {
+    const state = base()
+    const m1 = state.days[DATE].items[1]
+    m1.text = 'buy milk'
+    m1.children = [item('k1')]
+    const { state: s, newId } = splitItem(state, ctx, 'm1', 'buy', 'milk')
+    const orig = s.days[DATE].items[1]
+    const created = s.days[DATE].items[2]
+    expect(orig.text).toBe('buy')
+    expect(orig.children).toEqual([])
+    expect(created.id).toBe(newId)
+    expect(created.text).toBe('milk')
+    expect(created.type).toBe('task')
+    expect(created.division).toBe('morning')
+    expect(created.children.map(c => c.id)).toEqual(['k1'])
+  })
+
+  it('runs the prefix pipeline on the kept text', () => {
+    const { state: s } = splitItem(base(), ctx, 'm1', '3pm gym', 'session')
+    const orig = s.days[DATE].items[1]
+    expect(orig.text).toBe('gym')
+    expect(orig.startTime).toBe('15:00')
+    expect(s.days[DATE].items[2].startTime).toBeUndefined()
+  })
+
+  it('splits nested items within the same parent', () => {
+    const { state: s, newId } = splitItem(base(), ctx, 'c1', 'c', '1')
+    const b1 = s.days[DATE].items[0]
+    expect(b1.children.map(c => c.text)).toEqual(['c', '1', 'c2'])
+    expect(b1.children[1].id).toBe(newId)
   })
 })
 
