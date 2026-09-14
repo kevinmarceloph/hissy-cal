@@ -32,10 +32,11 @@ function findItem(store: CalendarStore, id: string): CalendarItem | null {
   return null
 }
 
-export default function ItemSheet({ id, store, onClose }: {
+export default function ItemSheet({ id, store, onClose, onSwitch }: {
   id: string | null
   store: CalendarStore
   onClose: () => void
+  onSwitch: (id: string) => void
 }) {
   const item = id ? findItem(store, id) : null
   const [text, setText] = useState('')
@@ -66,6 +67,26 @@ export default function ItemSheet({ id, store, onClose }: {
     if (text !== item.text) store.updateItemText(id, text)
   }
 
+  // Return key in the (multiline) text field — the newline never stays in the text:
+  // at the very start it inserts a blank sibling above (this item, children included,
+  // intact); mid-text it splits (suffix + children move down to the new sibling); at
+  // the end it opens a fresh blank sibling below. The sheet switches to the new item.
+  const onChangeText = (t: string) => {
+    const nl = t.indexOf('\n')
+    if (nl === -1) { setText(t); return }
+    const before = t.slice(0, nl).trim()
+    const after = t.slice(nl + 1).replace(/\n/g, ' ').trim()
+    if (nl === 0 && after !== '') {
+      if (after !== item.text) store.updateItemText(id, after)
+      onSwitch(store.createItemAdjacent(id, 'before'))
+    } else if (after !== '') {
+      onSwitch(store.splitItem(id, before, after))
+    } else {
+      if (before !== item.text) store.updateItemText(id, before)
+      onSwitch(store.createItemAdjacent(id, 'after'))
+    }
+  }
+
   // Empty input clears the time; unparseable input leaves the stored value unchanged.
   const commitTimes = () => {
     const s = parseTimeString(start)
@@ -76,6 +97,13 @@ export default function ItemSheet({ id, store, onClose }: {
   }
 
   const saveAndClose = () => {
+    // A never-filled blank item (the Return-at-end flow can leave one) is dropped on
+    // close — the mobile mirror of the web's blur-deletes-empty rule.
+    if (text.trim() === '' && item.text === '' && item.children.length === 0 && !item.startTime) {
+      store.deleteItem(id)
+      onClose()
+      return
+    }
     commitText()
     commitTimes()
     onClose()
@@ -95,7 +123,7 @@ export default function ItemSheet({ id, store, onClose }: {
         <TextInput
           style={styles.textInput}
           value={text}
-          onChangeText={setText}
+          onChangeText={onChangeText}
           onBlur={commitText}
           placeholder="Item text (# block · - note · ! priority · 3pm time)"
           placeholderTextColor="#55555f"

@@ -154,14 +154,37 @@ export default function DayList({ store, bands, inboxMode, onOpenSheet }: {
     const input = e.currentTarget
     if (e.key === 'Enter') {
       e.preventDefault()
-      // Commit the draft and open a fresh empty sibling below — one composed commit.
-      const base = store.ops.updateItemText(store.state, editingId, draft)
-      const { state, newId } = store.ops.createItemAfter(base, ctx, editingId)
-      store.commit(state)
-      skipCommitRef.current = true
-      setEditingId(newId)
-      setDraft('')
-      caretRef.current = 0
+      const caret = input.selectionStart ?? draft.length
+      const after = draft.slice(caret).trim()
+      if (caret === 0 && draft !== '') {
+        // Enter at the very start: commit the draft, then a blank sibling above —
+        // this item (text + children) stays intact, pushed down; focus the blank.
+        const base = store.ops.updateItemText(store.state, editingId, draft)
+        const { state, newId } = store.ops.createItemBefore(base, ctx, editingId)
+        store.commit(state)
+        skipCommitRef.current = true
+        setEditingId(newId)
+        setDraft('')
+        caretRef.current = 0
+      } else if (after !== '') {
+        // Mid-text split: the suffix + this item's children move down to the new
+        // sibling; caret lands at 0 so an accidental split undoes with Backspace.
+        const { state, newId } = store.ops.splitItem(store.state, ctx, editingId, draft.slice(0, caret).trim(), after)
+        store.commit(state)
+        skipCommitRef.current = true
+        setEditingId(newId)
+        setDraft(after)
+        caretRef.current = 0
+      } else {
+        // Commit the draft and open a fresh empty sibling below — one composed commit.
+        const base = store.ops.updateItemText(store.state, editingId, draft)
+        const { state, newId } = store.ops.createItemAfter(base, ctx, editingId)
+        store.commit(state)
+        skipCommitRef.current = true
+        setEditingId(newId)
+        setDraft('')
+        caretRef.current = 0
+      }
     } else if (e.key === 'Tab') {
       e.preventDefault()
       const base = store.ops.updateItemText(store.state, editingId, draft)

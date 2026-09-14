@@ -1743,6 +1743,37 @@ the reboot reaches parity worth switching to.
   - [x] Ghost-add a row, type nothing, click ⋯ → the blank row is deleted, no sheet opens.
   - [x] Hovering a non-editing row still shows Inbox + ⋯ unchanged; no console errors.
   - [x] `npm run build` and `npm run test` (26 passed) green in `web/`.
+- **W8 — Enter splits / inserts-above, web + mobile (shipped 2026-09-15):** recovers the classic
+  frontend's Enter semantics on both post-reboot clients. **Web inline edit** (`DayList`
+  Enter branch): caret at the very start of a non-empty item → commit the draft, insert a
+  blank sibling **above** (`createItemBefore` op; this item, children included, pushed down
+  intact), focus the blank; caret mid-text with a non-empty suffix → **split** (`splitItem`
+  op: the item keeps the prefix through the prefix pipeline, the suffix **and the item's
+  children** move down to a new same-type sibling, caret at 0 so Backspace-merge undoes it);
+  caret at the end → the existing blank-sibling-below path, whose `createItemAfter` now also
+  inherits the anchor's type (blocks spawn plain tasks — same rule on all three ops). New
+  siblings inherit the anchor's division at a day's top level. **Mobile** (`ItemSheet`): the
+  Return key in the multiline text field is intercepted in `onChangeText` (a newline never
+  survives in item text) — the same three cases run as store actions (`splitItem`,
+  `createItemAdjacent(before|after)`, both returning the new id) and the sheet switches to
+  the new item via the new `onSwitch` prop; `saveAndClose` now deletes a never-filled blank
+  item (blank when opened, still blank, no children/time) so the Return-at-end flow can't
+  litter, mirroring web's blur-deletes-empty rule. 6 new web op tests (suite 38).
+  Infra ride-along: `web/vite.config.ts` now honors `PORT` like frontend's (the preview
+  harness's `autoPort` assignment was silently ignored, colliding with concurrent sessions).
+  #### Verification
+  - [x] Web: edit "buy milk groceries" (with a child), caret after "milk" → Enter →
+        "buy milk" keeps its place, new sibling "groceries" below **owns the child**,
+        focused with caret at 0; immediate Backspace merges it back.
+  - [x] Web: caret at position 0 of a non-empty item → Enter → blank sibling above focused
+        (division inherited), original text + children intact below.
+  - [x] Web: split inherits division (localStorage check) and type (note splits to note);
+        no console errors across the suite.
+  - [x] Mobile (sim): Return mid-text in the ItemSheet splits and the sheet switches to the
+        suffix item; Return at position 0 inserts a blank above and the sheet edits it;
+        closing the sheet with the blank untouched leaves no empty item behind.
+  - [x] `npm run test` (38) + `npm run build` green in `web/`; `npx tsc --noEmit` +
+        `npm run test` (18) green in `mobile/`.
 - **W7 — multi-select & bulk actions, web + mobile (shipped 2026-09-10):** the Things-style
   item (#4), on both post-reboot clients. Selection is device-local view state (active iff
   non-empty; pruned when ids leave the visible rows). **Web:** Shift-click on another item's

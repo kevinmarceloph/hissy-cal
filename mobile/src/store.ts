@@ -97,6 +97,31 @@ function moveOneToDate(d: AppState, id: string, date: string, division?: string)
   ;(d.days[date] ??= { items: [] }).items.push(removed.item)
 }
 
+// Finds the list containing `id` (days first, then inboxes) plus whether that list is
+// a day's top level — where inserted siblings inherit the anchor's division.
+function locateList(
+  state: AppState, id: string,
+): { list: CalendarItem[]; index: number; topLevelDay: boolean } | null {
+  const search = (items: CalendarItem[]): { list: CalendarItem[]; index: number } | null => {
+    const i = items.findIndex(it => it.id === id)
+    if (i >= 0) return { list: items, index: i }
+    for (const it of items) {
+      const deep = search(it.children)
+      if (deep) return deep
+    }
+    return null
+  }
+  for (const day of Object.values(state.days)) {
+    const found = search(day.items)
+    if (found) return { ...found, topLevelDay: found.list === day.items }
+  }
+  for (const ib of state.inboxes) {
+    const found = search(ib.items)
+    if (found) return { ...found, topLevelDay: false }
+  }
+  return null
+}
+
 function mutateItem(state: AppState, id: string, fn: (item: CalendarItem) => void): boolean {
   const visit = (items: CalendarItem[]): boolean => {
     for (const it of items) {
@@ -360,6 +385,54 @@ export function useCalendarStore() {
     })
   }, [edit])
 
+  // Return-key sibling insert (ItemSheet): a new empty item right before/after `id`,
+  // inheriting the anchor's type (blocks spawn tasks) and, at a day's top level, its
+  // division. Returns the new item's id so the sheet can switch to it.
+  const createItemAdjacent = useCallback((id: string, side: 'before' | 'after'): string => {
+    const nid = newId()
+    edit(d => {
+      const loc = locateList(d, id)
+      if (!loc) return
+      const anchor = loc.list[loc.index]
+      const item: CalendarItem = {
+        id: nid, type: anchor.type === 'block' ? 'task' : anchor.type,
+        text: '', children: [], state: 'todo', priority: 0, expanded: true,
+        history: appendHistory(undefined, { type: 'created', at: new Date().toISOString() }),
+      }
+      if (loc.topLevelDay && anchor.division) item.division = anchor.division
+      loc.list.splice(side === 'before' ? loc.index : loc.index + 1, 0, item)
+    })
+    return nid
+  }, [edit])
+
+  // Return mid-text (ItemSheet): the item keeps `before` (through the prefix pipeline);
+  // the suffix becomes a new sibling right after, adopting the item's children — the
+  // text that moved down keeps its subtree. Returns the new item's id.
+  const splitItem = useCallback((id: string, before: string, after: string): string => {
+    const nid = newId()
+    const p = parseItemInput(before)
+    edit(d => {
+      const loc = locateList(d, id)
+      if (!loc) return
+      const anchor = loc.list[loc.index]
+      const item: CalendarItem = {
+        id: nid, type: anchor.type, text: after, children: anchor.children,
+        state: 'todo', priority: 0, expanded: true,
+        history: appendHistory(undefined, { type: 'created', at: new Date().toISOString() }),
+      }
+      anchor.children = []
+      anchor.text = p.text
+      if (p.type) anchor.type = p.type
+      if (p.state) anchor.state = p.state
+      if (p.priority !== null) anchor.priority = p.priority
+      if (p.startTime !== undefined) anchor.startTime = p.startTime
+      if (p.endTime !== undefined) anchor.endTime = p.endTime
+      if (loc.topLevelDay && anchor.division) item.division = anchor.division
+      loc.list.splice(loc.index + 1, 0, item)
+    })
+    return nid
+  }, [edit])
+
   const deleteItem = useCallback((id: string) => {
     edit(d => { removeEverywhere(d, id) })
   }, [edit])
@@ -487,7 +560,7 @@ export function useCalendarStore() {
     divisionsFor,
     setSelectedDate, shiftDay, goToday,
     toggleItemState, setItemState, setItemPriority, toggleExpanded,
-    updateItemText, setItemTimes, addItem, deleteItem,
+    updateItemText, setItemTimes, addItem, createItemAdjacent, splitItem, deleteItem,
     moveToInbox, moveToDate, applyDayDrop, applyInboxDrop, setActiveInbox,
     bulkMarkDone, bulkMoveToDate, bulkMoveToInbox, bulkDelete, bulkDuplicate,
     saveConfig, resolveConflict, refresh: hydrate,

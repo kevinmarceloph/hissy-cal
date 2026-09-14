@@ -176,7 +176,7 @@ export default function App() {
             </Pressable>
           )}
 
-          <ItemSheet id={editId} store={store} onClose={() => setEditId(null)} />
+          <ItemSheet id={editId} store={store} onClose={() => setEditId(null)} onSwitch={setEditId} />
           <RescheduleSheet
             visible={reschedIds !== null}
             count={reschedIds?.length ?? 0}
