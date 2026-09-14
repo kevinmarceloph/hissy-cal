@@ -1957,6 +1957,8 @@ Items in this section are ideas noted during development — not yet planned for
 
 33. **Things-style gesture multi-select.** ✅ Shipped as W7 (web click-modifier entry + mobile swipe gestures; bulk reschedule/move/done/duplicate/delete). Remaining ideas: bulk **set categories** (when items carry categories), deadline/share when those concepts exist, and a web horizontal-drag entry gesture to mirror mobile's.
 
+34. **Real auth + possible FastAPI port (B-phases).** Replace the shared `API_TOKEN` with real accounts: email/phone+password plus Google and Apple sign-in (Apple is App-Store-mandatory once the iOS app offers Google login). Requires a per-user data model (state row per user instead of the single `key="default"` blob) and token issuance for the mobile/watch clients. Optionally port the backend Django→FastAPI first — the backend is small enough (~460 non-test lines; `state/blob.py` is already framework-free) that the port itself is cheap; the auth-provider decision (external IdP like Supabase/Firebase vs. in-framework django-allauth vs. fastapi-users) matters more than the framework and should be made first. Backend work gets its own **B-prefix phases** (B1 port/parity, B2 auth + user model, B3 per-user state + client flows), mirroring the W/M conventions. *(Discussed 2026-09-15.)*
+
 ---
 
 ## Open Questions
