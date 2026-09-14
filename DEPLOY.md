@@ -2,7 +2,9 @@
 
 > **Already deployed & live:** https://hissycal.onrender.com — service `srv-d8d3edcm0tmc73dgj37g`, auto-deploys on push to `main`. The checklist below is the from-scratch reference; for day-to-day use the **Render CLI** (`render` — see [Day-to-day ops](#day-to-day-ops) below and [CLAUDE.md](CLAUDE.md#deployment--ops)).
 
-A single Render web service runs Django, which serves both the built SPA (via WhiteNoise) and the `/api` endpoints, backed by managed Postgres. One origin, no CORS, one deploy. Everything is described by [`render.yaml`](render.yaml) — you mostly click "Apply".
+A single Render web service runs the FastAPI backend (Django until Phase B1), which serves both the built SPAs (straight from their `dist/` dirs) and the `/api` endpoints, backed by managed Postgres. One origin, no CORS, one deploy. Everything is described by [`render.yaml`](render.yaml) — you mostly click "Apply".
+
+> **B1 compatibility shims:** the service's live build/start commands are frozen at their Django-era values (the blueprint sync isn't applying — see the callout under [Updating](#updating)). The port therefore keeps both entry points alive: `backend/manage.py` is a command shim (`migrate` → SQLAlchemy `create_all`; `collectstatic` → no-op since the SPAs are served from `dist/` directly) and `backend/config/wsgi.py` exposes the ASGI app as a WSGI callable via `a2wsgi`, so `gunicorn config.wsgi` still boots it. Local dev uses uvicorn (`manage.py runserver`).
 
 ## 0. Prerequisites
 - [ ] Code is on GitHub (`kevinmarceloph/hissy-cal`, branch `main`) — already pushed.
@@ -16,13 +18,13 @@ A single Render web service runs Django, which serves both the built SPA (via Wh
 - [ ] Render auto-provisions and sets these env vars for you: `SECRET_KEY` (generated), `API_TOKEN` (generated), `DATABASE_URL` (from the DB), `DEBUG=false`, `ALLOWED_HOSTS=.onrender.com`, `PYTHON_VERSION=3.12`.
 
 ## 2. First deploy
-The build command runs automatically, in this order (order matters — the SPA must be built before `collectstatic` gathers it):
-1. `cd frontend && npm install && VITE_API_URL=/ npm run build`  *(`npm install`, not `npm ci`, so a drifting transitive optional dep doesn't fail the build)*
+The build command runs automatically, in this order:
+1. `cd frontend && npm install && VITE_API_URL=/ npm run build`  *(`npm install`, not `npm ci`, so a drifting transitive optional dep doesn't fail the build; frontend's npm `prebuild` hook builds `web/` first)*
 2. `pip install -r backend/requirements.txt`
-3. `python backend/manage.py collectstatic --noinput`
-4. `python backend/manage.py migrate`
+3. `python backend/manage.py collectstatic --noinput`  *(no-op shim since B1 — SPAs are served from `dist/`)*
+4. `python backend/manage.py migrate`  *(shim → SQLAlchemy `create_all`, no-op once the table exists)*
 
-Then it starts: `gunicorn config.wsgi --chdir backend --bind 0.0.0.0:$PORT`.
+Then it starts: `gunicorn config.wsgi --chdir backend --bind 0.0.0.0:$PORT` (a2wsgi-wrapped FastAPI since B1).
 
 - [ ] Watch the deploy logs until you see gunicorn boot ("Listening at …") with no errors.
 - [ ] Note the service URL: `https://hissycal-XXXX.onrender.com` (or your custom name).
@@ -45,6 +47,8 @@ Then it starts: `gunicorn config.wsgi --chdir backend --bind 0.0.0.0:$PORT`.
 
 ## Updating
 - [ ] Push to `main` → Render auto-deploys (build + migrate + restart). No manual step.
+
+> **Blueprint sync is broken for this service:** edits to `render.yaml`'s `buildCommand`/`startCommand` don't reach the live service (and `render services update --build-command` silently no-ops on the yaml-owned field), so the live commands are frozen at their pre-W4/Django-era values. That's why `manage.py` and `config.wsgi` live on as shims (see the callout at the top). If the sync is ever fixed in the dashboard, the yaml commands are kept shim-compatible.
 
 ## Day-to-day ops
 

@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-HissyCal is a local-first calendar: the **deployed web app lives in `web/`** (React + TS + Vite on `hissycal-shared` — the Phase W reboot), with the pre-reboot interface (`frontend/`, Tailwind + dnd-kit) kept reachable at `/classic`. A Django backend (`backend/`) syncs the state blob; native mobile apps + widgets + watch live in `mobile/`.
+HissyCal is a local-first calendar: the **deployed web app lives in `web/`** (React + TS + Vite on `hissycal-shared` — the Phase W reboot), with the pre-reboot interface (`frontend/`, Tailwind + dnd-kit) kept reachable at `/classic`. A FastAPI backend (`backend/`, Django until Phase B1) syncs the state blob; native mobile apps + widgets + watch live in `mobile/`.
 
 - [`SPEC.md`](SPEC.md) — product model (core concepts, data model, architecture decisions)
 - [`PLAN.md`](PLAN.md) — implementation phases, roadmap, future items, vision
@@ -12,11 +12,11 @@ HissyCal is a local-first calendar: the **deployed web app lives in `web/`** (Re
 
 Frontend work lives in `frontend/`. Type-check + build with `npm run build` (`tsc -b && vite build`) — prefer this over `npx tsc --noEmit`, which uses the lenient root config and misses `noUnusedLocals` errors that fail the real build/deploy. Run tests with `npm run test:run`.
 
-The Django backend lives in `backend/` (Phase 9). It's optional for frontend work: the app is local-only (localStorage + `sampleData`) unless `VITE_API_URL` is set. Backend deps install into `backend/.venv` (Python 3.12+); run its tests with `python backend/manage.py test`. See [README.md](README.md) for running both together and the Render deploy.
+The FastAPI backend lives in `backend/` (Phase 9, ported from Django in B1). It's optional for frontend work: the app is local-only (localStorage + `sampleData`) unless `VITE_API_URL` is set. Backend deps install into `backend/.venv` (Python 3.12+, `pip install -r backend/requirements-dev.txt`); run its tests with `python backend/manage.py test` (a shim around pytest — plain `pytest` from `backend/` works too). See [README.md](README.md) for running both together and the Render deploy.
 
 ## Deployment & ops
 
-Deployed live at **https://hissycal.onrender.com** — Render single service (Django serves the `web/` SPA at `/`, the classic `frontend/` at `/classic`, `/api`, + Postgres), service `srv-d8d3edcm0tmc73dgj37g`, **auto-deploys on push to `main`**. Config in [`render.yaml`](render.yaml); full guide in [DEPLOY.md](DEPLOY.md).
+Deployed live at **https://hissycal.onrender.com** — Render single service (the backend serves the `web/` SPA at `/`, the classic `frontend/` at `/classic`, `/api`, + Postgres), service `srv-d8d3edcm0tmc73dgj37g`, **auto-deploys on push to `main`**. Config in [`render.yaml`](render.yaml); full guide in [DEPLOY.md](DEPLOY.md).
 
 - Manage with the official **Render CLI** (`render`, installed via Homebrew). Auth is a one-time `render login` (device flow); the active workspace is **K's workspace** (`tea-d8d3cte8bjmc739o3clg`). **Always pass `-o text` (or `json`) and `--confirm`** — bare commands panic without a TTY (they default to interactive mode).
   - **Deploy status:** `render deploys list srv-d8d3edcm0tmc73dgj37g -o text --confirm | head`
@@ -115,17 +115,28 @@ settings tree (SettingsPanel.tsx: divisions/categories/day-start), Vacuum review
 stays at /classic (base /static/classic/); /sw.js is the kill-switch worker in web/public/; Dev: `npm run dev` in `web/` ("web dev" in launch.json; `/api` proxies to a
 local backend on :8000).
 
-Backend (Phase 9, `backend/`):
+Backend (Phase 9, FastAPI since B1, `backend/`):
 
 ```
 backend/
-  config/               ← settings.py (env-driven, WhiteNoise + SPA serving), urls.py (api + SPA catch-all), wsgi.py
-  state/                ← CalendarState model (JSON blob), StateView (GET/PUT /api/state), SharedTokenAuthentication
-                          + M0 scoped endpoints: TodayView (GET /api/today), ItemsView (POST /api/items),
-                          ItemView (PATCH /api/items/<id>) — server-side merge into the blob under
-                          select_for_update; pure blob helpers in state/blob.py
-  requirements.txt
-render.yaml             ← Render single-service blueprint (Django serves built SPA + API + Postgres)
+  app/
+    main.py             ← create_app: middleware (gzip, trusted-host, static cache headers),
+                          /sw.js, /static mounts (served straight from web/dist + frontend/dist),
+                          SPA catch-all (/ → web, /classic → frontend)
+    api.py              ← /api/state GET/PUT (409 optimistic concurrency) + M0 scoped endpoints:
+                          GET /api/today, POST /api/items, PATCH /api/items/<id> — server-side
+                          merge into the blob under SELECT…FOR UPDATE
+    db.py               ← SQLAlchemy engine + CalendarState (Django-era table name kept:
+                          state_calendarstate), DRF-compatible Z-suffix timestamp helpers
+    auth.py             ← shared-token dependency (Authorization: Token … / X-API-Key)
+    blob.py             ← pure blob helpers (normalize/flatten/find/new_item)
+    config.py           ← env-driven paths, DATABASE_URL normalization, allowed hosts
+  config/wsgi.py        ← a2wsgi shim: the live start command is still `gunicorn config.wsgi`
+  manage.py             ← command shim (migrate/collectstatic/test/runserver) — the live build
+                          command still calls it; blueprint sync is broken (see DEPLOY.md)
+  tests/                ← pytest suite (run via manage.py test, or pytest from backend/)
+  requirements.txt      ← prod deps; requirements-dev.txt adds pytest + httpx
+render.yaml             ← Render single-service blueprint (backend serves built SPAs + API + Postgres)
 ```
 
 ### Key design rationales

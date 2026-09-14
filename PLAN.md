@@ -20,6 +20,7 @@
 | Phase 6 | 2026-04-23 | Day-calendar feel (stages 6a–6d): left timeline column + per-depth indent, vertical connector line / block accent bar spanning full rendered height, current division/block/item highlight + past-division stripes, extended `24:00`–`30:00` division times, Workflowy layout polish, theme selector (default/dark/soft) |
 | Phase 7 | 2026-05-30 | User-specified divisions: `useSettings` prefs store, runtime division list, color-derived band backgrounds, `parseDivisionTime`, `clearDivisionEverywhere`, settings panel + day-start hour |
 | Phase 9 | 2026-05-30 | Backend (Django/DRF state-document + shared-token auth), feature-flagged sync (content-only payload, UUID ids, view-state device-local), day export/import; **deployed live** on Render single-service at https://hissycal.onrender.com |
+| Phase B1 | 2026-09-15 | Backend ported Django→FastAPI at 1:1 parity (SQLAlchemy, same endpoints/409 contract/table/timestamp format; `manage.py` + `config.wsgi` kept as shims for the frozen Render commands); groundwork for real auth in B2 — see [Backend Track](#backend-track-phases-b1b3--started-2026-09-15) |
 
 ---
 
@@ -1866,6 +1867,64 @@ Each item below was reviewed above: **port** / **later** / **drop**.
 
 ---
 
+## Backend Track (Phases B1–B3) — started 2026-09-15
+
+Backend-only work gets its own **B prefix**, mirroring the W/M conventions. Goal: replace the
+shared `API_TOKEN` with real accounts (email/phone + Google/Apple sign-in) on a per-user data
+model. The framework port comes first so auth is built once, on the final stack.
+
+### Phase B1 — FastAPI port at parity *(shipped 2026-09-15)*
+
+1:1 port of the Django/DRF backend to **FastAPI + SQLAlchemy** — same five endpoints
+(`GET/PUT /api/state`, `GET /api/today`, `POST /api/items`, `PATCH /api/items/<id>`), same
+409 optimistic-concurrency contract, same shared-token auth, same SPA/static serving
+(`/` → web, `/classic` → frontend, `/sw.js` kill-switch, `/static/*` with WhiteNoise-style
+cache headers). Deployed-data continuity: the SQLAlchemy model keeps the Django table name
+(`state_calendarstate`) and the DRF Z-suffix timestamp format, so existing rows and every
+deployed client's stored `updated_at` carry over untouched.
+
+**Deploy constraint that shaped the port:** the Render service's build/start commands are
+frozen at their Django-era values (blueprint sync broken — DEPLOY.md). So `manage.py`
+survives as a command shim (`migrate` → `create_all`, `collectstatic` → no-op, plus
+`test`/`runserver` for local habits) and `config/wsgi.py` exposes the ASGI app as WSGI via
+**a2wsgi**, keeping `gunicorn config.wsgi --chdir backend` booting unchanged.
+
+Known small behavior change: the server-side default date for a date-less `GET /api/today`
+now uses the server's local clock (UTC on Render) instead of Django's implicit
+`America/Chicago`; callers are documented to pass their own `?date=` anyway.
+
+**E2E verification (B1):**
+- [x] `backend/tests` pytest suite green — all 29 Django-era tests ported + 3 new (unknown-API-404, static cache headers, webmanifest MIME): 32 passed
+- [x] Prod-path smoke on Python 3.14 venv: `manage.py migrate` + `collectstatic` shims run; `gunicorn config.wsgi` (a2wsgi) boots; 401 without/with wrong token; PUT→GET round-trip; quick-add + `/api/today` rows; stale PUT → 409; `X-API-Key` accepted; timestamps in DRF `…Z` format
+- [ ] Render deploy goes live after merge; live smoke: `/` serves the web app, `/api/state` 401s without a token, sync from a device still works against the untouched Postgres row
+
+### Phase B2 — Real auth (fastapi-users) *(planned; decisions locked 2026-09-15)*
+
+- **Library: [fastapi-users](https://fastapi-users.github.io/fastapi-users/)** — user model +
+  registration/login/JWT out of the box. Email+password is native; Google OAuth via its
+  `httpx-oauth` integration; **Apple** needs a hand-wired `httpx-oauth` client (the rotating
+  `.p8`-signed client secret) — budget real time for it. Apple sign-in is App-Store-mandatory
+  once the iOS app offers Google login.
+- **Phone: OTP, not password.** Phone+password still requires an SMS OTP to prove number
+  ownership at signup, so it's strictly more machinery than OTP alone. fastapi-users has no
+  phone flow either way → custom `request-code`/`verify-code` endpoints that mint the same
+  fastapi-users JWT. **SMS provider: Twilio Verify** (hosted code generation/checking, sender
+  registration handled, Fraud Guard against SMS-pumping — the main cost risk of a public OTP
+  endpoint). Fallback pick if cost matters later: Plivo Verify (no per-verification fee).
+- Needs Alembic (users/oauth-accounts tables) — first real migrations since the port.
+- Blocked on credentials the user must provision: Google OAuth client, Apple Developer key
+  (Services ID + `.p8`), Twilio account (Verify service SID).
+
+### Phase B3 — Per-user state + client flows *(planned)*
+
+- `CalendarState.key` becomes the authenticated user's id (the column was kept for exactly
+  this); scoped endpoints resolve the row from the JWT, not `"default"`. Migration path for
+  the existing singleton row → the first real account.
+- Clients: login UI (web + mobile), token storage/refresh replacing the shared-token settings
+  field; widgets/watch reuse the phone's session.
+
+---
+
 ## Future
 
 Items in this section are ideas noted during development — not yet planned for implementation. Review before starting each new phase.
@@ -1957,7 +2016,7 @@ Items in this section are ideas noted during development — not yet planned for
 
 33. **Things-style gesture multi-select.** ✅ Shipped as W7 (web click-modifier entry + mobile swipe gestures; bulk reschedule/move/done/duplicate/delete). Remaining ideas: bulk **set categories** (when items carry categories), deadline/share when those concepts exist, and a web horizontal-drag entry gesture to mirror mobile's.
 
-34. **Real auth + possible FastAPI port (B-phases).** Replace the shared `API_TOKEN` with real accounts: email/phone+password plus Google and Apple sign-in (Apple is App-Store-mandatory once the iOS app offers Google login). Requires a per-user data model (state row per user instead of the single `key="default"` blob) and token issuance for the mobile/watch clients. Optionally port the backend Django→FastAPI first — the backend is small enough (~460 non-test lines; `state/blob.py` is already framework-free) that the port itself is cheap; the auth-provider decision (external IdP like Supabase/Firebase vs. in-framework django-allauth vs. fastapi-users) matters more than the framework and should be made first. Backend work gets its own **B-prefix phases** (B1 port/parity, B2 auth + user model, B3 per-user state + client flows), mirroring the W/M conventions. *(Discussed 2026-09-15.)*
+34. **Real auth + FastAPI port (B-phases).** ✅ Promoted to the [Backend Track](#backend-track-phases-b1b3--started-2026-09-15) same day: B1 (FastAPI port) shipped 2026-09-15; B2 (fastapi-users: email+password, phone+OTP via Twilio Verify, Google/Apple OAuth) and B3 (per-user state + client flows) planned there with decisions locked.
 
 ---
 

@@ -7,9 +7,7 @@ check. Shapes mirror packages/shared: SyncDocument {days, inboxes, settings} wit
 legacy `holdingItems` accepted on read and never written back.
 """
 import uuid
-from datetime import timedelta
-
-from django.utils import timezone
+from datetime import datetime, timedelta, timezone
 
 DEFAULT_DAY_START_HOUR = 6
 
@@ -34,13 +32,14 @@ def normalize(data):
 
 
 def default_date(data):
-    """Server-side fallback for ?date= — local today honoring the synced day-start hour.
+    """Server-side fallback for ?date= — server-local today honoring the synced
+    day-start hour.
 
     Callers (widgets/watch) should normally pass their own date: the server clock/zone
     is not the user's. This exists so a date-less call still does something sensible.
     """
     hour = ((data or {}).get("settings") or {}).get("dayStartHour", DEFAULT_DAY_START_HOUR)
-    now = timezone.localtime()
+    now = datetime.now()
     if now.hour < hour:
         now -= timedelta(days=1)
     return now.strftime("%Y-%m-%d")
@@ -99,7 +98,7 @@ def new_item(payload):
         "children": [],
         "state": "todo",
         "priority": payload.get("priority") or 0,
-        "history": [{"type": "created", "at": timezone.now().isoformat()}],
+        "history": [{"type": "created", "at": datetime.now(timezone.utc).isoformat()}],
     }
     for key in ("division", "startTime", "endTime"):
         if payload.get(key):

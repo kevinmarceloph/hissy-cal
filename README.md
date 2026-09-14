@@ -21,24 +21,26 @@ npm run build      # type-check (tsc -b) + production build
 
 ## Running the backend (optional)
 
-A Django + DRF backend (`backend/`) persists state server-side. The frontend is local-only unless `VITE_API_URL` is set.
+A FastAPI backend (`backend/`, SQLAlchemy; Django until Phase B1) persists state server-side. The frontend is local-only unless `VITE_API_URL` is set.
 
 ```bash
 cd backend
-python3.12 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-SECRET_KEY=dev API_TOKEN=dev DEBUG=true python manage.py migrate
-SECRET_KEY=dev API_TOKEN=dev DEBUG=true python manage.py runserver   # :8000
+python3.12 -m venv .venv && source .venv/bin/activate   # 3.12+
+pip install -r requirements-dev.txt
+API_TOKEN=dev python manage.py migrate      # create the state table (sqlite locally)
+API_TOKEN=dev python manage.py runserver    # uvicorn with reload on :8000
 
 # then, against it:
 cd ../frontend && VITE_API_URL=http://localhost:8000/ npm run dev
 ```
 
+(`manage.py` is a thin command shim kept from the Django era — `migrate` / `collectstatic` / `test` / `runserver` — because the deployed build command still calls it; see [DEPLOY.md](DEPLOY.md).)
+
 Enter the token (`dev`) in the ⚙ settings panel. `GET/PUT /api/state` stores the whole state blob (last-write-wins), gated by a shared `API_TOKEN`.
 
 ## Deploying (Render, single service)
 
-`render.yaml` defines one web service (Django serves the built SPA + `/api`) plus managed Postgres. Connect the repo on Render and apply the blueprint; `SECRET_KEY`/`API_TOKEN` are generated. Then open the URL, enter the token in ⚙, and import a day.
+`render.yaml` defines one web service (the backend serves the built SPA + `/api`) plus managed Postgres. Connect the repo on Render and apply the blueprint; `SECRET_KEY`/`API_TOKEN` are generated. Then open the URL, enter the token in ⚙, and import a day.
 
 See [DEPLOY.md](DEPLOY.md) for the step-by-step checklist.
 
@@ -71,4 +73,4 @@ hissy-cal/
 
 ## Status
 
-Frontend POC — keyboard-first editing, drag-and-drop nesting, time entry, division bands, holding area, test suite. Backend (Django/DRF) + day export/import landed in Phase 9 and is **deployed live at https://hissycal.onrender.com** (Render single-service); backend sync is feature-flagged via `VITE_API_URL`. See [DEPLOY.md](DEPLOY.md).
+Frontend POC — keyboard-first editing, drag-and-drop nesting, time entry, division bands, holding area, test suite. Backend (FastAPI since Phase B1; originally Django/DRF) + day export/import landed in Phase 9 and is **deployed live at https://hissycal.onrender.com** (Render single-service); backend sync is feature-flagged via `VITE_API_URL`. See [DEPLOY.md](DEPLOY.md).

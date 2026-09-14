@@ -1,5 +1,7 @@
-# Render blueprint: one web service (Django serves the built SPA + /api) + Postgres.
-# Single origin → no CORS. Build the frontend BEFORE collectstatic (it collects dist).
+# Render blueprint: one web service (FastAPI serves the built SPAs + /api) + Postgres.
+# Single origin → no CORS. NOTE: the live service's build/start commands are FROZEN at
+# their Django-era values (blueprint sync is broken — see DEPLOY.md), so manage.py and
+# config.wsgi are kept as shims; the commands below stay shim-compatible on purpose.
 databases:
   - name: hissycal-db
     plan: free
