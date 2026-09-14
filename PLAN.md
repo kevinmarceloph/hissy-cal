@@ -1936,7 +1936,8 @@ Render's health checker probes `HEAD /` — page + API GET routes now declare
 **E2E verification (B1):**
 - [x] `backend/tests` pytest suite green — all 29 Django-era tests ported + 3 new (unknown-API-404, static cache headers, webmanifest MIME): 32 passed
 - [x] Prod-path smoke on Python 3.14 venv: `manage.py migrate` + `collectstatic` shims run; `gunicorn config.wsgi` (a2wsgi) boots; 401 without/with wrong token; PUT→GET round-trip; quick-add + `/api/today` rows; stale PUT → 409; `X-API-Key` accepted; timestamps in DRF `…Z` format
-- [ ] Render deploy goes live after merge; live smoke: `/` serves the web app, `/api/state` 401s without a token, sync from a device still works against the untouched Postgres row
+- [x] Render deploy live (after the preload hotfix): `/` 200 no-store serving the web shell, `HEAD /` 200, `/api/state` 401 + `WWW-Authenticate: Token` without a token, `/sw.js` 200 with `Service-Worker-Allowed: /`, `/classic` 200, `/api/unknown` 404, hashed asset 200 with `immutable` cache header
+- [ ] User-confirmed: device sync still works against the untouched Postgres row (open the app with the saved token, existing items load)
 
 ### Phase B2 — Real auth (fastapi-users) *(planned; decisions locked 2026-09-15)*
 
